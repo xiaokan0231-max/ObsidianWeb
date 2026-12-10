@@ -6,6 +6,8 @@ import { loadAppModule } from "./helpers/render-tsx.mjs";
 test("日历是首页视图，本人行动有固定独立入口", () => {
   assert.equal(appViewHref("calendar"), "/calendar");
   assert.equal(appViewFromPathname("/calendar/"), "calendar");
+  assert.equal(appViewFromPathname("/calendar/selection/"), "selection");
+  assert.equal(appViewHref("selection", new URLSearchParams({ month: "2026-10" })), "/calendar/selection?month=2026-10");
   assert.equal(appViewFromPathname("/actions"), "actions");
   assert.equal(appViewHref("actions"), "/actions");
   assert.equal(appViewFromPathname("/activity"), "activity");
@@ -87,6 +89,14 @@ test("根与总览跳转日历；本人行动页可直接打开", async () => {
   const calendar = await Section({ params: Promise.resolve({ section: "calendar" }), searchParams: Promise.resolve({}) });
   assert.equal(calendar.props.children.find((child) => child?.props.initialView).props.initialView, "calendar");
   assert.equal(calendar.props.children.some((child) => child?.props.rel === "preload"), false);
+  const selection = await Section({
+    params: Promise.resolve({ section: "calendar", rest: ["selection"] }),
+    searchParams: Promise.resolve({ month: "2026-10" }),
+  });
+  const selectionShell = selection.props.children.find((child) => child?.props.initialView);
+  assert.equal(selectionShell.props.initialView, "selection");
+  assert.equal(selectionShell.props.initialSearch, "month=2026-10");
+  assert.equal(selection.props.children.find((child) => child?.props.rel === "preload")?.props.href, "/api/vault?scope=actions");
   const actions = await Section({ params: Promise.resolve({ section: "actions" }), searchParams: Promise.resolve(search) });
   assert.equal(actions.props.children.find((child) => child?.props.initialView).props.initialView, "actions");
   for (const name of ["compare", "insights"]) {

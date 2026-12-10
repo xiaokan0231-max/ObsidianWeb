@@ -8,6 +8,7 @@ import type { CalendarDaySummary } from "@/lib/calendar-query-model";
 import type { CalendarProjection } from "./use-calendar-projection";
 import { calendarMonthParam, calendarWeekParam } from "./calendar-projection-resource";
 import ReadModelSyncStatus from "./read-model-sync-status";
+import { appViewHref } from "./app-route";
 import { type UiLocale } from "@/lib/ui-locale";
 import { useUiLocale } from "./ui-locale";
 import CalendarApplicationPanel, { CalendarApplicationTrigger, ApplicationProgressBar, type OpenApplicationDay } from "./calendar-application-panel";
@@ -788,6 +789,11 @@ function CalendarView({
             <span>{copy.statHistorical}</span>{!statsLoading && <><strong>{displayedHistoricalCount}</strong><small>{copy.historicalScope(displayedHistoricalTotal)}</small></>}
           </button>
         </div>
+        <a className="calendar-selection-link" href={appViewHref("selection", new URLSearchParams({ month: overviewMonth }))}>
+          <span className="calendar-selection-icon" aria-hidden="true"><i /><i /><i /></span>
+          {locale === "ja" ? "選考の進捗" : "选考进展"}
+          <i className="selection-arrow" aria-hidden="true" />
+        </a>
       </div>
       {historyExplanationOpen && <section className="calendar-historical-explanation" id="calendar-historical-explanation" aria-label={copy.statHistorical}>
         <header><div><h2>{copy.statHistorical}</h2><p>{copy.historicalScopeExplanation}</p></div><button type="button" onClick={() => setHistoryExplanationOpen(false)} aria-label={copy.historicalClose}>×</button></header>

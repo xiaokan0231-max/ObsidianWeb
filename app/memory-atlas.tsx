@@ -44,6 +44,7 @@ import { describeConnectionError } from "@/lib/connection-error";
 import { postJson } from "@/lib/client-api";
 import { createVaultReader, type VaultReadOptions } from "@/lib/vault-reader";
 import { useCalendarProjection } from "./use-calendar-projection";
+import { calendarMonthParam } from "./calendar-projection-resource";
 import { useInterviewOverlayNotes } from "./use-interview-overlay-notes";
 import { useInterviewContext, type InterviewView } from "./use-interview-context";
 import { updateCompanyComparisonSearch } from "./company-comparison-state";
@@ -103,6 +104,7 @@ const PROGRESS_MODULE = createPreloadable(() => import("./progress-workspace"));
 const VIEW_MODULES = {
   activity: PROGRESS_MODULE,
   actions: PROGRESS_MODULE,
+  selection: createPreloadable(() => import("./selection-view")),
   review: createPreloadable(() => import("./interview-review")),
   insights: createPreloadable(() => import("./company-comparison")),
   practice: createPreloadable(() => import("./interview-practice")),
@@ -135,6 +137,7 @@ const LibraryView = lazy(VIEW_MODULES.library.load);
 const SettingsView = lazy(VIEW_MODULES.settings.load);
 const TimelineView = lazy(VIEW_MODULES.timeline.load);
 const ProgressWorkspace = lazy(PROGRESS_MODULE.load);
+const SelectionView = lazy(VIEW_MODULES.selection.load);
 // 阅读器只在打开正文时需要，不能让准备稿与全文渲染一起进入日历首屏。
 const NoteDrawer = lazy(() => import("./note-drawer"));
 const SceneNoteReader = lazy(() => import("./scene-note-reader"));
@@ -672,7 +675,8 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
     }
     if (["session", "prep", "review", "insights", "practice"].includes(currentView.current)) { await refreshInterview(); return; }
     if (INDEX_ONLY_VIEWS.has(currentView.current)) { setIndexSeed((seed) => seed + 1); return; }
-    await vaultReader.request(options);
+    // 选考页的手动重读沿用本页 scope，保持首次读取和更新读取的资料口径一致。
+    await vaultReader.request(currentView.current === "selection" && !options?.scope ? { ...options, scope: "actions" } : options);
   }, [vaultReader, refreshCalendar, refreshInterview]);
 
   const [wikiNotice, setWikiNotice] = useState<WikiNavigationNotice>(null);
@@ -1272,6 +1276,11 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
     alongside?: () => void,
   ) => {
     wikiNavigator.cancel();
+    // 日历与选考页互相跳转时，保留正在查看的月份。
+    if (!search && ((currentView.current === "calendar" && nextView === "selection") ||
+      (currentView.current === "selection" && nextView === "calendar"))) {
+      search = calendarSelectionMonthSearch(window.location.search);
+    }
     // 整段原子提交：只把 setView 放进转场回调的话，其余 state 会先提交，旧页面带着新参数重挂一次才被截图。
     const commit = (mode: ViewTransitionCommitMode) => {
       // 同 popstate：同一页上再点一次导航不重挂容器，data-enter 不能动，否则整页重播入场。
@@ -1632,13 +1641,13 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
           <LanguageSwitch />
         </header>
 
-        {error && notes.length === 0 && view !== "calendar" && view !== "settings" ? (
+        {error && notes.length === 0 && view !== "calendar" && view !== "selection" && view !== "settings" ? (
           <ConnectionError error={error} onRetry={() => void loadVault()} />
-        ) : loading && notes.length === 0 && view !== "settings" && view !== "calendar" ? (
+        ) : loading && notes.length === 0 && view !== "settings" && view !== "calendar" && view !== "selection" ? (
           <LoadingState view={view} />
         ) : (
           <ViewErrorBoundary key={view} label={view}>
-            {error && (notes.length > 0 || calendarModel) && (
+            {error && (notes.length > 0 || calendarModel) && (view !== "selection" || scopeReady) && (
               <div className="stale-data-banner" role="status">
                 <span>{ui.stalePrefix} {sourceDetail} {ui.staleSuffix}</span>
                 <button onClick={() => void loadVault()}>{ui.retry}</button>
@@ -1829,6 +1838,17 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
                   onComparisonToggle={toggleCalendarComparisonTarget}
                   onComparisonClear={clearCalendarComparison}
                   onComparisonOpen={openCalendarComparison}
+                />
+              )}
+              {view === "selection" && (
+                <SelectionView
+                  notes={notes}
+                  today={calendarToday}
+                  loading={!scopeReady && !error}
+                  error={Boolean(error) && !scopeReady}
+                  calendarHref={appViewHref("calendar", calendarSelectionMonthSearch(interviewRouteSearch))}
+                  onOpen={openNote}
+                  onRetry={() => void loadVault({ fresh: true })}
                 />
               )}
               {(view === "actions" || view === "activity") && (
@@ -2049,8 +2069,13 @@ function NoteReaderLoading({ title, onClose, error, onRetry }: { title: string; 
 /** 首屏骨架按将要打开的页面画：日历是月格，岗位・分析是卡片，其余是阅读两栏。 */
 function loadingShape(view: View) {
   if (view === "calendar") return "calendar";
-  if (view === "jobs" || view === "analytics" || view === "library") return "cards";
+  if (view === "jobs" || view === "analytics" || view === "library" || view === "selection") return "cards";
   return "columns";
+}
+
+function calendarSelectionMonthSearch(search: string) {
+  const month = calendarMonthParam(new URLSearchParams(search).get("month") ?? "");
+  return month ? new URLSearchParams({ month }) : undefined;
 }
 
 function LoadingState({ view }: { view: View }) {

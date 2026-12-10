@@ -46,7 +46,7 @@ export const NAVIGATION: PrimaryNavigationItem[] = [
     mobileLabel: "日历",
     glyph: "actions",
     target: "calendar",
-    views: ["calendar", "actions", "activity"],
+    views: ["calendar", "selection", "actions", "activity"],
   },
   {
     id: "interview",
@@ -103,6 +103,7 @@ export const NAVIGATION: PrimaryNavigationItem[] = [
 export const SECONDARY_NAVIGATION: Partial<Record<PrimaryNavId, SecondaryNavigationItem[]>> = {
   actions: [
     { id: "calendar", label: "日历", glyph: "暦", caption: "CALENDAR" },
+    { id: "selection", label: "选考进展", glyph: "選", caption: "SELECTION" },
     { id: "activity", label: "最近进展", glyph: "報", caption: "RECENT UPDATES" },
   ],
   career: [
@@ -141,6 +142,7 @@ const JAPANESE_PRIMARY_LABELS: Record<PrimaryNavId, { label: string; mobileLabel
 const JAPANESE_SECONDARY_LABELS: Record<Exclude<AppView, "calendar">, string> = {
   actions: "あなたの対応が必要",
   activity: "最近の進展",
+  selection: "選考の進捗",
   jobs: "求人・応募先",
   analytics: "選考・分析",
   graduate: "大学院・編入",
@@ -216,6 +218,7 @@ const PAGE_COMMAND_HINTS: Record<AppView, { description: string; keywords: strin
   actions: { description: "你现在必须采取的具体行动与待核事项", keywords: "需要你处理 本人 待办 任务 确认 action todo task 対応 確認" },
   activity: { description: "查看选考进展、待关注事项与处理记录", keywords: "最近 进展 进度 日报 回复 记录 需要你处理 待办 事项 todo action activity updates recent daily 進展 経過 記録" },
   calendar: { description: "已约定的面试与面谈日程", keywords: "日历 首页 日程 安排 面试时间 home calendar schedule 予定 カレンダー" },
+  selection: { description: "查看在推进的公司、当前阶段与下一步", keywords: "选考 进展 流程 书类 面试 内定 公司 hiring selection pipeline 選考 進捗" },
   jobs: { description: "判断下一项応募", keywords: "岗位 机会 求职 応募 求人 就職 就活 job" },
   analytics: { description: "选考进度、渠道与到达率", keywords: "选考 分析 进度 统计 漏斗 渠道 pipeline analytics progress 選考 応募状況" },
   graduate: { description: "候选学校的修士与编入路线、招生期限和费用", keywords: "大学院 研究生 读研 修士 硕士 编入 插班 本科 候选学校 出愿 招生 期限 学费 备考 小论文 graduate school master transfer admission 進学 院試 編入 出願 学費 小論文" },
@@ -237,6 +240,7 @@ const JAPANESE_COMMAND_DESCRIPTIONS: Record<AppView, string> = {
   actions: "今あなたが行う必要のある具体的な対応と確認待ち事項",
   activity: "選考の進展・確認事項・対応の記録を見る",
   calendar: "確定した面接・面談の予定",
+  selection: "進行中の企業と現在の選考段階、次の対応を見る",
   jobs: "次の応募先を検討する",
   analytics: "選考の進捗・応募経路・通過率",
   graduate: "候補校の修士・編入ルートと出願期限・学費",

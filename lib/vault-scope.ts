@@ -73,7 +73,7 @@ export function vaultScopeForView(view: string): VaultScope {
   // 设置页不读笔记：借外壳常驻的 actions scope，别落到最后的 all（整库读取）。
   if (view === "settings") return "actions";
   if (view === "activity") return "activity";
-  if (view === "calendar" || view === "actions") return "actions";
+  if (view === "calendar" || view === "selection" || view === "actions") return "actions";
   if (view === "jobs" || view === "analytics") return "jobs";
   if (view === "session" || view === "prep" || view === "review" || view === "practice" || view === "insights") return "interview";
   if (view === "language" || view === "topics" || view === "reading") return "training";
