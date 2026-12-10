@@ -252,6 +252,15 @@
 /* 阅读界面减少说明占位，用明确的按钮、卡片和颜色层级引导操作。 */
 .consultation-shell { background: radial-gradient(ellipse at 0 0, #ecefff 0, transparent 40%), radial-gradient(ellipse at 100% 20%, #ecf7fa 0, transparent 35%), var(--paper); }
 .consultation-header { min-height: 64px; height: 64px; padding: 0 28px; background: #ffffffed; box-shadow: 0 2px 16px #27385805; z-index: 5; }
+
+@media screen and (min-width: 821px) {
+  .consultation-header { padding-inline: var(--workspace-gutter-inline); }
+  .consultation-library {
+    max-width: none;
+    margin: 0;
+    padding: var(--workspace-gutter-start) var(--workspace-gutter-inline) var(--workspace-gutter-end);
+  }
+}
 .consultation-brand { gap: 12px; }
 .consultation-brand-mark { width: 44px; height: 44px; color: white; border: 0; border-radius: 13px; background: linear-gradient(135deg, #31457b, #5d5bdd); box-shadow: 0 5px 14px #525bc32b; }
 .consultation-brand strong { font-size: 17px; font-weight: 700; letter-spacing: -.03em; color: #17243e; }

@@ -11,6 +11,10 @@
   padding-bottom: 72px;
 }
 
+@media (min-width: 821px) {
+  .view-container > .prep-view { padding-bottom: 0; }
+}
+
 .prep-view [lang="ja"] {
   font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", var(--font-geist-sans), sans-serif;
 }

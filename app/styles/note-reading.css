@@ -1634,8 +1634,6 @@
 @media (max-width: 1080px) {
   .app-shell { grid-template-columns: 188px minmax(0, 1fr); }
   .sidebar { padding-inline: 16px; }
-  .view-container { padding-inline: 24px; }
-  .topbar { padding-inline: 24px; }
   .note-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .graph-preview-panel { grid-template-columns: 1fr; }
   .mini-graph { position: absolute; inset: 0 0 0 42%; opacity: 0.8; }

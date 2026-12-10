@@ -1,6 +1,11 @@
 /* デザイントークン・:root・全局リセット（globals.css から分割） */
 
 :root {
+  /* 共用工作区边缘。正文和弹窗的阅读宽度由各自组件负责。 */
+  --workspace-gutter-inline: 12px;
+  --workspace-gutter-start: 12px;
+  --workspace-gutter-end: 16px;
+
   /*
    * ===== 颜色 token：浅色（data-theme="light"） =====
    * 浅色块必须排在暗色块前面：tests/desktop-ux-contracts 用正则取「第一个」

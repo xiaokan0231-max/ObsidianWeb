@@ -232,7 +232,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 0 38px;
+  padding: 0 var(--workspace-gutter-inline);
   background: color-mix(in oklab, var(--paper) 90%, transparent);
   border-bottom: 1px solid color-mix(in oklab, var(--line) 84%, transparent);
   backdrop-filter: blur(18px);
@@ -308,7 +308,7 @@
   display: flex;
   align-items: flex-end;
   gap: 22px;
-  padding: 0 38px;
+  padding: 0 var(--workspace-gutter-inline);
   background:
     linear-gradient(180deg, color-mix(in oklab, var(--surface-sunken) 96%, transparent), color-mix(in oklab, var(--paper) 97%, transparent));
   border-bottom: 1px solid color-mix(in oklab, var(--line-strong) 78%, transparent);
@@ -769,9 +769,7 @@
 }
 
 .view-container {
-  width: min(1440px, 100%);
-  margin: 0 auto;
-  padding: 34px 38px 70px;
+  padding: var(--workspace-gutter-start) var(--workspace-gutter-inline) var(--workspace-gutter-end);
 }
 
 .eyebrow,

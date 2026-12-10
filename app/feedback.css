@@ -155,5 +155,15 @@ button.feedback-entry:hover { background: #4148c1; border-color: #4148c1; }
 .feedback-settings p { font-size: 16px; color: #66758d; margin: 0; }
 .feedback-settings > button { justify-self: start; }
 .feedback-workspace-footer { text-align: center; color: #8791a6; padding: 21px 40px 30px; font-size: 13px; }
+
+@media screen and (min-width: 821px) {
+  .feedback-workspace-header { padding-inline: var(--workspace-gutter-inline); }
+  .feedback-workspace-main {
+    max-width: none;
+    margin: 0;
+    padding: var(--workspace-gutter-start) var(--workspace-gutter-inline) var(--workspace-gutter-end);
+  }
+  .feedback-workspace-footer { padding: 0 var(--workspace-gutter-inline) var(--workspace-gutter-end); }
+}
 @media (prefers-reduced-motion: reduce) { .feedback-workspace *, .feedback-panel *, button.feedback-entry { transition: none; } }
 @media print { .feedback-floating, .feedback-backdrop, .feedback-panel, .feedback-settings { display: none !important; } }

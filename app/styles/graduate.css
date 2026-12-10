@@ -8,8 +8,6 @@
   --graduate-label-size: .875rem;
 }
 
-.graduate-workspace { width: 100%; max-width: 1480px; margin-inline: auto; }
-
 .graduate-list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
 .graduate-list-head h1 { margin: 2px 0 0; font-size: 1.75rem; line-height: 1.35; font-weight: 650; }
 .graduate-today { margin: 0 0 4px auto; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--graduate-meta-size); font-variant-numeric: tabular-nums; }

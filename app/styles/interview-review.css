@@ -11,7 +11,6 @@
   display: flex;
   flex-direction: column;
   gap: 26px;
-  padding-bottom: 72px;
 }
 .rv-reader-page { gap: 12px; }
 .rv-reader-page > :is(.rv-reader-tools, .rv-assessment-disclosure) { margin-bottom: 0; }
@@ -791,6 +790,7 @@
 @media (max-width: 820px) {
   /* 固定底栏上方留足空白，最后一句及末尾操作也能完整滚到可见区。 */
   .view-container:has(.review-view) { padding-bottom: 120px; }
+  .review-view { padding-bottom: 72px; }
 }
 .rv-index-page > .rv-insights-entry { margin-bottom: 0; }
 .rv-index-page .rv-reassessment-copy ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; padding: 0; list-style: none; }

@@ -1,6 +1,9 @@
 .focus-language-glance dt { font-size: 12px; line-height: 1.4; white-space: normal; }
 .language-operation-help > summary:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-.focus-language-view { padding-bottom: 32px; }
+.focus-language-view { padding-bottom: 0; }
+@media (max-width: 820px) {
+  .focus-language-view { padding-bottom: 32px; }
+}
 .focus-language-resume { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .focus-language-resume > span { color: var(--muted); font-size: 12px; }
 .focus-language-resume button { min-height: 36px; padding: 6px 12px; border: 1px solid var(--green); border-radius: 6px; background: transparent; color: var(--green); font-size: 13px; font-weight: 650; cursor: pointer; }

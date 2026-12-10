@@ -246,7 +246,6 @@
 .co-board-table li + li { margin-top: 7px; }
 
 /* 独立页面沿用对比的识别色，让选组与阅读共用整页空间，避免再模拟一个大弹窗。 */
-.view-container:has(.company-comparison-page) { padding-bottom: 16px; }
 .company-comparison-page {
   --compare-mint: var(--teal);
   --compare-apricot: var(--gold-text);
@@ -258,11 +257,14 @@
   gap: 10px;
   min-width: 0;
   width: 100%;
-  max-width: 1660px;
-  margin: 0 auto;
-  padding: 4px 0 0;
   color: var(--ink);
 }
+
+@media (max-width: 820px) {
+  .view-container:has(.company-comparison-page) { padding-bottom: 16px; }
+  .company-comparison-page { padding-top: 4px; }
+}
+
 .cc-page-header {
   display: flex;
   align-items: center;

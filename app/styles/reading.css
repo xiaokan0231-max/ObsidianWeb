@@ -1,5 +1,4 @@
 /* 专题以整页讲义为主体，避免页内目录再次压缩三个对照栏。 */
-.reading-workspace { width: 100%; max-width: 1180px; margin-inline: auto; }
 .reading-library-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .reading-library-bar label { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
 .reading-library-bar select { min-width: 220px; max-width: 540px; padding: 8px 30px 8px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; font: inherit; }

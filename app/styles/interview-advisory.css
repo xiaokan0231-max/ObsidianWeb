@@ -47,7 +47,8 @@
 .rv-assessment-evidence { border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px; overflow-wrap: anywhere; }
 .rv-assessment-evidence summary, .rv-previous-introduction summary { cursor: pointer; color: var(--muted); }
 .rv-assessment-evidence > details { margin: 12px 0; }
-.ia-view, .interview-insights-view { max-width: 1280px; margin: 0 auto; color: var(--ink); }
+.ia-view, .interview-insights-view { color: var(--ink); }
+.interview-insights-view { max-width: 1280px; margin: 0 auto; }
 .ia-actions { display: flex; gap: 12px; align-items: center; margin: 0 0 24px; }
 .ia-actions > p { flex: 1; color: var(--muted); margin: 0; font-size: 13px; }
 .ia-view button, .interview-insights-view button, .rv-insights-entry button, .prep-insights-entry button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); cursor: pointer; color: inherit; font: inherit; font-size: 12px; }

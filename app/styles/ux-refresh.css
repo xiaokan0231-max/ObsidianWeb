@@ -1,29 +1,19 @@
 /* 桌面端 UX 收敛层：只放跨页面原语与本轮新增组件，不再用页面私有 catch-all。 */
 
-/* 顶部 sticky 区的高度只在这里写一次。之前横幅的 top、沉浸舞台的 min-height
-   各自写死了一份，横幅一出现舞台就溢出 43px，移动端横幅还滑到顶栏底下。
-   --chrome-top = 顶栏 + 二级导航之上的 sticky 高度；--stage-offset = 舞台
-   之外所有固定占位（sticky 区 + 容器上内边距 + 底部留白）。 */
+/* 顶栏高度同时用于吸顶组件和沉浸舞台。两级导航占位与工作区留白分开定义。 */
 :root {
   --chrome-top: 76px;
-  --stage-offset: 168px;
 }
 @media (max-width: 820px) {
-  :root { --chrome-top: 68px; }
+  :root { --chrome-top: 68px; --stage-offset: 168px; }
 }
 
 @media (min-width: 821px) {
   /* --section-nav-h：二级导航带的高度。页面内的吸顶元素要叠在顶栏＋导航带下面，单用 --chrome-top 会被导航带盖住。 */
   :root { --chrome-top: 64px; --section-nav-h: 56px; }
-  .topbar { height: 64px; padding-inline: 32px; }
-  .section-nav { top: 64px; min-height: var(--section-nav-h); padding-inline: 32px; }
+  .topbar { height: var(--chrome-top); }
+  .section-nav { top: var(--chrome-top); min-height: var(--section-nav-h); }
   .section-nav-tabs > a { height: 48px; }
-  .view-container { width: min(1600px, 100%); padding: 28px 32px 72px; }
-  .practice-view,
-  .jobs-view,
-  .calendar-view,
-  .prep-view,
-  .analytics { max-width: 1440px; margin-inline: auto; }
 }
 
 .brand,
@@ -264,20 +254,15 @@
 /* ===== 3D 舞台沉浸（关系图星图・时间线航道共用） =====
    导航已负责页面定位；内容区直接从工具栏开始，剩余高度全部留给舞台。 */
 
-/* 数据横幅在文档流里、在二级导航之前，出现时舞台之外多占一行；
-   不告诉舞台的话它会溢出一个横幅的高度，页面长出滚动条。 */
-body:has(.stale-data-banner) {
-  --stage-offset: 210px;
-}
-
 @media (min-width: 821px) {
-  /* 168 = 顶栏 64 + 二级导航 56（两条都 sticky，永远压在上面）
-     + .view-container 上内边距 28 + 舞台下方留白 20。
-     工具栏高度不写死：它换行时舞台自己缩，剩余空间用 flex 全给舞台。 */
+  /* 数据横幅也占文档流高度；沉浸视图扣除它和共用的边缘空间。 */
+  .main-stage:has(.stale-data-banner) { --stage-banner-height: 42px; }
+
   .stage-immersive {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - var(--stage-offset));
+    min-height: calc(100dvh - var(--chrome-top) - var(--section-nav-h)
+      - var(--workspace-gutter-start) - var(--workspace-gutter-end) - var(--stage-banner-height, 0px));
   }
 
   .stage-immersive .graph-layout,
@@ -293,13 +278,11 @@ body:has(.stale-data-banner) {
   .stage-immersive .space-graph-empty {
     min-height: 0;
   }
-
-  .view-container:has(.stage-immersive) {
-    padding-bottom: 20px;
-  }
 }
 
 @media (max-width: 820px) {
+  body:has(.stale-data-banner) { --stage-offset: 210px; }
+
   /* 移动端同样让舞台吃满：顶栏 68 + 二级导航 58 + 容器上内边距 22 + 留白 20 = 168。 */
   .stage-immersive {
     display: flex;
