@@ -122,3 +122,115 @@ test("同案同时间同轮次的逐字稿和复盘在合并后仍确认面试�
     assert.equal(item.meeting.time, "10:00", JSON.stringify(override));
   }
 });
+
+test("时间线合并同案邀约并保留历史资料、回复时间与反馈证据", () => {
+  const owner = job("timeline", {
+    status: "書類通過", applied_on: "2026-08-01", applied_at: "2026-08-01T14:08:09+09:00",
+    next_event_candidates: ["2026-08-22 13:00"],
+  }, `# テスト
+## 2026-08-03 カジュアル面談の案内
+
+採用担当から面談の案内を受信。
+
+## 2026-08-08 10:15 JST：カジュアル面談実施
+
+実際に面談を実施した。
+
+## 2026-08-08 書類を提出
+
+期限内に書類を提出した。
+
+## 2026-08-17 書類通過・一次面接の案内
+
+企業から書類通過の結果を受信。 [選考通知](https://example.com/result)
+
+## 2026-08-20 一次面接の候補を回答
+
+送信済みの本文を確認。`);
+  const linked = note("invite", {
+    type: "todo", case_id: "timeline", created: "2026-08-03", updated: "2026-08-05",
+  }, `# 連絡履歴
+8/3 09:30 JST、採用担当がカジュアル面談を案内した。[原会話](https://example.com/invite)`);
+  const otherRole = note("unrelated-invite", {
+    type: "todo", case_id: "other", company: owner.frontmatter.company,
+  }, `# 連絡履歴
+## 2026-08-02 オンライン面談の案内
+
+同じ企業の別の職種。`);
+  const [item] = buildSelectionProgress([owner, linked, otherRole], today);
+  assert.deepEqual(item.timeline.map(entry => [entry.date, entry.kind, entry.time ?? "", Boolean(entry.completed)]), [
+    ["2026-08-01", "application", "14:08", false],
+    ["2026-08-03", "conversation", "09:30", false],
+    ["2026-08-08", "conversation", "10:15", true],
+    ["2026-08-08", "screening", "", false],
+    ["2026-08-17", "screening", "", false],
+    ["2026-08-20", "interview", "", false],
+  ]);
+  assert.equal(item.timeline[1].source, "https://example.com/invite");
+  assert.equal(item.timeline[1].notePath, owner.path);
+  assert.equal(item.timeline[4].source, "https://example.com/result");
+  assert.equal(item.meeting.kind, "tentative");
+  assert.equal(item.waitingFor, "company");
+});
+
+test("时间线只纳入可确定日期与真实事件，不读取准备、生成区和未来预约", () => {
+  const owner = job("history-evidence", {
+    status: "面接中", applied_on: "2026-08-01", formal_application_status: "unverified",
+    next_event_at: "2026-08-24 10:00", next_event_label: "一次面接",
+  }, `# テスト
+## 2026-08-02 面接前の求人確認
+
+## 2026-08-09 面接実施なし
+
+## 2026-08-12 正式応募予定
+
+<!-- generated:log 勿手改 -->
+## 2026-08-13 内定通知
+<!-- /generated -->
+
+## 2026-08-16 同期:面接案内の状況
+
+> ## 2026-08-18 二次面接確定
+
+## 2026-08-21 最終面接の正式案内
+`);
+  const lackedCompletion = note("only-prep", {
+    type: "interview-prep", case_id: "history-evidence", date: "2026-08-11", round: "一次面接",
+  });
+  const [item] = buildSelectionProgress([owner, lackedCompletion], today);
+  assert.deepEqual(item.timeline, []);
+  assert.equal(item.meeting.kind, "confirmed");
+  assert.equal(item.meeting.date, "2026-08-24");
+});
+
+test("旧待办的短日期只能关联唯一的年份，并且新增记录不改变旧时间线节点标识", () => {
+  const fields = {
+    type: "todo", status: "完了", selection_status: "waiting", created: "2026-08-03",
+    updated: "2026-08-19", action_reviewed_at: "2026-08-19", next_event_at: "2026-08-19 13:00",
+    next_event_label: "カジュアル面談", action_reason: "面談の実施を確認。", action_source: "https://example.com/record",
+  };
+  const content = `# テスト
+7/31 15:26 JST、カジュアルな交流を案内した。
+
+## 8/19 JST：カジュアル面談実施
+
+実際に面談を実施した。`;
+  const [initial] = buildSelectionProgress([note("standalone", fields, content)], today);
+  const [after] = buildSelectionProgress([note("standalone", fields, content + "\n\n## 2026-08-03 会社からの返信受領\n")], today);
+  const [ambiguous] = buildSelectionProgress([note("standalone", { ...fields, created: "2025-07-01" }, content)], today);
+  assert.deepEqual(initial.timeline.map(entry => entry.date), ["2026-07-31", "2026-08-19"]);
+  assert.deepEqual(after.timeline.map(entry => entry.date), ["2026-07-31", "2026-08-03", "2026-08-19"]);
+  assert.deepEqual(after.timeline.filter(entry => entry.date !== "2026-08-03").map(entry => entry.id), initial.timeline.map(entry => entry.id));
+  assert.deepEqual(ambiguous.timeline.map(entry => entry.date), ["2026-08-19"]);
+  assert.equal(ambiguous.timeline[0].completed, true);
+});
+
+test("同日不同时间的同类来信保留两个稳定节点", () => {
+  const owner = job("same-day", { status: "面接中" }, `# テスト
+## 2026-08-03 09:30 JST：一次面接の案内
+
+## 2026-08-03 12:30 JST：一次面接の案内`);
+  const [item] = buildSelectionProgress([owner], today);
+  assert.deepEqual(item.timeline.map(entry => entry.time), ["09:30", "12:30"]);
+  assert.equal(new Set(item.timeline.map(entry => entry.id)).size, 2);
+});

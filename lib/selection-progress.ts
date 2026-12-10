@@ -6,6 +6,7 @@ import { jobPosition } from "./jobs.ts";
 import { jobStatusNote, normalizeJobStatus, type JobStatus } from "./job-status.ts";
 import { buildCalendarEvents, calendarCompanyIdentity, type CalendarEvent } from "./memory-atlas-data.ts";
 import { getString, getTitle, getType, noteBasename, stripFrontmatter, type Note } from "./notes.ts";
+import { buildSelectionTimeline, selectionEvidenceLink, type SelectionTimelineEntry } from "./selection-timeline.ts";
 import { buildUserActions, type UserActionItem } from "./user-actions.ts";
 import { includeRuntimeNote, JOB_CASE_TYPE } from "./vault-boundary.mjs";
 
@@ -43,6 +44,7 @@ export type SelectionProgressItem = {
   statusDetail: string;
   meeting: SelectionProgressMeeting | null;
   candidates: SelectionDate[];
+  timeline: SelectionTimelineEntry[];
   source: string;
 };
 
@@ -59,15 +61,6 @@ function dateOnly(value: string) {
 
 function lastRecordedDay(today: string, ...values: string[]) {
   return values.map(dateOnly).filter((day) => day && day <= today).sort().at(-1) ?? "";
-}
-
-function externalSource(value: string) {
-  try {
-    const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : "";
-  } catch {
-    return "";
-  }
 }
 
 function selectionPosition(note: Note, company: string) {
@@ -291,6 +284,15 @@ export function buildSelectionProgress(notes: Note[], today: string): SelectionP
     actionBySource.set(path, preferredAction(actionBySource.get(path), action));
   }
   const eventsByOwner = collectEvents(sourceNotes, today);
+  const todosByOwner = new Map<string, Note[]>();
+  for (const todo of sourceNotes) {
+    if (getType(todo) !== "todo" || read(todo, "audience") === "system" || !read(todo, "case_id") && !read(todo, "case") && !read(todo, "meeting")) continue;
+    const owner = resolveInterviewOwner(todo, sourceNotes);
+    if (!owner || owner.path === todo.path) continue;
+    const todos = todosByOwner.get(owner.path) ?? [];
+    todos.push(todo);
+    todosByOwner.set(owner.path, todos);
+  }
   const items: SelectionProgressItem[] = [];
 
   for (const note of sourceNotes) {
@@ -313,11 +315,14 @@ export function buildSelectionProgress(notes: Note[], today: string): SelectionP
     const stale = (!selection.meeting || selection.meeting.kind === "completed") && daysQuiet !== null && daysQuiet >= SELECTION_PROGRESS_QUIET_DAYS;
     const nextAction = action?.action || read(note, "next_action") || read(note, "action") || read(note, "waiting_label");
     const waitingFor = action?.owner === "user" ? "self" : read(note, "waiting_for") || action?.owner || read(note, "action_owner");
+    const completedSessions = events.filter(event => event.completed);
+    const fallback = selection.meeting?.kind === "completed" && !completedSessions.length ? [{ ...selection.meeting, note }] : [];
+    const timeline = buildSelectionTimeline(note, todosByOwner.get(note.path) ?? [], [...completedSessions, ...fallback], today);
     items.push({
-      ...selection, stale, company, companyKey, caseId, latestDate, nextAction, waitingFor,
+      ...selection, stale, company, companyKey, caseId, latestDate, nextAction, waitingFor, timeline,
       position: selectionPosition(note, company), channel: read(note, "channel"), notePath: note.path, status,
       statusDetail: status ? jobStatusNote(read(note, "status")) : "",
-      source: externalSource(action?.source ?? "") || externalSource(read(note, "action_source")) || externalSource(read(note, "url")),
+      source: selectionEvidenceLink(action?.source ?? "") || selectionEvidenceLink(read(note, "action_source")) || selectionEvidenceLink(read(note, "url")),
     });
   }
   return items.sort((left, right) => Number(left.stale) - Number(right.stale) ||
