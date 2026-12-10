@@ -632,6 +632,86 @@
 .calendar-pulse-action:disabled { opacity: .5; cursor: default; }
 .calendar-stat-skeleton { display: block; width: 56px; height: 26px; margin-top: 5px; }
 
+.calendar-selection-map-link {
+  --map-link-surface: #111d37;
+  --map-link-signal: #6be4ff;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 41px;
+  padding: 8px 12px;
+  border: 1px solid #50658e;
+  border-radius: 9px;
+  background: var(--map-link-surface);
+  color: #eff5ff;
+  font-size: .8rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.calendar-selection-map-link:hover { background-color: #1b2e50; border-color: var(--map-link-signal); }
+.calendar-selection-map-link:active { background-color: #243b61; }
+.calendar-selection-map-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+.calendar-selection-map-signal {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #83abff;
+}
+
+.calendar-selection-map-signal::before {
+  content: "";
+  position: absolute;
+  inset: 50% 2px auto;
+  border-top: 1px solid #61769b;
+}
+
+.calendar-selection-map-signal > span {
+  z-index: 0;
+  width: 5px;
+  height: 5px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: var(--map-link-surface);
+}
+
+.calendar-selection-map-signal > span:nth-child(2) { color: #b7a7ff; }
+.calendar-selection-map-signal > span:nth-child(3) { color: var(--map-link-signal); }
+.calendar-selection-map-signal > span:nth-child(4) { color: #8debc9; }
+.calendar-selection-map-signal > span:last-child { color: #f4cb7b; background: currentColor; }
+
+.calendar-selection-map-arrow {
+  position: relative;
+  width: 11px;
+  border-top: 1px solid currentColor;
+  color: var(--map-link-signal);
+  transition: translate 160ms ease;
+}
+
+.calendar-selection-map-arrow::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0 auto auto;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  rotate: 45deg;
+}
+
+.calendar-selection-map-link:hover .calendar-selection-map-arrow { translate: 2px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-selection-map-link,
+  .calendar-selection-map-arrow { transition: none; }
+  .calendar-selection-map-link:hover .calendar-selection-map-arrow { translate: none; }
+}
+
 /* 月／周工具保持同一行，来源常驻，较少查看的状态说明可展开。 */
 .calendar-toolbar { padding: 14px 18px 10px; gap: 10px; }
 .calendar-toolbar h2 { font-size: 21px; }

@@ -789,10 +789,10 @@ function CalendarView({
             <span>{copy.statHistorical}</span>{!statsLoading && <><strong>{displayedHistoricalCount}</strong><small>{copy.historicalScope(displayedHistoricalTotal)}</small></>}
           </button>
         </div>
-        <a className="calendar-selection-link" href={appViewHref("selection", new URLSearchParams({ month: overviewMonth }))}>
-          <span className="calendar-selection-icon" aria-hidden="true"><i /><i /><i /></span>
+        <a className="calendar-selection-map-link" href={appViewHref("selection", new URLSearchParams({ month: overviewMonth }))}>
+          <span className="calendar-selection-map-signal" aria-hidden="true"><span /><span /><span /><span /><span /></span>
           {locale === "ja" ? "選考の進捗" : "选考进展"}
-          <i className="selection-arrow" aria-hidden="true" />
+          <span className="calendar-selection-map-arrow" aria-hidden="true" />
         </a>
       </div>
       {historyExplanationOpen && <section className="calendar-historical-explanation" id="calendar-historical-explanation" aria-label={copy.statHistorical}>
