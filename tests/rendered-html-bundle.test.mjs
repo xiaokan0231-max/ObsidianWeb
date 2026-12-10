@@ -71,7 +71,7 @@ test("快练样式随日语训练模块加载，不进入全局与日历首屏 C
   assert.match(await cssFor(client, training, clientRoot), /\.quick-card\b/);
 });
 
-test("日历首屏不带专题和3D样式，按构建闭包限制初始CSS字节", async () => {
+test("日历首屏不带专题、选考图和3D样式，按构建闭包限制初始CSS字节", async () => {
   const initialFiles = new Map();
   const addFiles = (manifest, keys, root) => {
     for (const key of keys) for (const path of manifest[key].css ?? []) initialFiles.set(path, new URL(path, root));
@@ -82,12 +82,13 @@ test("日历首屏不带专题和3D样式，按构建闭包限制初始CSS字节
   const chunks = await Promise.all([...initialFiles.values()].map((path) => readFile(path)));
   const css = chunks.map((chunk) => chunk.toString()).join("\n");
   assert.match(css, /\.app-shell\b/);
-  assert.doesNotMatch(css, /\.reading-workspace\b|\.space-graph-pointer-fx\b/);
+  assert.doesNotMatch(css, /\.reading-workspace\b|\.space-graph-pointer-fx\b|\.selection-node-mark\b/);
   const rawBytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
   const gzipBytes = chunks.reduce((sum, chunk) => sum + gzipSync(chunk, { level: 6 }).length, 0);
   assert.ok(rawBytes <= 768_000, `日历初始 CSS 原始字节 ${rawBytes}`);
   assert.ok(gzipBytes <= 126_000, `日历初始 CSS gzip 字节 ${gzipBytes}`);
   assert.match(await cssFor(client, staticClosure(client, ["app/reading-view.tsx"]), clientRoot), /\.reading-workspace\b/);
+  assert.match(await cssFor(client, staticClosure(client, ["app/selection-view.tsx"]), clientRoot), /\.selection-node-mark\b/);
   for (const view of ["graph-view", "timeline-view"]) {
     assert.match(await cssFor(client, staticClosure(client, [`app/${view}.tsx`]), clientRoot), /\.space-graph-pointer-fx\b/);
   }

@@ -46,7 +46,8 @@ test("进入 3D 就把页面高度让给舞台，两个 3D 视图共用同一套
   assert.match(timelineView, /renderer === "corridor" \? " stage-immersive" : ""/);
   assert.match(graphView, /<h1 className="sr-only">\{copy\.graph\}<\/h1>/);
   assert.match(timelineView, /<h1 className="sr-only">\{copy\.timeline\}<\/h1>/);
-  // 顶部 sticky 区的高度只允许写一次：横幅出现时靠 --stage-offset 联动。
+  // 桌面直接使用导航和横幅之后的空间；移动端仍按固定导航的占位计算。
+  assert.match(uxRefreshCss, /\.stage-immersive \{\s*display: flex;\s*flex: 1 0 auto;/);
   assert.match(uxRefreshCss, /min-height: calc\(100dvh - var\(--stage-offset\)\)/);
   assert.match(uxRefreshCss, /body:has\(\.stale-data-banner\) \{\s*--stage-offset/);
   assert.match(uxRefreshCss, /\.stale-data-banner,[\s\S]{0,160}top: var\(--chrome-top\)/);

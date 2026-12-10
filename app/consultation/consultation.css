@@ -253,14 +253,6 @@
 .consultation-shell { background: radial-gradient(ellipse at 0 0, #ecefff 0, transparent 40%), radial-gradient(ellipse at 100% 20%, #ecf7fa 0, transparent 35%), var(--paper); }
 .consultation-header { min-height: 64px; height: 64px; padding: 0 28px; background: #ffffffed; box-shadow: 0 2px 16px #27385805; z-index: 5; }
 
-@media screen and (min-width: 821px) {
-  .consultation-header { padding-inline: var(--workspace-gutter-inline); }
-  .consultation-library {
-    max-width: none;
-    margin: 0;
-    padding: var(--workspace-gutter-start) var(--workspace-gutter-inline) var(--workspace-gutter-end);
-  }
-}
 .consultation-brand { gap: 12px; }
 .consultation-brand-mark { width: 44px; height: 44px; color: white; border: 0; border-radius: 13px; background: linear-gradient(135deg, #31457b, #5d5bdd); box-shadow: 0 5px 14px #525bc32b; }
 .consultation-brand strong { font-size: 17px; font-weight: 700; letter-spacing: -.03em; color: #17243e; }
@@ -454,3 +446,31 @@
 .consultation-company-rounds h2 { margin: 0; color: #49385f; font-size: 19px; }
 .consultation-company-rounds > header > span { color: #82748f; font-size: 14px; }
 .consultation-priority-label { display: inline-block; margin-bottom: 8px; color: #76539b; font-size: 13px; font-weight: 600; }
+
+@media screen and (min-width: 821px) {
+  .consultation-header { padding-inline: var(--workspace-gutter-inline); }
+  .consultation-library {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .consultation-reading-start-heading {
+    padding: var(--workspace-gutter-start) var(--workspace-gutter-inline) 0;
+  }
+  .consultation-library :is(.consultation-reading-choices, .consultation-reading-group-description, .consultation-coverage) {
+    padding-inline: var(--workspace-gutter-inline);
+  }
+  .consultation-library-footer {
+    margin-inline: 0;
+    padding: 0 var(--workspace-gutter-inline) var(--workspace-gutter-end);
+  }
+
+  .consultation-library > .consultation-materials,
+  .consultation-reading-selection > .consultation-reading-start-grid > :is(.consultation-reading-start-card, .consultation-company-rounds),
+  .consultation-library .consultation-reading-start-empty {
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

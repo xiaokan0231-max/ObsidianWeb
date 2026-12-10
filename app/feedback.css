@@ -39,6 +39,7 @@
 button.feedback-entry { display: inline-flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap; background: #4f56d8; border-color: #4f56d8; color: #fff; box-shadow: 0 6px 20px #4f56d826; font-weight: 600; }
 button.feedback-entry:hover { background: #4148c1; border-color: #4148c1; }
 .feedback-entry > span:first-child { font-size: 22px; line-height: 1; }
+
 .feedback-backdrop { position: fixed; inset: 0; z-index: 1400; background: #17243e59; backdrop-filter: blur(3px); display: flex; justify-content: flex-end; }
 .feedback-panel { width: 380px; flex: 0 0 380px; height: 100%; min-height: 0; background: #fff; display: flex; flex-direction: column; box-shadow: -10px 0 50px #17243e1c; outline: none; }
 .feedback-panel-inline { width: 360px; flex-basis: 360px; box-shadow: 0 8px 28px #27396609; border: 1px solid #e2e7f1; border-radius: 16px; overflow: hidden; height: 100%; }
@@ -157,6 +158,33 @@ button.feedback-entry:hover { background: #4148c1; border-color: #4148c1; }
 .feedback-workspace-footer { text-align: center; color: #8791a6; padding: 21px 40px 30px; font-size: 13px; }
 
 @media screen and (min-width: 821px) {
+  /* 画布贴边时把交流入口缩成图标，避免遮住窗口边缘的操作。 */
+  body:has(.view-container > :is(.selection-view, .calendar-view, .stage-immersive)) .feedback-floating {
+    right: 7px;
+    bottom: 14px;
+  }
+
+  body:has(.view-container > :is(.selection-view, .calendar-view, .stage-immersive)) .feedback-floating .feedback-entry {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 5px;
+    border-radius: 50%;
+    background: var(--fb-green);
+    color: #fff;
+  }
+
+  body:has(.view-container > :is(.selection-view, .calendar-view, .stage-immersive)) .feedback-floating .feedback-entry > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .feedback-workspace-header { padding-inline: var(--workspace-gutter-inline); }
   .feedback-workspace-main {
     max-width: none;
@@ -164,6 +192,30 @@ button.feedback-entry:hover { background: #4148c1; border-color: #4148c1; }
     padding: var(--workspace-gutter-start) var(--workspace-gutter-inline) var(--workspace-gutter-end);
   }
   .feedback-workspace-footer { padding: 0 var(--workspace-gutter-inline) var(--workspace-gutter-end); }
+
+  /* 交流列表撑满工作区，页首和管理表单继续使用内容内边距。 */
+  .feedback-workspace:has(.feedback-workspace-grid) {
+    display: flex;
+    flex-direction: column;
+  }
+  .feedback-workspace-main:has(> .feedback-workspace-grid) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: var(--workspace-gutter-start) 0 0;
+  }
+  .feedback-workspace-main:has(> .feedback-workspace-grid) > :is(.feedback-workspace-intro, .feedback-settings, .feedback-notice) {
+    margin-inline: var(--workspace-gutter-inline);
+  }
+  .feedback-workspace-grid {
+    flex: 1;
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .feedback-workspace:has(.feedback-workspace-grid) > .feedback-workspace-footer {
+    padding-block-start: 8px;
+  }
 }
 @media (prefers-reduced-motion: reduce) { .feedback-workspace *, .feedback-panel *, button.feedback-entry { transition: none; } }
 @media print { .feedback-floating, .feedback-backdrop, .feedback-panel, .feedback-settings { display: none !important; } }

@@ -1,5 +1,6 @@
 "use client";
 
+import "./styles/selection-progress.css";
 import { useId, useMemo, useRef, useState } from "react";
 import { isJapaneseName, splitCompanyName } from "@/lib/company-hero";
 import { calendarRoundBadge, interviewRoundLabelJa } from "@/lib/interview-round";

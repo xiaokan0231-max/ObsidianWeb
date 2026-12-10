@@ -1602,3 +1602,62 @@
 .calendar-event-item .icon-actions a + a { border-left: 1px solid color-mix(in oklab, var(--line) 65%, transparent); }
 .calendar-event-item .icon-actions a:hover { background: color-mix(in oklab, currentColor 12%, transparent); }
 .calendar-event-item .icon-actions a[data-missing] { opacity: .55; }
+
+/* 桌面月／周视图共用贴边的工作区，留白收进工具栏和日程侧栏。 */
+@media (min-width: 821px) {
+  .calendar-view {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+
+  .calendar-view > :is(.calendar-pulse, .calendar-comparison-toolbar) {
+    margin-bottom: 0;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+
+  .calendar-view > .calendar-comparison-toolbar { padding-inline: 18px; }
+
+  .calendar-view .calendar-layout {
+    flex: 1 0 auto;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .calendar-view :is(.calendar-board, .calendar-grid-scroll, .calendar-grid-frame) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .calendar-view .calendar-board {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .calendar-view :is(.calendar-grid-scroll, .calendar-grid-frame, .calendar-grid, .calendar-week-view) { flex: 1 0 auto; }
+  .calendar-view .calendar-grid { grid-template-rows: min-content; }
+
+  .calendar-view .calendar-agenda {
+    align-content: start;
+    gap: 12px;
+    padding: 14px;
+    border-inline-start: 1px solid var(--line);
+    background: var(--surface-sunken);
+  }
+}
+
+@media (min-width: 1081px) {
+  /* 展开历史记录时独立滚动，避免把同一行的月格一起拉高。 */
+  .calendar-view .calendar-agenda {
+    contain: size;
+    overflow-y: auto;
+  }
+}
+
+@media (821px <= width <= 1080px) {
+  .calendar-view .calendar-agenda {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+}

@@ -14,6 +14,16 @@
   .topbar { height: var(--chrome-top); }
   .section-nav { top: var(--chrome-top); min-height: var(--section-nav-h); }
   .section-nav-tabs > a { height: 48px; }
+
+  .main-stage,
+  .view-container {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .main-stage > :is(.topbar, .section-nav) { flex: none; }
+  .view-container { flex: 1 0 auto; min-width: 0; }
+  .view-container:has(> :is(.selection-view, .calendar-view, .stage-immersive)) { padding: 0; }
 }
 
 .brand,
@@ -255,14 +265,15 @@
    导航已负责页面定位；内容区直接从工具栏开始，剩余高度全部留给舞台。 */
 
 @media (min-width: 821px) {
-  /* 数据横幅也占文档流高度；沉浸视图扣除它和共用的边缘空间。 */
-  .main-stage:has(.stale-data-banner) { --stage-banner-height: 42px; }
-
+  /* 舞台接收导航和状态横幅之后的剩余高度，工具栏换行也无需重新计算占位。 */
   .stage-immersive {
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column;
-    min-height: calc(100dvh - var(--chrome-top) - var(--section-nav-h)
-      - var(--workspace-gutter-start) - var(--workspace-gutter-end) - var(--stage-banner-height, 0px));
+  }
+
+  .stage-immersive > .stage-toolbar {
+    padding: var(--workspace-gutter-start) var(--workspace-gutter-inline) 0;
   }
 
   .stage-immersive .graph-layout,
@@ -277,6 +288,7 @@
   .stage-immersive .space-graph-loading-shell,
   .stage-immersive .space-graph-empty {
     min-height: 0;
+    border-radius: 0;
   }
 }
 
