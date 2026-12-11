@@ -1,6 +1,7 @@
 import { buildAiApplicationDays } from "./calendar-applications.ts";
 import { stableId } from "./dojo/utils.ts";
 import { jobPosition } from "./jobs.ts";
+import { isJobSyncRunNote } from "./job-sync-runs.ts";
 import { normalizeJobStatus, type JobStatus } from "./job-status.ts";
 import { getType, type Note } from "./notes.ts";
 import { validActionDate } from "./todo-action-schema.ts";
@@ -192,6 +193,8 @@ export function buildRecentProgress(notes: readonly Note[], today: string): Rece
   for (const note of sourceNotes) {
     const type = getType(note);
     if (!WORK_TYPES.has(type) && type !== "outbound-draft") continue;
+    // 每批摘要在同步看板里浏览，历史只保留相应的原日报。
+    if (isJobSyncRunNote(note)) continue;
     const outbound = type === "outbound-draft" ? outboundState(note) : null;
     const state = type === "outbound-draft" ? outbound?.state : workState(note);
     if (!state) { gaps.unsupportedRecords += 1; continue; }

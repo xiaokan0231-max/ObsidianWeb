@@ -3,6 +3,7 @@
 import { useMemo, type MouseEvent } from "react";
 import { type Note } from "@/lib/notes";
 import { buildUserActions } from "@/lib/user-actions";
+import { JobSyncHistory, JobSyncView } from "./job-sync-view";
 import RecentProgressView from "./recent-progress-view";
 import UserActionsView from "./user-actions-view";
 import { useUiLocale } from "./ui-locale";
@@ -30,7 +31,7 @@ export default function ProgressWorkspace({ notes, today, view, actionsLoading, 
   const actionsLoaded = (actionsFetchedAt !== null && Number.isFinite(actionsFetchedAt))
     || (activityFetchedAt !== null && Number.isFinite(activityFetchedAt));
   const tabs = [
-    { view: "activity" as const, title: ja ? "企業の動き" : "企业动态" },
+    { view: "activity" as const, title: ja ? "同期と進展" : "同步与进展" },
     { view: "actions" as const, title: ja ? "事項の記録" : "事项记录" },
   ];
   const navigate = (event: MouseEvent<HTMLAnchorElement>, next: ProgressWorkspaceView) => {
@@ -45,12 +46,15 @@ export default function ProgressWorkspace({ notes, today, view, actionsLoading, 
 
   return <section className="progress-workspace" aria-labelledby="progress-workspace-title">
     <header className="progress-workspace-header">
-      <div><h1 id="progress-workspace-title">{ja ? "最近の進展" : "最近进展"}</h1><p>{ja ? "機会の変化と、あなたの次の一歩。" : "机会的变化，和你的下一步。"}</p></div>
+      <h1 id="progress-workspace-title">{ja ? "最近の進展" : "最近进展"}</h1>
       <nav className="progress-workspace-tabs" aria-label={ja ? "進展と事項の記録" : "进展与事项记录"}>
         {tabs.map((tab) => <a key={tab.view} href={`/${tab.view}`} aria-current={view === tab.view ? "page" : undefined} onClick={(event) => navigate(event, tab.view)}>{tab.title}{tab.view === "actions" && actionsLoaded && currentCount > 0 && <span className="progress-workspace-action-count" aria-label={ja ? `現在の本人対応 ${currentCount} 件` : `当前本人动作 ${currentCount} 项`}>{currentCount}</span>}</a>)}
       </nav>
     </header>
-    {view === "activity" ? <RecentProgressView notes={notes} today={today} loading={activityLoading} fetchedAt={activityFetchedAt} error={activityError} onOpenSource={openSource} embedded />
+    {view === "activity" ? <>
+      <JobSyncView notes={notes} today={today} loading={activityLoading} error={activityError} onOpen={onOpen} />
+      <JobSyncHistory><RecentProgressView notes={notes} today={today} loading={activityLoading} fetchedAt={activityFetchedAt} error={activityError} onOpenSource={openSource} embedded /></JobSyncHistory>
+    </>
       : <UserActionsView notes={notes} today={today} loading={actionsLoading} fetchedAt={actionsFetchedAt} onOpen={onOpen} onNoteWritten={onNoteWritten} embedded />}
   </section>;
 }
