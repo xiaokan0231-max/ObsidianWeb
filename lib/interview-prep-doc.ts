@@ -1,4 +1,4 @@
-import { PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS, interviewPrepVersion } from "./interview-prep-validation.mjs";
+import { PREP_OFFER_SECTIONS, PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS, interviewPrepKind, interviewPrepVersion } from "./interview-prep-validation.mjs";
 import { getString, getType, noteBasename, stripFrontmatter, type Note } from "./notes.ts";
 import {
   EMBED_RE,
@@ -54,16 +54,20 @@ export type PrepSection = {
   blocks: PrepBlock[];
 };
 
-export { PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS };
+export { PREP_OFFER_SECTIONS, PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS };
 export type PrepVersion = 1 | 2;
-export type PrepV2SectionId = typeof PREP_V2_SECTIONS[number]["id"];
+/** interview：选考面试／面谈；offer：内定后的条件面谈，章节与临场卡另成一套。 */
+export type PrepKind = "interview" | "offer";
+export type PrepV2SectionId = typeof PREP_V2_SECTIONS[number]["id"] | typeof PREP_OFFER_SECTIONS[number]["id"];
 
 const prepV2JapaneseTitles: Partial<Record<PrepV2SectionId, string>> = {
   overview: "面接の概要と対策", resources: "調査資料", backup: "当日の補助資料",
 };
 
-function prepV2SectionSpec(title: string) {
-  return PREP_V2_SECTIONS.find((item) => item.title === title || item.aliases?.includes(title) || prepV2JapaneseTitles[item.id] === title);
+function prepV2SectionSpec(title: string): { id: PrepV2SectionId; title: string; navLabel: string } | undefined {
+  return PREP_V2_SECTIONS.find((item) => item.title === title || item.aliases?.includes(title) || prepV2JapaneseTitles[item.id] === title)
+    // offer 稿独有的三章标题与面试稿不重名，按标题就能认出，不必先知道稿件种类。
+    ?? PREP_OFFER_SECTIONS.find((item) => item.title === title);
 }
 
 export function getPrepV2Section(sections: PrepSection[], id: PrepV2SectionId): PrepSection | null {
@@ -338,6 +342,7 @@ export type PrepExternalLink = {
 export type InterviewPrepDoc = {
   note: Note;
   prepVersion: PrepVersion;
+  prepKind: PrepKind;
   title: string;
   company: string;
   date: string;
@@ -839,6 +844,8 @@ export function parseInterviewPrepDoc(note: Note, notes: Note[]): InterviewPrepD
   return {
     note,
     prepVersion,
+    // 未知的 prep_kind 由 vault:check 报错；页面按普通面试稿渲染，不让整页消失。
+    prepKind: prepVersion === 2 && interviewPrepKind(note.frontmatter.prep_kind) === "offer" ? "offer" : "interview",
     title,
     company: getString(note.frontmatter.company),
     date: getString(note.frontmatter.date),

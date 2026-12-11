@@ -8,7 +8,7 @@ import {
   type PrepInline,
 } from "./interview-prep-doc.ts";
 import type { CompanyEvidence, CompanyFact } from "./company-overview.ts";
-import { PREP_V2_STAGE_BLOCKS, PREP_V2_THANKS_TITLE } from "./interview-prep-validation.mjs";
+import { PREP_OFFER_STAGE_BLOCKS, PREP_V2_STAGE_BLOCKS, PREP_V2_THANKS_TITLE } from "./interview-prep-validation.mjs";
 
 /** 基本信息仍由笔记持有，避免日期以外的具体时间在页面上丢失。 */
 export function prepV2Overview(doc: InterviewPrepDoc) {
@@ -221,6 +221,7 @@ function linksToSection(nodes: PrepInline[]): boolean {
  * 規律是几行纪律、事実カード是表，都不是台词：这两块按自己的块型上卡，其余块仍只留台词。
  */
 export function prepV2StageSections(doc: InterviewPrepDoc): PrepStageSection[] {
+  if (doc.prepKind === "offer") return prepOfferStageSections(doc);
   const backup = getPrepV2Section(doc.sections, "backup");
   let rest = backup?.blocks ?? [];
   const fixed = new Map<string, PrepBlock[]>();
@@ -258,5 +259,43 @@ export function prepV2StageSections(doc: InterviewPrepDoc): PrepStageSection[] {
     ...section("questions"),
     ...chapter("closing", closing ? [...stageCardBlocks(thanks?.rest ?? closing), ...(thanks ? [thanks.heading, ...thanks.body] : [])] : null),
     ...(backup ? [{ id: backup.id, title: backup.title, blocks: stageCardBlocks(rest) }] : []),
+  ].filter((item) => item.blocks.length > 0);
+}
+
+/**
+ * offer 面谈的临场卡按面谈流程排：規律 → 冒頭 → 条件確認 → 交渉と回答 → 入社前に聞くこと → 回答保留 → 締め。
+ * 条件確認的表整张上卡：当天要照着逐项问、逐项记，只留台词的话就不知道哪些还没确认。
+ * 最后一格是面谈结束后要做的事（当日お礼、书面到手后的核对），跟在締め后面。
+ */
+function prepOfferStageSections(doc: InterviewPrepDoc): PrepStageSection[] {
+  const backup = getPrepV2Section(doc.sections, "backup");
+  let rest = backup?.blocks ?? [];
+  const fixed = new Map<string, PrepBlock[]>();
+  for (const spec of PREP_OFFER_STAGE_BLOCKS) {
+    const taken = takeSubsection(rest, spec.title, 3);
+    if (!taken) continue;
+    fixed.set(spec.id, taken.body);
+    rest = taken.rest;
+  }
+  const chapter = (id: string, keep?: (block: PrepBlock) => boolean): PrepStageSection[] => {
+    const spec = PREP_OFFER_STAGE_BLOCKS.find((item) => item.id === id);
+    const blocks = fixed.get(id);
+    return spec && blocks ? [{ id: `prep-v2-stage-${id}`, title: spec.title, blocks: stageCardBlocks(blocks, keep) }] : [];
+  };
+  const section = (id: "terms" | "negotiation" | "onboarding", keep?: (block: PrepBlock) => boolean): PrepStageSection[] => {
+    const found = getPrepV2Section(doc.sections, id);
+    return found ? [{ id: found.id, title: found.title, blocks: stageCardBlocks(found.blocks, keep) }] : [];
+  };
+  const closing = fixed.get("closing");
+  const thanks = closing ? takeSubsection(closing, PREP_V2_THANKS_TITLE, 4) : null;
+  return [
+    ...chapter("discipline", (block) => block.kind === "list" || block.kind === "say"),
+    ...chapter("opening"),
+    ...section("terms", (block) => block.kind === "table" || block.kind === "say"),
+    ...section("negotiation"),
+    ...section("onboarding"),
+    ...chapter("defer"),
+    ...(closing ? [{ id: "prep-v2-stage-closing", title: "締めの一言", blocks: [...stageCardBlocks(thanks?.rest ?? closing), ...(thanks ? [thanks.heading, ...thanks.body] : [])] }] : []),
+    ...(backup ? [{ id: backup.id, title: backup.title, blocks: stageCardBlocks(rest, (block) => block.kind === "say" || block.kind === "list") }] : []),
   ].filter((item) => item.blocks.length > 0);
 }

@@ -3,7 +3,7 @@
 import { useInterviewMenu } from "./interview-menu-copy";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS, getPrepV2Section, prepInlineText, type InterviewPrepDoc, type PrepExternalLink } from "@/lib/interview-prep-doc";
+import { PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS, getPrepV2Section, prepInlineText, type InterviewPrepDoc, type PrepExternalLink, type PrepV2SectionId } from "@/lib/interview-prep-doc";
 import { prepOpeningSources, prepSourceHost, prepV2BlockLinks, prepV2Overview, prepV2StageSections } from "@/lib/interview-prep-v2";
 import { selectRelevantInterviewPrepDoc, type InterviewPrepSeries } from "@/lib/interview-prep-index";
 import { companyMotivationAssetTarget, type SharedAssetTarget } from "@/lib/interview-shared-assets";
@@ -18,9 +18,13 @@ import { menuLabel } from "@/lib/ui-menu-labels";
 import { useUiLocale } from "./ui-locale";
 import "./styles/interview-prep-tabs.css";
 
-type SectionId = typeof PREP_V2_SECTIONS[number]["id"] | "company" | "reviews";
+type SectionId = PrepV2SectionId | "company" | "reviews";
 type PrimaryTab = "story" | "reviews" | "kit";
-const KIT_SECTIONS = ["motivation", "anticipated", "questions", "resources"] as const;
+const INTERVIEW_KIT_SECTIONS = ["motivation", "anticipated", "questions", "resources"] as const;
+// offer 面谈不问志望動機：原稿栏换成条件、交涉、入职前的问题。
+const OFFER_KIT_SECTIONS = ["terms", "negotiation", "onboarding", "resources"] as const;
+// 两种稿件原稿栏里可能出现的全部章节。写成字面量：URL 的读写函数只依赖它，不随稿件种类变化。
+const KIT_SECTIONS = ["motivation", "anticipated", "questions", "resources", "terms", "negotiation", "onboarding"] as const;
 type KitSection = typeof KIT_SECTIONS[number];
 
 // 这一轮新加的文案；共用菜单词表（lib/ui-menu-labels）照旧兜底。
@@ -51,6 +55,13 @@ const V2_COPY_JA: Record<string, string> = {
   "未收录公司资料链接": "会社資料へのリンク未登録",
   "更多资料（{count}）": "ほかの資料（{count}件）",
   "打开案件记录": "応募記録を開く",
+  "Offer 面谈准备": "オファー面談の準備",
+  "面谈故事": "面談ストーリー",
+  "面谈原稿": "面談原稿",
+  "本轮条件与面谈分析": "今回の条件と面談の分析",
+  "完整条件与面谈分析": "条件と面談の分析を読む",
+  "逐项核对 →": "項目ごとに確認 →",
+  "怎么谈 →": "進め方 →",
 };
 
 /**
@@ -127,7 +138,7 @@ function tabFromUrl(): SectionId | null {
     const section = params.get("kitSection");
     return KIT_SECTIONS.some((id) => id === section) ? section as SectionId : "motivation";
   }
-  return value && (value === "company" || value === "reviews" || value === "backup" || PREP_V2_SECTIONS.some((section) => section.id === value)) ? value as SectionId : null;
+  return value && (value === "company" || value === "reviews" || value === "backup" || PREP_V2_SECTIONS.some((section) => section.id === value) || KIT_SECTIONS.some((id) => id === value)) ? value as SectionId : null;
 }
 
 export default function InterviewSessionV2({ doc, series, selectedSeries, sources, openingSources, jobCase, today, onSelect, onOpen, onOpenWiki, onOpenCard, onOpenAsset, companyOverview, externalReviews, contextPicker, companyAction, briefing, chatRevision, japaneseContent = false }: {
@@ -162,12 +173,16 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
   // 一句台词都没有时不出入口：点进去只剩一句空提示，等于白跑一趟。
   const hasStageLines = stageSections.some((item) => item.blocks.some((block) => block.kind === "say"));
   // 普通入口先读岗位和公司，临场卡由本人打开。已有章节链接与对照样稿仍落在指定正文。
-  const kitSections = useMemo(() => KIT_SECTIONS.filter((id) =>
-    id !== "anticipated" || getPrepV2Section(doc.sections, id)?.blocks.length), [doc.sections]);
+  const offer = doc.prepKind === "offer";
+  const kitSections = useMemo<KitSection[]>(() => offer ? [...OFFER_KIT_SECTIONS] : INTERVIEW_KIT_SECTIONS.filter((id) =>
+    id !== "anticipated" || getPrepV2Section(doc.sections, id)?.blocks.length), [doc.sections, offer]);
+  // 原稿栏的第一章：面试稿是志望動機，offer 稿是条件確認。
+  const kitHome: KitSection = offer ? "terms" : "motivation";
   const [requestedSection, setActive] = useState<SectionId>(() => tabFromUrl() ?? (doc.replayOf ? "overview" : "company"));
-  const active = requestedSection === "anticipated" && !kitSections.includes("anticipated") ? "motivation" : requestedSection;
-  const [focusedKitSection, setVisibleKitSection] = useState<KitSection>(() => kitSections.some((id) => id === active) ? active as KitSection : "motivation");
-  const visibleKitSection = kitSections.includes(focusedKitSection) ? focusedKitSection : "motivation";
+  // 同一公司里面试稿与 offer 稿来回切换时，上一份稿的章节在这份里不存在，落回原稿栏第一章。
+  const active = KIT_SECTIONS.some((id) => id === requestedSection) && !kitSections.some((id) => id === requestedSection) ? kitHome : requestedSection;
+  const [focusedKitSection, setVisibleKitSection] = useState<KitSection>(() => kitSections.some((id) => id === active) ? active as KitSection : kitHome);
+  const visibleKitSection = kitSections.includes(focusedKitSection) ? focusedKitSection : kitHome;
   // section：当前章节的专注阅读；stage：临场卡。
   const [reading, setReading] = useState<"section" | "stage" | null>(null);
   const [chatOpen, setChatOpen] = useState<boolean | null>(null);
@@ -227,7 +242,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
     const position = positionsRef.current[active];
     if (position !== undefined) window.scrollTo({ top: position, behavior: "instant" });
     else if (active === "company" && Object.keys(positionsRef.current).length) document.getElementById("v2-panel")?.scrollIntoView({ block: "start", behavior: "instant" });
-    else if (active === "motivation") document.getElementById("v2-panel")?.scrollIntoView({ block: "start", behavior: "instant" });
+    else if (active === kitHome) document.getElementById("v2-panel")?.scrollIntoView({ block: "start", behavior: "instant" });
     else if (KIT_SECTIONS.some((id) => id === active)) document.getElementById(`v2-kit-${active}`)?.scrollIntoView({ block: "start", behavior: "instant" });
     else if (active === "overview") document.getElementById("v2-interview-overview")?.scrollIntoView({ block: "start", behavior: "instant" });
     else if (active !== "company" && headerRef.current && navRef.current) {
@@ -235,7 +250,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
       const top = headerRef.current.getBoundingClientRect().bottom + window.scrollY - parseFloat(getComputedStyle(navRef.current).top);
       window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
     }
-  }, [active, doc.note.path]);
+  }, [active, doc.note.path, kitHome]);
   // 连续阅读时侧栏跟随眼前的章节。
   useEffect(() => {
     if (!inKit) return;
@@ -277,7 +292,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
     else if (event.key === "End") next = MAIN_SECTIONS.length - 1;
     else return;
     event.preventDefault();
-    switchSection(MAIN_SECTIONS[next].section);
+    switchSection(mainSection(MAIN_SECTIONS[next]));
     navRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({ preventScroll: true });
   };
   const openMotivation = () => {
@@ -286,6 +301,9 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
     else switchSection("motivation");
   };
   const select = (next: InterviewPrepDoc) => { savePosition(); onSelect(next); };
+  const mainSection = (item: typeof MAIN_SECTIONS[number]): SectionId => item.id === "kit" ? kitHome : item.section;
+  const mainLabel = (item: typeof MAIN_SECTIONS[number]) => !offer ? item.navLabel : item.id === "story" ? "面谈故事" : item.id === "kit" ? "面谈原稿" : item.navLabel;
+  const analysisTitle = t(offer ? "本轮条件与面谈分析" : "本轮岗位与面试分析");
   const countdown = prepCountdown(doc.date, today);
   const countdownText = countdown === null ? "" : countdown.days === 0 ? t("今天") : countdown.days === 1 ? t("明天")
     : countdown.days > 0 ? t("{n} 天后", { n: countdown.days }) : t("{n} 天前", { n: -countdown.days });
@@ -308,23 +326,23 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
         const overview = document.getElementById("v2-interview-overview");
         overview?.focus({ preventScroll: true });
         overview?.scrollIntoView({ block: "start", behavior: "instant" });
-      }} className="v2-analysis-link">{t("完整岗位与面试分析")} <span aria-hidden="true">↓</span></a>
+      }} className="v2-analysis-link">{t(offer ? "完整条件与面谈分析" : "完整岗位与面试分析")} <span aria-hidden="true">↓</span></a>
     </div>
   </div>;
   const overviewBody = <section className="v2-body v2-story-overview" id="v2-interview-overview" aria-labelledby="v2-overview-heading" tabIndex={-1}>
     {briefing}
     {comparison && <section className="v2-replay-comparison" aria-labelledby="v2-replay-comparison-title"><h2 id="v2-replay-comparison-title">{comparison.title}</h2><Blocks blocks={comparison.blocks} refs={refs} idPrefix="v2-replay-cmp" /></section>}
-    <header className="v2-section-head"><h2 id="v2-overview-heading">{t("本轮岗位与面试分析")}</h2><button type="button" onClick={() => { savePosition(); setReading("section"); }}>{t("专注阅读")}</button></header>
+    <header className="v2-section-head"><h2 id="v2-overview-heading">{analysisTitle}</h2><button type="button" onClick={() => { savePosition(); setReading("section"); }}>{t("专注阅读")}</button></header>
     {overview.blocks.length ? <Blocks blocks={overview.blocks} refs={refs} idPrefix="session-v2-overview" /> : <p className="v2-empty">{menu("本轮没有需要补充的内容，可从回答库打开共用话术。")}</p>}
   </section>;
-  const readingTitle = primary === "story" ? t("本轮岗位与面试分析")
+  const readingTitle = primary === "story" ? analysisTitle
     : readingSectionId === "anticipated" ? t("想定问题集")
     : section?.title ?? t("临场备用");
 
-  return <div className="session-v2" lang={japaneseContent ? "ja" : undefined} onCopy={copySelectionWithoutRuby}>
+  return <div className={`session-v2${offer ? " session-v2-offer" : ""}`} lang={japaneseContent ? "ja" : undefined} onCopy={copySelectionWithoutRuby}>
     <header className="v2-header" ref={headerRef}>
       <div className="v2-heading">
-        <p className="v2-kicker">{t("面试准备")} <span>{doc.round || menu("轮次未定")}</span>
+        <p className="v2-kicker">{t(offer ? "Offer 面谈准备" : "面试准备")} <span>{doc.round || menu("轮次未定")}</span>
           {doc.replayOf ? <><b className="v2-replay-badge">{t("对照样稿")}</b>{doc.replayAsOf && <span className="v2-replay-asof">{t("信息截至 {date}", { date: doc.replayAsOf })}</span>}</>
             : countdown && <b className={`v2-countdown ${countdown.tone}`}>{countdownText}</b>}</p>
         <h1>{doc.company || doc.title}</h1>
@@ -365,7 +383,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
     <nav className="v2-nav v2-nav-three" ref={navRef} aria-label={t("面试准备章节")}>
       <div className="v2-tablist" role="tablist" aria-label={t("准备正文")}>{MAIN_SECTIONS.map((item, index) => <button key={item.id} type="button" role="tab" className="v2-prep-tab" data-section={item.id}
         id={`v2-tab-${item.id}`} aria-controls="v2-panel" aria-selected={primary === item.id} tabIndex={primary === item.id ? 0 : -1}
-        onKeyDown={(event) => navKey(event, index)} onClick={() => switchSection(item.section)}><i className="v2-tab-icon"><TabIcon tab={item.id} /></i><span>{t(item.navLabel)}</span></button>)}
+        onKeyDown={(event) => navKey(event, index)} onClick={() => switchSection(mainSection(item))}><i className="v2-tab-icon"><TabIcon tab={item.id} /></i><span>{t(mainLabel(item))}</span></button>)}
         <SlidingIndicator className="v2-tab-indicator" selector={'[role="tab"][aria-selected="true"]'} watch={`${active}:${locale}`} /></div>
       <div className="v2-nav-utilities">{hasStageLines && <button type="button" className="v2-stage-nav" onClick={() => { savePosition(); setReading("stage"); }}>{t("临场卡")} ↗</button>}<button type="button" className={`v2-backup v2-backup-toggle${active === "backup" ? " active" : ""}`} aria-pressed={active === "backup"} onClick={() => switchSection("backup")}>{t("临场备用")}</button>
         {chatEnabled && <button ref={chatButtonRef} type="button" className="v2-chat-toggle" aria-expanded={showingChat} aria-controls={chatOpen !== null ? chatId : undefined} onClick={() => setChatOpen(!showingChat)}>{locale === "ja" ? "AI チャット" : "AI 对话"}</button>}
@@ -391,7 +409,9 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
         </>}
       </main>
       {!showingChat && <aside className="v2-rail" ref={railRef} aria-label={t("章节目录与研究来源")}>
-        <div className="v2-quick"><button type="button" onClick={openMotivation}>{menu("志望動機 ")}<span>{t("20 秒版 ↗")}</span></button><button type="button" onClick={() => switchSection("questions")}>{menu("逆質問 ")}<span>{t("3 个主问题 →")}</span></button>
+        <div className="v2-quick">{offer
+          ? <><button type="button" onClick={() => switchSection("terms")}>条件確認 <span>{t("逐项核对 →")}</span></button><button type="button" onClick={() => switchSection("negotiation")}>交渉と回答 <span>{t("怎么谈 →")}</span></button></>
+          : <><button type="button" onClick={openMotivation}>{menu("志望動機 ")}<span>{t("20 秒版 ↗")}</span></button><button type="button" onClick={() => switchSection("questions")}>{menu("逆質問 ")}<span>{t("3 个主问题 →")}</span></button></>}
           {hasStageLines && <button type="button" className="v2-stage-entry" onClick={() => { savePosition(); setReading("stage"); }}>{t("临场卡")} <span>{t("按现场顺序 ↗")}</span></button>}</div>
         {headings.length > 1 && <nav className="v2-toc" aria-label={t("本章目录")}><h3>{t("本章目录")}</h3><ol>{headings.map((heading) => <li key={heading.index}><a href={`#${prefix}-h-${heading.index}`} onClick={(event) => {
           event.preventDefault();

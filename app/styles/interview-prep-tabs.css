@@ -226,3 +226,9 @@
   .session-v2 .v2-nav-three .v2-prep-tab:hover { transform: none; }
   .session-v2:has(.v2-nav-three) #v2-panel { animation: none; }
 }
+
+/* offer 稿的条件表最后一列是当天手记的「記録」：列里没有字，不给宽度就会被挤成一个字宽。 */
+.session-v2-offer :is(.v2-kit-section, .reader-section) table th:last-child {
+  min-width: 9em;
+  white-space: nowrap;
+}

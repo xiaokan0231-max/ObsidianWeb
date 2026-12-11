@@ -27,6 +27,7 @@ import {
   interviewPrepVersion,
   prepCarryForwardIssues,
   prepContractReminder,
+  interviewPrepKind,
 } from "../lib/interview-prep-validation.mjs";
 import {
   isLanguageExpressionCourseNote,
@@ -615,14 +616,18 @@ for (const path of files) {
     }
     if (prepVersion !== null) {
       const contract = String(frontmatter.prep_contract ?? "").replace(/^["']|["']$/g, "");
+      // offer 面谈不是选考：换一套章节，也不要求本公司专属的志望動機。
+      const kind = interviewPrepKind(frontmatter.prep_kind);
+      if (kind === null) problems.push(`${relativePath}: prep_kind 只支持省略、interview 或 offer（当前 ${String(frontmatter.prep_kind)}）`);
+      if (kind === "offer" && replay) problems.push(`${relativePath}: 对照样稿不支持 prep_kind: offer`);
       for (const issue of [
-        ...interviewPrepStructureIssues(content, prepVersion, { date, round: String(frontmatter.round ?? ""), contract, replay }),
-        ...companyMotivationIssues(content, prepVersion),
+        ...interviewPrepStructureIssues(content, prepVersion, { date, round: String(frontmatter.round ?? ""), contract, replay, kind: kind ?? "interview" }),
+        ...(kind === "offer" ? [] : companyMotivationIssues(content, prepVersion)),
       ]) {
         problems.push(`${relativePath}: ${issue}`);
       }
       // 旧模板稿到了新契约的面试日期只提醒：要不要升级由本人决定，不能因此拦住整个 vault。
-      const reminder = replay ? null : prepContractReminder(content, prepVersion, { date, contract });
+      const reminder = replay || kind === "offer" ? null : prepContractReminder(content, prepVersion, { date, contract });
       if (reminder) warnings.push(`${relativePath}: ${reminder}`);
     }
     if (/{{[^}]+}}/.test(content)) {
