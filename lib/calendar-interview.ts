@@ -132,9 +132,14 @@ export function resolveInterviewOwner(note: Note, notes: Note[], eventCaseId = "
 function contextScore(candidate: InterviewContext, expected: InterviewContext): number | null {
   if (candidate.invalid || expected.invalid) return null;
   if (candidate.caseId && expected.caseId && candidate.caseId !== expected.caseId) return null;
-  if (candidate.ownerKind && expected.ownerKind &&
-    (candidate.ownerKind !== expected.ownerKind ||
-      (candidate.owner && expected.owner && candidate.owner !== expected.owner))) return null;
+  // 起票前的面谈 TODO 后来挂上 case_id 时，沿用它的后续准备稿仍写 meeting，而日历事件来自案件：
+  // 两边 case_id 相同就是同一件事，不能因为一边挂案件、一边挂面谈就当成无关。
+  const sameCase = Boolean(candidate.caseId && candidate.caseId === expected.caseId);
+  if (candidate.ownerKind && expected.ownerKind) {
+    if (candidate.ownerKind !== expected.ownerKind) {
+      if (!sameCase) return null;
+    } else if (candidate.owner && expected.owner && candidate.owner !== expected.owner) return null;
+  }
   // 明确写了另一个案件、但链接已经断掉时，也不能退回仅按公司和日期猜测。
   if (expected.caseId && candidate.ownerKind === "case" && !candidate.caseId &&
     candidate.owner !== expected.owner) return null;

@@ -151,3 +151,18 @@ test("请求中已知的时刻优先于源笔记的另一场日程，场次未�
     assert.equal(resolved.view, "session");
   }
 });
+
+test("面谈起票后的下一轮：准备稿仍挂面谈 TODO，日历的案件事件按相同 case_id 找到它", () => {
+  const meeting = note("20_求職/_TODO/面談.md", "todo", { case_id: "sample-case", company: "株式会社テスト" });
+  const prep = note("本轮准备.md", "interview-prep", {
+    company: "株式会社テスト", date: "2026-09-14", round: "一次面接", time: "09:00", meeting: "[[面談]]",
+  });
+  const upcoming = event({ phase: "upcoming" });
+  assert.equal(resolveCalendarInterview(upcoming, [source, meeting, prep]).path, prep.path);
+  // 面谈 TODO 没有挂到这个案件时，仍不能只凭公司和日期借用。
+  const unrelated = note("20_求職/_TODO/別面談.md", "todo", { company: "株式会社テスト" });
+  const other = note("别的准备.md", "interview-prep", {
+    company: "株式会社テスト", date: "2026-09-14", round: "一次面接", time: "09:00", meeting: "[[別面談]]",
+  });
+  assert.equal(resolveCalendarInterview(upcoming, [source, unrelated, other]).path, null);
+});

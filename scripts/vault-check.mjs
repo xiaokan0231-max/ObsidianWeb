@@ -119,6 +119,8 @@ const ownersById = new Map();
 const bodyByName = new Map();
 const frontmatterByName = new Map();
 const duplicateNames = new Set();
+// vault 相对路径（不含 .md）。同名笔记只能靠带路径的链接 `[[目录/笔记]]` 指明是哪一份。
+const notePaths = new Set();
 let prepCount = 0;
 let prepReplayCount = 0;
 let prepEmbedCount = 0;
@@ -166,6 +168,7 @@ for (const path of files) {
     problems.push(`${relative(VAULT, path)}: ${defect}`);
   }
   const name = path.split("/").pop().replace(/\.md$/i, "");
+  notePaths.add(relative(VAULT, path).replace(/\.md$/i, ""));
   if (bodyByName.has(name)) duplicateNames.add(name);
   else {
     bodyByName.set(name, stripFrontmatter(content));
@@ -601,6 +604,8 @@ for (const path of files) {
         }
         for (const evidence of evidenceInputs) {
           const target = wikiTarget(evidence);
+          // 各公司文件夹里的整理稿常常同名（同一天两家面谈）；带路径的链接已经唯一，按路径核对。
+          if (target.includes("/") && notePaths.has(target.normalize("NFC"))) continue;
           if (!frontmatterByName.has(target)) {
             problems.push(`${relativePath}: evidence_inputs の参照先が無い [[${target}]]`);
           } else if (duplicateNames.has(target)) {
