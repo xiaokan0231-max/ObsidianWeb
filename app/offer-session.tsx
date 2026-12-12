@@ -15,6 +15,7 @@ import InterviewAiChat from "./interview-ai-chat";
 import { prepCountdown } from "./interview-session-v2";
 import { useUiLocale } from "./ui-locale";
 import OfferResearchView, { offerResearchHasContent } from "./offer-research";
+import OfferVocabularyView from "./offer-vocabulary";
 import "./styles/offer-session.css";
 
 const OFFER_COPY_JA: Record<string, string> = {
@@ -34,7 +35,7 @@ const OFFER_COPY_JA: Record<string, string> = {
   "调查之后还要确认的": "調査のあとで確認すること", "先问你": "まず本人に確認", "当天问公司": "当日会社に確認",
   "这些只有你知道。回复我之后，我再改问题和谈法。": "本人にしか分からない点です。回答を受けてから質問と進め方を直します。",
   "公开资料里查不到，或者查到的互相对不上。": "公開情報で確認できない、または情報同士が合わない点です。",
-  "面谈前要定的事": "面談前に決めておくこと", "调查": "調査", "要定的事": "決めること", "条件": "条件", "要问的": "聞くこと", "当天与之后": "当日と面談後", "资料": "資料",
+  "面谈前要定的事": "面談前に決めておくこと", "调查": "調査", "要定的事": "決めること", "条件": "条件", "要问的": "聞くこと", "当天与之后": "当日と面談後", "资料": "資料", "单词": "単語", "单词与表达": "単語と表現", "单词分类": "単語の分類", "共 {total} 条，台词里用到 {spoken} 条": "全{total}語、うちセリフに出る語 {spoken}", "只看台词里用到的": "セリフに出る語のみ", "遮住意思": "意味を隠す", "台词里用到": "セリフに出る", "这一类里没有台词用到的词。": "この分類にはセリフに出る語がありません。",
   "年收与构成": "年収と内訳", "还要确认的": "確認すること", "其他发现": "その他", "调查的子模块": "調査の項目",
   "条件確認": "条件確認", "怎么谈": "交渉と回答", "入职前要问": "入社前に聞くこと",
   "当天的几句话": "当日の一言", "面谈后": "面談後", "背景与资料": "背景と資料",
@@ -114,6 +115,7 @@ export default function OfferSession({
     view.negotiation.length ? { id: "negotiation", label: t("怎么谈") } : null,
     view.questions.length ? { id: "questions", label: t("要问的") } : null,
     view.lines.length || view.after.length ? { id: "lines", label: t("当天与之后") } : null,
+    view.vocabulary.categories.length ? { id: "vocabulary", label: t("单词") } : null,
     view.background.length || view.resources.length ? { id: "background", label: t("资料") } : null,
   ].filter((step): step is Step => step !== null);
   const [current, setCurrent] = useState(steps[0]?.id ?? "");
@@ -239,6 +241,11 @@ export default function OfferSession({
         {shown === "lines" && <section className="offer-section" id="offer-lines" aria-label={t("当天的几句话")}>
           {sectionHead(stepNumber("lines"), t("当天的几句话"))}
           {cardGrid("offer-lines", [...view.lines, ...after.cards])}
+        </section>}
+
+        {shown === "vocabulary" && <section className="offer-section" id="offer-vocabulary" aria-label={t("单词与表达")}>
+          {sectionHead(stepNumber("vocabulary"), t("单词与表达"))}
+          <OfferVocabularyView vocabulary={view.vocabulary} refs={refs} t={t} />
         </section>}
 
         {shown === "background" && <section className="offer-section" id="offer-background" aria-label={t("背景与资料")}>

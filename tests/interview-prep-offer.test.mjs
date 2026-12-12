@@ -4,7 +4,14 @@ import test from "node:test";
 import { parseInterviewPrepDoc, getPrepV2Section } from "../lib/interview-prep-doc.ts";
 import { prepV2StageSections } from "../lib/interview-prep-v2.ts";
 import { prepOfferView } from "../lib/interview-prep-offer.ts";
-import { interviewPrepKind, interviewPrepStructureIssues, PREP_OFFER_SECTIONS } from "../lib/interview-prep-validation.mjs";
+import { interviewPrepKind, interviewPrepStructureIssues, PREP_OFFER_SECTIONS, PREP_OFFER_VOCAB_MIN_ROWS } from "../lib/interview-prep-validation.mjs";
+
+// 词表要凑够最低条数；前两条是台词里出现的词，用来测「台词里用到」的标记。
+const VOCAB_ROWS = [
+  "| 内訳 | うちわけ | 明细 | 内訳を教えてください。 | 給与・待遇 |",
+  "| 〜ていただけますでしょうか |  | 能否请您 | 教えていただけますでしょうか。 | 文法・敬語 |",
+  ...Array.from({ length: PREP_OFFER_VOCAB_MIN_ROWS - 2 }, (_, index) => `| 語${index} | ご | 词${index} |  | 働き方 |`),
+].join("\n");
 
 const OFFER_BODY = `# 株式会社テスト オファー面談準備
 
@@ -94,6 +101,14 @@ const OFFER_BODY = `# 株式会社テスト オファー面談準備
 
 问这个是为了判断有没有人带。
 
+## 单词与表达
+
+这场用得到的词。
+
+| 語句 | 読み | 意味 | 例文 | 分類 |
+|---|---|---|---|---|
+${VOCAB_ROWS}
+
 ## 研究资料
 
 ### [求人票](https://example.com/jobs/1)
@@ -141,7 +156,7 @@ test("prep_kind：省略与 interview 是普通面试稿，offer 另成一类，
   assert.equal(interviewPrepKind("negotiation"), null);
 });
 
-test("offer 稿按自己的七章检查，不要求志望動機与逆質問", () => {
+test("offer 稿按自己的八章检查，不要求志望動機与逆質問", () => {
   assert.deepEqual(issues(OFFER_BODY), []);
   // 同一篇稿当成普通面试稿查，会因为缺志望動機等章节而报错：两套契约不能混用。
   assert.ok(interviewPrepStructureIssues(OFFER_BODY, 2, { contract: "2026-11" }).some((issue) => issue.includes("志望動機")));
@@ -207,6 +222,20 @@ test("offer 页面的数据：调查四张表归类，目标与待定事项提�
   assert.equal(terms.length, 8);
   assert.equal(terms.filter((term) => term.pending).length, 6);
   assert.deepEqual(view.lines.map((line) => line.id), ["discipline", "opening", "defer", "closing"]);
+});
+
+test("单词与表达：分类是固定菜单，条数够了才成页，台词里出现的词单独标出", () => {
+  assert.ok(issues(OFFER_BODY.replace("| 働き方 |", "| 仕事 |")).some((issue) => issue.includes("分類「仕事」")));
+  assert.ok(issues(OFFER_BODY.replace("| 語0 | ご | 词0 |  | 働き方 |\n", "")).some((issue) => issue.includes(`至少要 ${PREP_OFFER_VOCAB_MIN_ROWS} 条`)));
+  assert.ok(issues(OFFER_BODY.replace("| 語句 | 読み | 意味 | 例文 | 分類 |", "| 語句 | 意味 | 例文 | 分類 |")).some((issue) => issue.includes("表头缺少：読み")));
+  const view = prepOfferView(parseInterviewPrepDoc(note(OFFER_BODY), []));
+  // 菜单按契约顺序排，空分类不出现。
+  assert.deepEqual(view.vocabulary.categories.map((item) => item.name), ["給与・待遇", "働き方", "文法・敬語"]);
+  const words = view.vocabulary.categories.flatMap((item) => item.words);
+  assert.equal(words.length, PREP_OFFER_VOCAB_MIN_ROWS);
+  // 「〜」是占位，去掉后再去台词里找；其余的词台词里没有。
+  assert.deepEqual(words.filter((word) => word.inLines).map((word) => word.term), ["内訳", "〜ていただけますでしょうか"]);
+  assert.equal(view.vocabulary.intro.length, 1);
 });
 
 test("没有 prep_kind 的稿仍是普通面试稿", () => {

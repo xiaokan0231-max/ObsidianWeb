@@ -1,6 +1,6 @@
 import { getPrepV2Section, prepInlineText, type InterviewPrepDoc, type PrepBlock, type PrepInline } from "./interview-prep-doc.ts";
 import { prepV2Overview, takeSubsection } from "./interview-prep-v2.ts";
-import { PREP_OFFER_RESEARCH_BLOCKS, PREP_OFFER_STAGE_BLOCKS } from "./interview-prep-validation.mjs";
+import { PREP_OFFER_RESEARCH_BLOCKS, PREP_OFFER_STAGE_BLOCKS, PREP_OFFER_VOCAB_CATEGORIES, PREP_OFFER_VOCAB_COLUMNS } from "./interview-prep-validation.mjs";
 
 /** 条件確認表的一行。pending＝公司到现在还没提示过这一项，当天必须问到。 */
 export type OfferTerm = {
@@ -45,8 +45,13 @@ export type OfferResearch = {
   others: { title: string; blocks: PrepBlock[] }[];
 };
 
+/** 词表的一行。inLines＝这个词出现在本稿的台词里：先背这些，当天就能说出口。 */
+export type OfferVocab = { term: string; reading: string; meaning: PrepInline[]; example: PrepInline[]; category: string; inLines: boolean };
+export type OfferVocabulary = { intro: PrepBlock[]; categories: { name: string; words: OfferVocab[] }[] };
+
 export type OfferPrepView = {
   research: OfferResearch;
+  vocabulary: OfferVocabulary;
   dateTime: string;
   position: string;
   place: PrepInline[];
@@ -176,6 +181,24 @@ function offerResearch(blocks: PrepBlock[]): OfferResearch {
   return research;
 }
 
+/** 台词里出现过的词：去掉「〜」「…」等占位，再在全部台词里找。 */
+function offerVocabulary(blocks: PrepBlock[], says: string[]): OfferVocabulary {
+  const table = blocks.find((block) => block.kind === "table");
+  const intro = blocks.filter((block) => block !== table);
+  if (!table || table.kind !== "table") return { intro, categories: [] };
+  const at: Record<string, number> = Object.fromEntries(Object.entries(PREP_OFFER_VOCAB_COLUMNS).map(([key, match]) => [key, table.head.findIndex((cell) => match.test(text(cell)))]));
+  if (Object.values(at).some((index) => index < 0)) return { intro: blocks, categories: [] };
+  const spoken = says.join("\n");
+  const words = table.rows.flatMap((row) => {
+    const term = text(row[at.term]);
+    const category = text(row[at.category]);
+    if (!term || !(PREP_OFFER_VOCAB_CATEGORIES as string[]).includes(category)) return [];
+    const stem = term.replace(/[〜～…]/g, "").split(/[／/]/)[0].trim();
+    return [{ term, reading: text(row[at.reading]), meaning: row[at.meaning] ?? [], example: row[at.example] ?? [], category, inLines: stem.length > 1 && spoken.includes(stem) }];
+  });
+  return { intro, categories: PREP_OFFER_VOCAB_CATEGORIES.map((name) => ({ name, words: words.filter((word) => word.category === name) })).filter((item) => item.words.length) };
+}
+
 /**
  * offer 面谈页要的不是「按章节读一遍」，而是按面谈的先后把要用的东西摆出来：
  * 目标 → 面谈前要定的事 → 逐项条件 → 交涉 → 入职者的问题 → 当天的几句话 → 面谈后。
@@ -201,6 +224,8 @@ export function prepOfferView(doc: InterviewPrepDoc): OfferPrepView {
   }
   return {
     research: offerResearch(getPrepV2Section(doc.sections, "research")?.blocks ?? []),
+    vocabulary: offerVocabulary(getPrepV2Section(doc.sections, "vocabulary")?.blocks ?? [],
+      doc.sections.flatMap((section) => section.blocks.flatMap((block) => block.kind === "say" ? [text(block.inline)] : []))),
     dateTime: overview.dateTime, position: overview.position, place,
     goals: goals.items, decisions: decisions.items, background: decisions.rest,
     termsIntro: terms.intro, termGroups: terms.groups,

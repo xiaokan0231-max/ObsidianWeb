@@ -186,3 +186,22 @@
 .offer-session .offer-research-lead li { padding: 14px 16px; border: 1px solid var(--v2-line); border-left: 4px solid var(--v2-accent); border-radius: 10px; font-size: .9375rem; line-height: 1.75; }
 .offer-session .offer-research-lead li strong { display: block; margin-bottom: 4px; font-size: 1.0625rem; }
 .offer-session .offer-research-lead p { margin: 0 0 8px; font-size: .8125rem; line-height: 1.7; color: var(--v2-muted); }
+
+/* —— 单词与表达 —— */
+.offer-session .offer-vocab-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 14px; }
+.offer-session .offer-vocab-bar .offer-subtabs { flex-wrap: wrap; margin-bottom: 0; border-radius: 14px; }
+.offer-session .offer-subtabs button:disabled { opacity: .4; cursor: default; }
+.offer-session .offer-vocab-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: .8438rem; color: var(--v2-muted); }
+.offer-session .offer-vocab-tools label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.offer-session .offer-vocab-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 0 28px; margin: 0; padding: 0; list-style: none; }
+.offer-session .offer-vocab-list li { display: grid; grid-template-columns: minmax(150px, 40%) minmax(0, 1fr); grid-template-areas: "term meaning" "term example"; gap: 2px 16px; padding: 12px 4px 12px 12px; border-bottom: 1px solid var(--v2-line); border-left: 3px solid transparent; }
+.offer-session .offer-vocab-list li[data-spoken] { border-left-color: var(--v2-accent); }
+.offer-session .offer-vocab-term { grid-area: term; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.offer-session .offer-vocab-term strong { font-size: 1.1875rem; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.offer-session .offer-vocab-term span { font-size: .8125rem; color: var(--v2-muted); letter-spacing: .02em; }
+.offer-session .offer-vocab-term em { margin-top: 4px; padding: 0 8px; border-radius: var(--radius-pill); background: color-mix(in oklab, var(--v2-accent) 16%, transparent); color: var(--v2-accent); font-size: .6875rem; font-style: normal; font-weight: 650; line-height: 1.8; }
+.offer-session .offer-vocab-meaning { grid-area: meaning; font-size: 1rem; line-height: 1.6; transition: filter var(--dur-fast, .15s); }
+.offer-session .offer-vocab-example { grid-area: example; font-size: .875rem; line-height: 1.7; color: var(--text-secondary, var(--v2-muted)); }
+.offer-session .offer-vocab-list[data-hidden] .offer-vocab-meaning { filter: blur(6px); cursor: help; }
+.offer-session .offer-vocab-list[data-hidden] li:hover .offer-vocab-meaning, .offer-session .offer-vocab-list[data-hidden] .offer-vocab-meaning:focus-visible { filter: none; }
+@media (prefers-reduced-motion: reduce) { .offer-session .offer-vocab-meaning { transition: none; } }
