@@ -1,5 +1,7 @@
 "use client";
 
+import "./styles/interview-advisory.css";
+
 import { useInterviewMenu } from "./interview-menu-copy";
 
 import { useEffect, useRef, useState } from "react";

@@ -1555,3 +1555,6 @@ button.prep-doc-ref.card::after { content: " →"; font-size: 0.85em; }
   color: var(--ink);
 }
 .interview-route-actions button:focus-visible { outline: 2px solid var(--interactive); outline-offset: 3px; }
+
+.prep-insights-entry { display: flex; gap: 20px; align-items: center; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.prep-insights-entry button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); cursor: pointer; color: inherit; font: inherit; font-size: 12px; }

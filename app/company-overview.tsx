@@ -1,5 +1,8 @@
 "use client";
 
+import "./styles/company-overview.css";
+import "./styles/company-compare.css";
+
 import { useCompanyCopy } from "./company-copy";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";

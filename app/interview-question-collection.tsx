@@ -1,5 +1,7 @@
 "use client";
 
+import "./styles/interview-question-collection.css";
+
 import { trainingTopicCopy } from "@/lib/special-training-i18n";
 import { useInterviewStudyCopy } from "./interview-study-copy";
 

@@ -96,6 +96,7 @@ export default function OfferSession({
   const [stage, setStage] = useState(false);
   const [chatOpen, setChatOpen] = useState<boolean | null>(null);
   const chatId = useId();
+  const navRef = useRef<HTMLElement>(null);
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   const showingChat = Boolean(chatRevision) && chatOpen === true;
 
@@ -123,7 +124,13 @@ export default function OfferSession({
   const jump = (id: string) => {
     setCurrent(id);
     // 换模块后回到模块开头，不停在上一个模块滚到的位置。
-    requestAnimationFrame(() => document.getElementById("offer-panel")?.scrollIntoView({ block: "start", behavior: "instant" }));
+    requestAnimationFrame(() => {
+      const panel = document.getElementById("offer-panel");
+      if (!panel || !navRef.current) return;
+      // 语言和窗口宽度都会改变粘性导航的行数，避免模块标题藏在工具栏下方。
+      panel.style.setProperty("--offer-nav-height", `${navRef.current.offsetHeight}px`);
+      panel.scrollIntoView({ block: "start", behavior: "instant" });
+    });
   };
 
   const countdown = prepCountdown(doc.date, today);
@@ -140,7 +147,7 @@ export default function OfferSession({
   </header>;
   const stepNumber = (id: string) => steps.findIndex((step) => step.id === id) + 1;
 
-  return <div className="session-v2 offer-session" lang={japaneseContent ? "ja" : undefined} onCopy={copySelectionWithoutRuby}>
+  return <div className="session-v2 session-v2--compact offer-session" lang={japaneseContent ? "ja" : undefined} onCopy={copySelectionWithoutRuby}>
     <header className="v2-header">
       <div className="v2-heading">
         <p className="v2-kicker">{t("Offer 面谈准备")} <span>{doc.round || t("轮次未定")}</span>
@@ -167,12 +174,12 @@ export default function OfferSession({
       </div>
     </header>
 
-    {view.goals.length > 0 && <section className="offer-goals" aria-labelledby="offer-goals-title">
-      <h2 id="offer-goals-title">{t("这场要带走的")}</h2>
+    {view.goals.length > 0 && <details className="offer-goals">
+      <summary>{t("这场要带走的")} <span>({view.goals.length})</span></summary>
       <ol>{view.goals.map((goal, index) => <li key={index}><span aria-hidden="true">{index + 1}</span><p><Inlines nodes={goal} refs={refs} /></p></li>)}</ol>
-    </section>}
+    </details>}
 
-    <nav className="offer-nav" aria-label={t("Offer 面谈步骤")}>
+    <nav ref={navRef} className="offer-nav" aria-label={t("Offer 面谈步骤")}>
       <ol role="tablist">{steps.map((step, index) => <li key={step.id} role="presentation"><button type="button" role="tab" id={`offer-tab-${step.id}`} aria-controls="offer-panel" aria-selected={shown === step.id}
         onClick={() => jump(step.id)}><span aria-hidden="true">{index + 1}</span>{step.label}
         {step.id === "terms" && pendingCount > 0 && <b>{pendingCount}</b>}

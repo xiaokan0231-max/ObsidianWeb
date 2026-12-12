@@ -182,22 +182,22 @@
 .session-v2 .v2-company-layout { display: block; padding-top: 0; }
 .session-v2 .v2-nav > div { gap: 18px; }
 .session-v2 .v2-company-panel { min-width: 0; }
-/* 三个标签共用紧凑页头，切换正文时标题与导航保持原位。 */
-.session-v2:has(.v2-nav-three) { padding: 20px 28px 48px; }
-.session-v2:has(.v2-nav-three) .v2-header { grid-template-columns: minmax(0,1fr) auto; gap: 10px 24px; }
-.session-v2:has(.v2-nav-three) .v2-kicker { margin-bottom: 6px; }
-.session-v2:has(.v2-nav-three) h1 { font-size: clamp(28px,2.4vw,34px); }
+/* 面试与 Offer 面谈共用紧凑页头，切换正文时保留公司与轮次入口。 */
+.session-v2.session-v2--compact { padding: 20px 28px 48px; }
+.session-v2.session-v2--compact .v2-header { grid-template-columns: minmax(0,1fr) auto; gap: 10px 24px; }
+.session-v2.session-v2--compact .v2-kicker { margin-bottom: 6px; }
+.session-v2.session-v2--compact h1 { font-size: clamp(28px,2.4vw,34px); }
 /* 社名、岗位和日期已在标题与日程行呈现；选择按钮保留操作名，避免再占三行。 */
-.session-v2:has(.v2-nav-three) .v2-switches { display: flex; flex-wrap: wrap; align-items: center; align-content: start; justify-content: flex-end; gap: 7px; max-width: 480px; }
-.session-v2:has(.v2-nav-three) .v2-switches > label { flex-basis: 100%; }
-.session-v2:has(.v2-nav-three) .co-context-trigger:not(.empty) { display: inline-flex; align-items: center; gap: 8px; width: auto; padding: 8px 10px; min-height: 36px; }
-.session-v2:has(.v2-nav-three) .co-context-trigger:not(.empty) .co-context-main,
-.session-v2:has(.v2-nav-three) .co-context-trigger:not(.empty) .co-context-meta { display: none; }
-.session-v2:has(.v2-nav-three) .co-header-actions { gap: 6px; }
-.session-v2:has(.v2-nav-three) .co-header-actions button { min-height: 36px; padding: 7px 10px; font-size: 12px; }
-.session-v2:has(.v2-nav-three) .co-context-trigger-label { white-space: nowrap; }
+.session-v2.session-v2--compact .v2-switches { display: flex; flex-wrap: wrap; align-items: center; align-content: start; justify-content: flex-end; gap: 7px; max-width: 480px; }
+.session-v2.session-v2--compact .v2-switches > label { flex-basis: 100%; }
+.session-v2.session-v2--compact .co-context-trigger:not(.empty) { display: inline-flex; align-items: center; gap: 8px; width: auto; padding: 8px 10px; min-height: 36px; }
+.session-v2.session-v2--compact .co-context-trigger:not(.empty) .co-context-main,
+.session-v2.session-v2--compact .co-context-trigger:not(.empty) .co-context-meta { display: none; }
+.session-v2.session-v2--compact .co-header-actions { gap: 6px; }
+.session-v2.session-v2--compact .co-header-actions button { min-height: 36px; padding: 7px 10px; font-size: 12px; }
+.session-v2.session-v2--compact .co-context-trigger-label { white-space: nowrap; }
 
-.session-v2:has(.v2-nav-three) .v2-logistics { padding-bottom: 12px; gap: 8px 16px; font-size: 13px; }
+.session-v2.session-v2--compact .v2-logistics { padding-bottom: 12px; gap: 8px 16px; font-size: 13px; }
 
 .session-v2 .v2-logistics .co-compare-toggle { margin-left: auto; }
 .session-v2 .v2-logistics .co-compare-toggle + .v2-meeting { margin-left: 0; }

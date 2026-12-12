@@ -51,7 +51,7 @@
 .interview-insights-view { max-width: 1280px; margin: 0 auto; }
 .ia-actions { display: flex; gap: 12px; align-items: center; margin: 0 0 24px; }
 .ia-actions > p { flex: 1; color: var(--muted); margin: 0; font-size: 13px; }
-.ia-view button, .interview-insights-view button, .rv-insights-entry button, .prep-insights-entry button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); cursor: pointer; color: inherit; font: inherit; font-size: 12px; }
+.ia-view button, .interview-insights-view button, .rv-insights-entry button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); cursor: pointer; color: inherit; font: inherit; font-size: 12px; }
 .ia-view button:hover, .interview-insights-view button:hover, .rv-insights-entry button:hover { border-color: var(--green); color: var(--green); }
 .ia-view button:disabled, .interview-insights-view button:disabled { opacity: .5; cursor: wait; }
 .ia-view button[aria-pressed="true"], .interview-insights-view button[aria-pressed="true"] { color: var(--green); border-color: var(--green); }
@@ -176,7 +176,6 @@
 .ii-boundary h4 { font-size: 11px; color: var(--muted); margin: 0 0 8px; }
 .ii-boundary p { font-size: 12px; color: var(--muted); }
 .ii-filter-note, .ii-no-match { font-size: 12px !important; color: var(--muted); padding: 14px 0; }
-.prep-insights-entry { display: flex; gap: 20px; align-items: center; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .interview-insights-view .ia-section { scroll-margin-top: 170px; }
 @media (max-width: 1000px) {
   .ia-report { grid-template-columns: minmax(0, 1fr); }

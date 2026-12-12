@@ -189,7 +189,8 @@
 .calendar-more { border: 0; background: transparent; color: var(--interactive); font-size: 11px; cursor: pointer; }
 
 /* ⌘K 的页面与动作：和笔记结果同一种单列行，行首是二级菜单同款的汉字印章。 */
-.command-shortcuts { display: flex; flex-direction: column; padding: 0 8px 6px; }
+/* 短关键词可能匹配全部菜单；命令与笔记分别滚动，两个入口始终可用。 */
+.command-shortcuts { display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 6px; }
 .command-shortcuts button {
   position: relative;
   display: grid;

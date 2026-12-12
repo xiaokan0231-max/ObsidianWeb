@@ -1,17 +1,17 @@
 /* Offer 面谈专用页。页头沿用 .session-v2 的排版，正文另成一套：按面谈先后一路往下，不分栏。 */
 .session-v2.offer-session { --v2-accent: var(--gold-text, var(--teal)); }
-.offer-session .offer-logistics { padding-bottom: 14px; }
+.offer-session .v2-switches > select { width: min(100%, 13.5rem); }
 
-.offer-session .offer-goals { padding: 18px 0 22px; border-top: 1px solid var(--v2-line); }
-.offer-session .offer-goals h2 { margin: 0 0 12px; font-size: .8125rem; font-weight: 650; letter-spacing: .04em; color: var(--v2-muted); }
-.offer-session .offer-goals ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.offer-session .offer-goals { border-top: 1px solid var(--v2-line); }
+.offer-session .offer-goals summary { width: fit-content; padding: 9px 0; cursor: pointer; font-size: .8125rem; font-weight: 650; letter-spacing: .04em; color: var(--v2-muted); }
+.offer-session .offer-goals ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0; padding: 4px 0 14px; list-style: none; }
 .offer-session .offer-goals li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; border: 1px solid var(--warning-line, var(--v2-line)); border-radius: 10px; background: var(--warning-wash-soft, var(--surface-sunken)); }
 .offer-session .offer-goals li > span { font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--v2-accent); font-variant-numeric: tabular-nums; }
 .offer-session .offer-goals p { margin: 0; font-size: 1rem; line-height: 1.75; }
 
 .offer-session .offer-nav { position: sticky; top: var(--chrome-top, 76px); z-index: 12; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--surface-raised-solid); border-top: 1px solid var(--v2-line); border-bottom: 1px solid var(--v2-line); }
-.offer-session .offer-nav ol { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
-.offer-session .offer-nav [role="tab"] { display: inline-flex; align-items: center; gap: 7px; padding: 15px 2px 13px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--v2-muted); font-size: .9375rem; text-decoration: none; white-space: nowrap; }
+.offer-session .offer-nav ol { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; }
+.offer-session .offer-nav [role="tab"] { display: inline-flex; align-items: center; gap: 7px; padding: 8px 2px 6px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--v2-muted); font-size: .9375rem; text-decoration: none; white-space: nowrap; }
 .offer-session .offer-nav [role="tab"] > span { font-size: .75rem; opacity: .65; font-variant-numeric: tabular-nums; }
 .offer-session .offer-nav [role="tab"][aria-selected="true"] { border-bottom-color: var(--v2-accent); color: var(--v2-accent); font-weight: 700; }
 .offer-session .offer-nav [role="tab"]:hover { color: var(--v2-ink); }
@@ -74,6 +74,7 @@
 .offer-session .offer-card table { width: 100%; margin-bottom: 12px; font-size: .9063rem; }
 
 @media print {
+  .offer-session .offer-goals::details-content { content-visibility: visible; }
   .offer-session .offer-nav, .offer-session .offer-term-tools { display: none; }
   .offer-session .offer-term-says:not([open]) > :not(summary) { display: block; }
 }
@@ -172,7 +173,7 @@
 .offer-session .offer-confirm-column li span { display: block; font-size: .8438rem; color: var(--v2-muted); }
 
 /* 模块切换：一次只看一块 */
-.offer-session .offer-main { scroll-margin-top: calc(var(--chrome-top, 76px) + 56px); min-height: 50vh; }
+.offer-session .offer-main { scroll-margin-top: calc(var(--chrome-top, 76px) + var(--offer-nav-height, 56px)); min-height: 50vh; }
 .offer-session .offer-decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .offer-session .offer-decisions li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; border: 1px solid var(--v2-line); border-radius: 10px; }
 .offer-session .offer-decisions li > span { font-size: 1.25rem; font-weight: 700; line-height: 1.4; color: var(--v2-accent); font-variant-numeric: tabular-nums; }

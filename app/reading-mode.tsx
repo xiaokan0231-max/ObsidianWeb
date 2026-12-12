@@ -1,5 +1,8 @@
 "use client";
 
+import "./styles/interview-novel-reader.css";
+import "./styles/scene-reading-mode.css";
+
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { ReadingHeading } from "@/lib/reading-document";

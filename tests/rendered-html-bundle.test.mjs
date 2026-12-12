@@ -85,8 +85,23 @@ test("日历首屏不带专题、选考图和3D样式，按构建闭包限制初
   assert.doesNotMatch(css, /\.reading-workspace\b|\.space-graph-pointer-fx\b|\.selection-node-mark\b/);
   const rawBytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
   const gzipBytes = chunks.reduce((sum, chunk) => sum + gzipSync(chunk, { level: 6 }).length, 0);
-  assert.ok(rawBytes <= 768_000, `日历初始 CSS 原始字节 ${rawBytes}`);
-  assert.ok(gzipBytes <= 126_000, `日历初始 CSS gzip 字节 ${gzipBytes}`);
+  assert.ok(rawBytes <= 650_000, `日历初始 CSS 原始字节 ${rawBytes}`);
+  assert.ok(gzipBytes <= 106_000, `日历初始 CSS gzip 字节 ${gzipBytes}`);
+  // 同一套公司资料和阅读层有多个入口，每个入口都须能独立加载自己的排版。
+  const onDemandStyles = [
+    [/\.co-context-list\b/, ["company-comparison", "interview-session"]],
+    [/\.co-board-label-column\b/, ["company-comparison"]],
+    [/\.ia-evidence-grid\b/, ["interview-review"]],
+    [/\.question-filter-bar\b/, ["language-expression-courses"]],
+    [/\.nr-progress-track\b/, ["note-drawer", "scene-note-reader", "interview-prep", "interview-review"]],
+  ];
+  for (const [selector, views] of onDemandStyles) {
+    assert.doesNotMatch(css, selector);
+    for (const view of views) {
+      const viewCss = await cssFor(client, staticClosure(client, [`app/${view}.tsx`]), clientRoot);
+      assert.match(viewCss, selector, `${view} 入口缺少 ${selector}`);
+    }
+  }
   assert.match(await cssFor(client, staticClosure(client, ["app/reading-view.tsx"]), clientRoot), /\.reading-workspace\b/);
   assert.match(await cssFor(client, staticClosure(client, ["app/selection-view.tsx"]), clientRoot), /\.selection-node-mark\b/);
   for (const view of ["graph-view", "timeline-view"]) {

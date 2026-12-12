@@ -143,10 +143,10 @@ export default function SearchPalette({
   const text = SEARCH_COPY[locale];
   const id = useId().replaceAll(":", "");
   const [query, setQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [selectedIndex, setActiveIndex] = useState(0);
   // 最近打开只在浏览器里读：服务端与测试环境没有 localStorage。
-  const [recentPaths, setRecentPaths] = useState<string[]>([]);
-  const remote = useReadModelSearch(query, recentPaths, indexed, revision);
+  const [recentPaths, setRecentPaths] = useState<string[] | null>(null);
+  const remote = useReadModelSearch(query, recentPaths ?? [], indexed && recentPaths !== null, revision);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef);
@@ -159,7 +159,7 @@ export default function SearchPalette({
 
   const trimmed = query.trim();
   const recentNotes = useMemo(() => {
-    if (indexed) return [];
+    if (indexed || !recentPaths) return [];
     const byPath = new Map(notes.map((note) => [note.path, note]));
     return recentPaths.map((path) => byPath.get(path)).filter((note): note is Note => Boolean(note));
   }, [notes, recentPaths, indexed]);
@@ -173,7 +173,7 @@ export default function SearchPalette({
   const results = indexed ? remote.items : localResults;
   const ready = indexed ? Boolean(remote.page) && !remote.loading && !remote.error : allReady;
   const loadingText = indexed ? locale === "ja" ? "資料を検索中…" : "正在查询资料…" : text.loadingAll;
-  const showingRecent = indexed ? !trimmed && remote.items.some((item) => recentPaths.includes(item.path)) : recentNotes.length > 0;
+  const showingRecent = indexed ? !trimmed && remote.items.some((item) => recentPaths?.includes(item.path)) : recentNotes.length > 0;
   const glyphs = useMemo(() => {
     const map = new Map<AppView, string>([["calendar", CALENDAR_GLYPH]]);
     for (const items of Object.values(getSecondaryNavigation(locale))) items?.forEach((item) => map.set(item.id, item.glyph));
@@ -199,6 +199,7 @@ export default function SearchPalette({
   const terms = useMemo(() => highlightTerms(query), [query]);
   const pageCount = commands.length + matchedActions.length;
   const itemCount = pageCount + results.length;
+  const activeIndex = Math.min(selectedIndex, Math.max(0, itemCount - 1));
   const optionId = (index: number) => `${id}-option-${index}`;
 
   useEffect(() => {
@@ -247,7 +248,7 @@ export default function SearchPalette({
           ref={inputRef}
           role="combobox"
           aria-expanded="true"
-          aria-controls={`${id}-pages ${id}-notes`}
+          aria-controls={pageCount ? `${id}-pages ${id}-notes` : `${id}-notes`}
           aria-activedescendant={itemCount ? optionId(activeIndex) : undefined}
           aria-autocomplete="list"
           autoComplete="off"
@@ -257,11 +258,11 @@ export default function SearchPalette({
             if (isComposingKey(event.nativeEvent)) return;
             if (event.key === "ArrowDown") {
               event.preventDefault();
-              setActiveIndex((index) => Math.min(Math.max(0, itemCount - 1), index + 1));
+              setActiveIndex(Math.min(Math.max(0, itemCount - 1), activeIndex + 1));
             }
             if (event.key === "ArrowUp") {
               event.preventDefault();
-              setActiveIndex((index) => Math.max(0, index - 1));
+              setActiveIndex(Math.max(0, activeIndex - 1));
             }
             if (event.key === "Enter") { event.preventDefault(); activateItem(activeIndex); }
           }}

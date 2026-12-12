@@ -118,7 +118,7 @@ test("多标签通过重复参数保持AND筛选，逗号属于标签原文", as
   assert.equal(url.searchParams.get("q"), "面接");
 });
 
-test("资料库快速键入只发送停顿后的关键词，初次读取不延迟", async () => {
+for (const target of ["资料库", "全局搜索"]) test(`${target}快速键入只发送停顿后的关键词，初次读取不延迟`, async () => {
   const calls = [], effects = [], slots = [], timers = new Map();
   let stateIndex = 0, effectIndex = 0, timerIndex = 0;
   const empty = { page: null, items: [], loading: false, error: "", syncState: null };
@@ -126,7 +126,7 @@ test("资料库快速键入只发送停顿后的关键词，初次读取不延�
   const resource = { subscribe: () => () => {}, getState: () => ({ ...empty, page, items: cards }), getServerState: () => empty,
     matches: (url) => address === url, query: (url) => { address = url; calls.push(new URL(url, "https://example.test").searchParams.get("q")); },
     dispose() {}, more() {}, retry() {} };
-  const { useReadModelLibrary } = await loadAppModule("app/use-read-model-library.ts", { stubs: {
+  const { useReadModelLibrary, useReadModelSearch } = await loadAppModule("app/use-read-model-library.ts", { stubs: {
     "./read-model-resource": { createReadModelResource: () => resource },
     react: { ...hooks,
       useState(initial) {
@@ -147,7 +147,10 @@ test("资料库快速键入只发送停顿后的关键词，初次读取不延�
     setTimeout(callback, delay) { timers.set(++timerIndex, { callback, delay }); return timerIndex; },
     clearTimeout(id) { timers.delete(id); },
   } } });
-  const HookHarness = (query) => { stateIndex = effectIndex = 0; return useReadModelLibrary({ query }, true, 0, 200); };
+  const useCollectionHook = target === "资料库" ? useLibrary : useSearch;
+  function useLibrary(text) { return useReadModelLibrary({ query: text }, true, 0, 200); }
+  function useSearch(text) { return useReadModelSearch(text, [], true, 0); }
+  const HookHarness = (query) => { stateIndex = effectIndex = 0; return useCollectionHook(query); };
   HookHarness("初期");
   assert.deepEqual(calls, ["初期"]);
   assert.equal(HookHarness("面").page, null);

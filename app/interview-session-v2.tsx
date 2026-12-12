@@ -321,7 +321,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
     : readingSectionId === "anticipated" ? t("想定问题集")
     : section?.title ?? t("临场备用");
 
-  return <div className="session-v2" lang={japaneseContent ? "ja" : undefined} onCopy={copySelectionWithoutRuby}>
+  return <div className="session-v2 session-v2--compact" lang={japaneseContent ? "ja" : undefined} onCopy={copySelectionWithoutRuby}>
     <header className="v2-header" ref={headerRef}>
       <div className="v2-heading">
         <p className="v2-kicker">{t("面试准备")} <span>{doc.round || menu("轮次未定")}</span>
