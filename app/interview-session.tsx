@@ -51,6 +51,7 @@ import {
 import { Blocks, Inlines } from "./prep-doc-render";
 import PrepMaterialReader from "./prep-material-reader";
 import InterviewSessionV2 from "./interview-session-v2";
+import OfferSession from "./offer-session";
 import { buildCompanyOverviews, resolveCompanyOverviewFrom, type CompanyOverview } from "@/lib/company-overview";
 import CompanyOverviewContent from "./company-overview";
 import { prepOpeningSources } from "@/lib/interview-prep-v2";
@@ -1383,6 +1384,12 @@ function InterviewSession({
       ? { ...asset, note: localized.source } : asset);
     const openWiki = (target: string, section?: string) => onOpenWiki(localized && target.replace(/\.md$/, "") === shown.note.path.replace(/\.md$/, "")
       ? localized.source : target, section);
+    // offer 面谈不是「对方问、我答」，不套面试页的故事／评价／原稿三栏，另用一页。
+    if (shown.prepKind === "offer") {
+      return <OfferSession key={shown.note.path} doc={shown} series={series} selectedSeries={selectedSeries} today={today}
+        onSelect={selectDoc} onOpen={onOpen} onOpenWiki={openWiki} onOpenCard={onOpenCard} chatRevision={chatRevision}
+        japaneseContent={!!localized} contextPicker={contextPicker} companyAction={companyAction} />;
+    }
     return <><InterviewSessionV2 key={shown.note.path} doc={shown} series={series} selectedSeries={selectedSeries}
       sources={shownSources} today={today} onSelect={selectDoc} onOpen={onOpen} onOpenWiki={openWiki}
       openingSources={prepOpeningSources(shownSources, getString(jobCase?.frontmatter.url), companyEvidence, shown.externalLinks)} jobCase={jobCase}

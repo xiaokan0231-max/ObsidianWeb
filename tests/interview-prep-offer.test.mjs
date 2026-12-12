@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { parseInterviewPrepDoc, getPrepV2Section } from "../lib/interview-prep-doc.ts";
 import { prepV2StageSections } from "../lib/interview-prep-v2.ts";
+import { prepOfferView } from "../lib/interview-prep-offer.ts";
 import { interviewPrepKind, interviewPrepStructureIssues, PREP_OFFER_SECTIONS } from "../lib/interview-prep-validation.mjs";
 
 const OFFER_BODY = `# 株式会社テスト オファー面談準備
@@ -20,6 +21,45 @@ const OFFER_BODY = `# 株式会社テスト オファー面談準備
 ### 前回から今回への回流
 
 - 已确认事实。
+
+## 调查与对比
+
+这份条件在公司内偏低，在市场上居中。
+
+### 年収の比較
+
+| 対象 | 下限 | 上限 | 種別 | 出处 |
+|---|---|---|---|---|
+| 開発エンジニア | 400 | 450 | 本件 | [求人票](https://example.com/jobs/1) |
+| リーダー職 | 520 | 600 | 同社 | [求人票](https://example.com/jobs/2) |
+| 同職種の平均 | 480 | 480 | 市場 | 公的統計 |
+
+单位万日元。
+
+### 賃金の構成
+
+| 構成 | 金額 | 状態 | 备注 |
+|---|---|---|---|
+| 月給×12 | 360〜444 | 判明 | 求人票 |
+| 賞与 | | 不明 | 公司没说 |
+
+### 一般的な会社との比較
+
+| 項目 | この会社 | 一般 | 判定 | 根拠 |
+|---|---|---|---|---|
+| 年間休日 | 125 日 | 112 日 | 良い | 公的統計 |
+| 副業 | 未记载 | 约半数容認 | 不明 | 调查 |
+
+### 確認すること
+
+| 確認事項 | 相手 | 理由 |
+|---|---|---|
+| 賞与の実績 | 会社 | 公开资料没有 |
+| 是否打算做副业 | 本人 | 决定要不要问就业规则 |
+
+### 其他发现
+
+合并后制度尚未公布。
 
 ## 条件確認
 
@@ -101,7 +141,7 @@ test("prep_kind：省略与 interview 是普通面试稿，offer 另成一类，
   assert.equal(interviewPrepKind("negotiation"), null);
 });
 
-test("offer 稿按自己的六章检查，不要求志望動機与逆質問", () => {
+test("offer 稿按自己的七章检查，不要求志望動機与逆質問", () => {
   assert.deepEqual(issues(OFFER_BODY), []);
   // 同一篇稿当成普通面试稿查，会因为缺志望動機等章节而报错：两套契约不能混用。
   assert.ok(interviewPrepStructureIssues(OFFER_BODY, 2, { contract: "2026-11" }).some((issue) => issue.includes("志望動機")));
@@ -136,6 +176,37 @@ test("offer 稿解析出自己的章节，临场卡按面谈流程排并带上�
   // 当日お礼跟在締め后面，说明文字不上卡。
   assert.ok(stage.find((item) => item.title === "締めの一言").blocks.some((block) => block.kind === "heading"));
   assert.ok(!stage.find((item) => item.title === "入社前に聞くこと").blocks.some((block) => block.kind === "paragraph"));
+});
+
+test("调查与对比：固定表的表头和取值是契约，写错逐项报出", () => {
+  const withoutCompare = OFFER_BODY.replace(/### 一般的な会社との比較\n[\s\S]*?(?=### 確認すること)/, "");
+  assert.ok(issues(withoutCompare).some((issue) => issue.includes("### 一般的な会社との比較")));
+  // 賃金の構成查不到时可以不写；写了就按同一套取值检查。
+  assert.deepEqual(issues(OFFER_BODY.replace(/### 賃金の構成\n[\s\S]*?(?=### 一般的な会社との比較)/, "")), []);
+  assert.ok(issues(OFFER_BODY.replace("| 良い |", "| 良 |")).some((issue) => issue.includes("取值「良」")));
+  assert.ok(issues(OFFER_BODY.replace("| 400 | 450 | 本件 |", "| 400万 | 450 | 本件 |")).some((issue) => issue.includes("下限要写成纯数字")));
+  assert.ok(issues(OFFER_BODY.replace("| 確認事項 | 相手 | 理由 |", "| 確認事項 | 誰に | 理由 |")).some((issue) => issue.includes("表头缺少")));
+  assert.ok(issues(OFFER_BODY.replace(/## 调查与对比\n[\s\S]*?(?=## 条件確認)/, "")).some((issue) => issue.includes("## 调查与对比")));
+});
+
+test("offer 页面的数据：调查四张表归类，目标与待定事项提到最前，条件逐项带状态", () => {
+  const body = OFFER_BODY.replace("### 前回から今回への回流", "### 当天要带走的三样东西\n\n1. 条件全貌。\n2. 书面。\n\n### 面谈前你要定的事\n\n- 答复期限。\n\n### 前回から今回への回流");
+  const view = prepOfferView(parseInterviewPrepDoc(note(body), []));
+  assert.deepEqual(view.research.pay.map((row) => [row.min, row.max, row.kind]), [[400, 450, "本件"], [520, 600, "同社"], [480, 480, "市場"]]);
+  assert.deepEqual(view.research.parts.map((part) => [part.amount, part.state]), [[360, "判明"], [null, "不明"]]);
+  assert.deepEqual(view.research.compare.map((row) => row.verdict), ["良い", "不明"]);
+  assert.deepEqual(view.research.confirm.map((row) => row.who), ["会社", "本人"]);
+  assert.deepEqual(view.research.others.map((item) => item.title), ["其他发现"]);
+  assert.equal(view.research.intro.length, 1);
+  assert.equal(view.goals.length, 2);
+  assert.equal(view.decisions.length, 1);
+  // 基本情報在页头显示，回流留在背景里；目标和待定事项不重复出现。
+  assert.ok(view.background.some((block) => block.kind === "heading"));
+  assert.ok(!view.background.some((block) => block.kind === "table"));
+  const terms = view.termGroups.flatMap((group) => group.terms);
+  assert.equal(terms.length, 8);
+  assert.equal(terms.filter((term) => term.pending).length, 6);
+  assert.deepEqual(view.lines.map((line) => line.id), ["discipline", "opening", "defer", "closing"]);
 });
 
 test("没有 prep_kind 的稿仍是普通面试稿", () => {

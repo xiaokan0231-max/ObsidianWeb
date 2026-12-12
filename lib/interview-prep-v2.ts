@@ -199,7 +199,7 @@ export function stageCardBlocks(blocks: PrepBlock[], keep: (block: PrepBlock) =>
 }
 
 /** 切出标题为 title 的小节（到下一个同级或更高的标题为止），连同标题本身与剩下的部分一起返回。 */
-function takeSubsection(blocks: PrepBlock[], title: string, depth: number) {
+export function takeSubsection(blocks: PrepBlock[], title: string, depth: number) {
   const start = blocks.findIndex((block) => block.kind === "heading" && block.depth === depth && prepInlineText(block.inline).trim() === title);
   if (start < 0) return null;
   let end = start + 1;

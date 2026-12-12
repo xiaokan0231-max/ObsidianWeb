@@ -1,0 +1,188 @@
+/* Offer 面谈专用页。页头沿用 .session-v2 的排版，正文另成一套：按面谈先后一路往下，不分栏。 */
+.session-v2.offer-session { --v2-accent: var(--gold-text, var(--teal)); }
+.offer-session .offer-logistics { padding-bottom: 14px; }
+
+.offer-session .offer-goals { padding: 18px 0 22px; border-top: 1px solid var(--v2-line); }
+.offer-session .offer-goals h2 { margin: 0 0 12px; font-size: .8125rem; font-weight: 650; letter-spacing: .04em; color: var(--v2-muted); }
+.offer-session .offer-goals ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.offer-session .offer-goals li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; border: 1px solid var(--warning-line, var(--v2-line)); border-radius: 10px; background: var(--warning-wash-soft, var(--surface-sunken)); }
+.offer-session .offer-goals li > span { font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--v2-accent); font-variant-numeric: tabular-nums; }
+.offer-session .offer-goals p { margin: 0; font-size: 1rem; line-height: 1.75; }
+
+.offer-session .offer-nav { position: sticky; top: var(--chrome-top, 76px); z-index: 12; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--surface-raised-solid); border-top: 1px solid var(--v2-line); border-bottom: 1px solid var(--v2-line); }
+.offer-session .offer-nav ol { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
+.offer-session .offer-nav [role="tab"] { display: inline-flex; align-items: center; gap: 7px; padding: 15px 2px 13px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--v2-muted); font-size: .9375rem; text-decoration: none; white-space: nowrap; }
+.offer-session .offer-nav [role="tab"] > span { font-size: .75rem; opacity: .65; font-variant-numeric: tabular-nums; }
+.offer-session .offer-nav [role="tab"][aria-selected="true"] { border-bottom-color: var(--v2-accent); color: var(--v2-accent); font-weight: 700; }
+.offer-session .offer-nav [role="tab"]:hover { color: var(--v2-ink); }
+.offer-session .offer-nav [role="tab"] > b { min-width: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--warning-wash); color: var(--warning-strong, var(--v2-ink)); font-size: .75rem; line-height: 1.6; text-align: center; }
+.offer-session .offer-nav-actions { display: flex; flex-wrap: nowrap; gap: 4px; }
+.offer-session .offer-nav-actions button { min-height: 36px; padding: 5px 8px; border: 0; background: transparent; color: var(--v2-muted); font-size: .8125rem; white-space: nowrap; }
+.offer-session .offer-nav-actions button:hover { color: var(--v2-ink); }
+.offer-session .offer-nav-actions .offer-stage { color: var(--v2-accent); font-weight: 650; }
+
+.offer-session .offer-layout { padding-top: 8px; }
+.offer-session .offer-layout-chat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(295px, 35%); gap: 24px; align-items: start; }
+.offer-session .offer-layout .interview-chat { margin-top: 26px; }
+.offer-session .offer-main { min-width: 0; }
+
+.offer-session .offer-section { padding: 26px 0 30px; scroll-margin-top: calc(var(--chrome-top, 76px) + 62px); }
+.offer-session .offer-section + .offer-section { border-top: 1px solid var(--v2-line); }
+.offer-session .offer-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 14px; }
+.offer-session .offer-section-head h2 { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 1.35rem; font-weight: 650; line-height: 1.4; }
+.offer-session .offer-section-head h2 > span { font-size: .875rem; font-weight: 700; color: var(--v2-accent); font-variant-numeric: tabular-nums; }
+.offer-session .offer-count { margin: 0; font-size: .875rem; color: var(--v2-muted); font-variant-numeric: tabular-nums; }
+.offer-session .offer-hint { margin: 0 0 14px; font-size: .875rem; line-height: 1.7; color: var(--v2-muted); }
+.offer-session .offer-prose { max-width: none; margin-bottom: 14px; font-size: 1rem; line-height: 1.85; }
+
+
+.offer-session .offer-term-tools { display: flex; align-items: center; gap: 16px; font-size: .875rem; color: var(--v2-muted); }
+.offer-session .offer-term-tools label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.offer-session .offer-term-tools button { min-height: 34px; padding: 4px 14px; border: 1px solid var(--v2-line); border-radius: var(--radius-pill); background: transparent; font-size: .875rem; }
+.offer-session .offer-term-tools button:not(:disabled):hover { border-color: var(--v2-accent); color: var(--v2-accent); }
+.offer-session .offer-term-tools button:disabled { color: var(--text-disabled, var(--v2-muted)); cursor: default; }
+.offer-session .offer-tally { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.offer-session .offer-tally span { padding: 2px 12px; border: 1px solid var(--v2-line); border-radius: var(--radius-pill); color: var(--v2-muted); }
+.offer-session .offer-tally .pending { border-color: var(--warning-line, var(--v2-line)); background: var(--warning-wash); color: var(--warning-strong, var(--v2-ink)); font-weight: 650; }
+.offer-session .offer-tally .recorded { border-color: var(--success-line, var(--v2-line)); color: var(--success, var(--v2-ink)); }
+
+.offer-session .offer-term-group { margin-top: 22px; }
+.offer-session .offer-term-group > h3 { margin: 0 0 8px; font-size: 1.0625rem; font-weight: 650; line-height: 1.6; }
+.offer-session .offer-term-table { border: 1px solid var(--v2-line); border-radius: 10px; overflow: hidden; }
+.offer-session .offer-term-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2.4fr) minmax(0, 2.6fr); gap: 0 18px; padding: 12px 16px; font-size: .9375rem; line-height: 1.75; overflow-wrap: anywhere; }
+.offer-session .offer-term-row + .offer-term-row { border-top: 1px solid var(--v2-line); }
+.offer-session .offer-term-head { padding-block: 7px; background: var(--surface-sunken); color: var(--v2-muted); font-size: .8125rem; font-weight: 650; letter-spacing: .03em; }
+.offer-session .offer-term-row[data-pending="true"] { background: var(--warning-wash-soft, transparent); }
+.offer-session .offer-term-row[data-recorded="true"] { background: var(--success-wash); }
+.offer-session .offer-term-name { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.offer-session .offer-term-name strong { font-weight: 650; }
+.offer-session .offer-term-name em { padding: 0 8px; border-radius: var(--radius-pill); background: var(--warning-wash); color: var(--warning-strong, var(--v2-ink)); font-size: .75rem; font-style: normal; font-weight: 650; line-height: 1.7; }
+.offer-session .offer-term-known { color: var(--text-secondary, var(--v2-ink)); }
+.offer-session .offer-term-ask { font-weight: 500; }
+.offer-session .offer-term-says { margin-top: 8px; }
+.offer-session .offer-term-says summary { padding: 4px 0; color: var(--v2-muted); font-size: .8125rem; font-weight: 650; cursor: pointer; }
+.offer-session .offer-term-says .v2-body { max-width: none; font-size: .9375rem; line-height: 1.8; }
+.offer-session .offer-term-says .v2-body .reader-block-anchor + .reader-block-anchor { margin-top: 6px; }
+.offer-session .offer-term-says .v2-body p { margin-bottom: 0; }
+
+.offer-session .offer-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 14px; align-items: start; }
+.offer-session .offer-card { max-width: none; padding: 16px 20px 6px; border: 1px solid var(--v2-line); border-radius: 10px; font-size: .9688rem; line-height: 1.85; }
+.offer-session .offer-card > h3 { margin: 0 0 10px; font-size: 1.0625rem; scroll-margin-top: 0; }
+.offer-session .offer-card h4 { margin: 16px 0 8px; font-size: 1rem; }
+.offer-session .offer-card p { margin-bottom: 12px; }
+.offer-session .offer-card :is(ul, ol) { margin: 0 0 12px; padding-left: 1.3em; }
+.offer-session .offer-card table { width: 100%; margin-bottom: 12px; font-size: .9063rem; }
+
+@media print {
+  .offer-session .offer-nav, .offer-session .offer-term-tools { display: none; }
+  .offer-session .offer-term-says:not([open]) > :not(summary) { display: block; }
+}
+
+/* —— 调查与对比 —— */
+.offer-session .offer-research-lead { margin-bottom: 20px; font-size: 1.0625rem; }
+.offer-session .offer-research-money { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.offer-session .offer-research-money > :only-child { grid-column: 1 / -1; }
+.offer-session :is(.offer-ruler, .offer-parts) { margin: 0; padding: 18px 20px 14px; border: 1px solid var(--v2-line); border-radius: 12px; background: var(--surface-sunken); }
+.offer-session :is(.offer-ruler, .offer-parts) figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; font-size: 1.0625rem; font-weight: 650; }
+.offer-session :is(.offer-ruler, .offer-parts) figcaption span { font-size: .8125rem; font-weight: 400; color: var(--v2-muted); }
+.offer-session .offer-figure-notes { max-width: none; margin-top: 12px; font-size: .875rem; line-height: 1.75; color: var(--v2-muted); }
+.offer-session .offer-figure-notes p { margin-bottom: 6px; }
+
+/* 年收对比：三列共用一把尺；行与行之间不留缝，本件上限的竖线才能连成一条。 */
+.offer-session .offer-ruler-row { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr) 84px; align-items: stretch; margin: 0; }
+.offer-session .offer-ruler-track { position: relative; min-height: 34px; border-left: 1px solid var(--v2-line); border-right: 1px solid var(--v2-line); }
+.offer-session .offer-ruler-track::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--offer-mark, -10px); width: 0; border-left: 2px dashed var(--v2-accent); opacity: .7; pointer-events: none; }
+.offer-session .offer-ruler-axis .offer-ruler-track { min-height: 44px; border-color: transparent; border-bottom: 1px solid var(--v2-line); }
+.offer-session .offer-ruler-axis i { position: absolute; bottom: 4px; transform: translateX(-50%); font-size: .75rem; font-style: normal; color: var(--v2-muted); font-variant-numeric: tabular-nums; }
+.offer-session .offer-ruler-axis b { position: absolute; top: 0; transform: translateX(-50%); padding: 0 8px; border-radius: var(--radius-pill); background: var(--v2-accent); color: var(--surface-raised-solid); font-size: .75rem; line-height: 1.7; white-space: nowrap; }
+.offer-session .offer-ruler-group > h4 { font-size: .8125rem; font-weight: 650; color: var(--v2-muted); }
+.offer-session .offer-ruler-group > h4 > span:first-child { padding: 12px 12px 2px 0; }
+.offer-session .offer-ruler-group > h4 .offer-ruler-track { min-height: 0; }
+.offer-session .offer-ruler-name { padding: 6px 12px 6px 0; font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.offer-session .offer-ruler-name small { display: block; font-size: .75rem; line-height: 1.5; color: var(--v2-muted); }
+.offer-session .offer-ruler-name small a { color: inherit; }
+.offer-session .offer-ruler-band, .offer-session .offer-ruler-dot { position: absolute; top: 50%; transform: translateY(-50%); background: color-mix(in oklab, var(--v2-ink) 42%, transparent); }
+.offer-session .offer-ruler-band { height: 12px; min-width: 4px; border-radius: 4px; }
+.offer-session .offer-ruler-dot { width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-sunken); }
+.offer-session .offer-ruler-group[data-kind="本件"] :is(.offer-ruler-band, .offer-ruler-dot) { height: 18px; background: var(--v2-accent); }
+.offer-session .offer-ruler-group[data-kind="本件"] .offer-ruler-name { font-weight: 650; }
+.offer-session .offer-ruler-group[data-kind="市場"] :is(.offer-ruler-band, .offer-ruler-dot) { background: transparent; border: 2px solid color-mix(in oklab, var(--v2-ink) 55%, transparent); box-shadow: none; }
+.offer-session .offer-ruler-value { display: flex; align-items: center; justify-content: flex-end; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.offer-session .offer-ruler-row:not(.offer-ruler-axis):not(h4):hover { background: color-mix(in oklab, var(--v2-ink) 5%, transparent); }
+
+/* 年收构成 */
+.offer-session .offer-parts-bar { display: flex; gap: 2px; height: 56px; margin-bottom: 14px; }
+.offer-session .offer-parts-bar i { display: flex; flex-direction: column; justify-content: center; flex-basis: 0; min-width: 6px; padding: 0 8px; overflow: hidden; background: var(--v2-accent); color: var(--surface-raised-solid); font-style: normal; line-height: 1.35; white-space: nowrap; }
+.offer-session .offer-parts-bar i:first-child { border-radius: 6px 0 0 6px; }
+.offer-session .offer-parts-bar i:last-child { border-radius: 0 6px 6px 0; }
+.offer-session .offer-parts-bar i span { font-size: .75rem; }
+.offer-session .offer-parts-bar i b { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.offer-session .offer-parts-bar i[data-state="推定"] { background: color-mix(in oklab, var(--v2-accent) 45%, var(--surface-sunken)); color: var(--v2-ink); }
+.offer-session .offer-parts-bar i[data-state="不明"] { background: repeating-linear-gradient(135deg, var(--warning-wash) 0 6px, transparent 6px 12px); outline: 1px dashed var(--warning-line, var(--v2-line)); outline-offset: -1px; color: var(--v2-ink); }
+.offer-session .offer-parts-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: .9063rem; line-height: 1.6; }
+.offer-session .offer-parts-list li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; gap: 2px 10px; align-items: baseline; }
+.offer-session .offer-parts-list li > i { width: 12px; height: 12px; border-radius: 3px; background: var(--v2-accent); transform: translateY(1px); }
+.offer-session .offer-parts-list li[data-state="推定"] > i { background: color-mix(in oklab, var(--v2-accent) 45%, var(--surface-sunken)); }
+.offer-session .offer-parts-list li[data-state="不明"] > i { background: repeating-linear-gradient(135deg, var(--warning-strong, var(--v2-muted)) 0 2px, transparent 2px 4px); outline: 1px solid var(--warning-line, var(--v2-line)); }
+.offer-session .offer-parts-list strong { font-weight: 650; }
+.offer-session .offer-parts-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.offer-session .offer-parts-list em { padding: 0 8px; border: 1px solid var(--v2-line); border-radius: var(--radius-pill); font-size: .75rem; font-style: normal; color: var(--v2-muted); white-space: nowrap; }
+.offer-session .offer-parts-list li[data-state="不明"] em { border-color: var(--warning-line, var(--v2-line)); background: var(--warning-wash); color: var(--warning-strong, var(--v2-ink)); font-weight: 650; }
+.offer-session .offer-parts-list p { grid-column: 2 / -1; margin: 0; font-size: .8125rem; color: var(--v2-muted); }
+
+/* 与一般公司的对比 */
+.offer-session .offer-research-block { margin-top: 28px; }
+.offer-session .offer-research-subhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 12px; }
+.offer-session .offer-research-subhead h3 { margin: 0; font-size: 1.125rem; font-weight: 650; }
+.offer-session .offer-research-subhead p { margin: 0; font-size: .8125rem; color: var(--v2-muted); }
+.offer-session .offer-compare { --verdict: var(--v2-muted); }
+.offer-session .offer-compare [data-verdict="良い"] { --verdict: var(--success); --verdict-wash: var(--success-wash); }
+.offer-session .offer-compare [data-verdict="注意"] { --verdict: var(--warning-strong, var(--warning)); --verdict-wash: var(--warning-wash); }
+.offer-session .offer-compare [data-verdict="普通"] { --verdict: var(--text-secondary, var(--v2-ink)); --verdict-wash: transparent; }
+.offer-session .offer-compare [data-verdict="不明"] { --verdict: var(--v2-muted); --verdict-wash: repeating-linear-gradient(135deg, color-mix(in oklab, var(--v2-ink) 7%, transparent) 0 6px, transparent 6px 12px); }
+.offer-session .offer-compare-tally { display: flex; gap: 2px; margin-bottom: 12px; }
+.offer-session .offer-compare-tally button { display: flex; align-items: baseline; gap: 8px; flex-basis: 0; min-width: 132px; padding: 10px 14px; border: 1px solid var(--v2-line); border-bottom: 4px solid var(--verdict); background: var(--verdict-wash, transparent); text-align: left; white-space: nowrap; }
+.offer-session .offer-compare-tally button:first-child { border-radius: 10px 0 0 10px; }
+.offer-session .offer-compare-tally button:last-child { border-radius: 0 10px 10px 0; }
+.offer-session .offer-compare-tally button i { font-style: normal; font-size: 1.125rem; color: var(--verdict); }
+.offer-session .offer-compare-tally button b { font-size: 1.625rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.offer-session .offer-compare-tally button span { font-size: .875rem; color: var(--v2-muted); }
+.offer-session .offer-compare-tally button[aria-pressed="true"] { border-color: var(--verdict); box-shadow: inset 0 0 0 1px var(--verdict); }
+.offer-session .offer-compare-table { border: 1px solid var(--v2-line); border-radius: 10px; overflow: hidden; }
+.offer-session .offer-compare-row { display: grid; grid-template-columns: 118px minmax(110px, .9fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.6fr); gap: 0 18px; padding: 11px 16px 11px 13px; border-left: 4px solid var(--verdict); font-size: .9375rem; line-height: 1.7; overflow-wrap: anywhere; }
+.offer-session .offer-compare-row + .offer-compare-row { border-top: 1px solid var(--v2-line); }
+.offer-session .offer-compare-head { padding-block: 7px; border-left-color: transparent; background: var(--surface-sunken); color: var(--v2-muted); font-size: .8125rem; font-weight: 650; }
+.offer-session .offer-verdict { display: flex; align-items: baseline; gap: 6px; color: var(--verdict); font-size: .8125rem; font-weight: 650; white-space: nowrap; }
+.offer-session .offer-verdict i { font-style: normal; font-size: 1.0625rem; }
+.offer-session .offer-compare-row strong { font-weight: 650; }
+.offer-session .offer-compare-typical { color: var(--text-secondary, var(--v2-ink)); }
+.offer-session .offer-compare-basis { font-size: .8125rem; color: var(--v2-muted); }
+.offer-session .offer-compare-basis a, .offer-session .offer-compare-row a { color: var(--v2-accent); text-underline-offset: 3px; }
+
+/* 调查之后要确认的 */
+.offer-session .offer-confirm { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; align-items: start; }
+.offer-session .offer-confirm-column { padding: 16px 20px 12px; border: 1px solid var(--v2-line); border-radius: 12px; }
+.offer-session .offer-confirm-column[data-who="本人"] { border-color: var(--v2-accent); background: color-mix(in oklab, var(--v2-accent) 7%, transparent); }
+.offer-session .offer-confirm-column h4 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 1.0625rem; font-weight: 650; }
+.offer-session .offer-confirm-column h4 b { font-size: .875rem; color: var(--v2-accent); font-variant-numeric: tabular-nums; }
+.offer-session .offer-confirm-column > p { margin: 2px 0 10px; font-size: .8125rem; color: var(--v2-muted); }
+.offer-session .offer-confirm-column ol { margin: 0; padding-left: 1.4em; font-size: .9375rem; line-height: 1.7; }
+.offer-session .offer-confirm-column li { margin-bottom: 8px; }
+.offer-session .offer-confirm-column li strong { display: block; font-weight: 650; }
+.offer-session .offer-confirm-column li span { display: block; font-size: .8438rem; color: var(--v2-muted); }
+
+/* 模块切换：一次只看一块 */
+.offer-session .offer-main { scroll-margin-top: calc(var(--chrome-top, 76px) + 56px); min-height: 50vh; }
+.offer-session .offer-decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.offer-session .offer-decisions li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; border: 1px solid var(--v2-line); border-radius: 10px; }
+.offer-session .offer-decisions li > span { font-size: 1.25rem; font-weight: 700; line-height: 1.4; color: var(--v2-accent); font-variant-numeric: tabular-nums; }
+.offer-session .offer-decisions p { margin: 0; font-size: 1rem; line-height: 1.75; }
+.offer-session .offer-subtabs { display: inline-flex; gap: 2px; margin-bottom: 18px; padding: 3px; border: 1px solid var(--v2-line); border-radius: var(--radius-pill); }
+.offer-session .offer-subtabs button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 16px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--v2-muted); font-size: .9063rem; white-space: nowrap; }
+.offer-session .offer-subtabs button[aria-selected="true"] { background: var(--v2-accent); color: var(--surface-raised-solid); font-weight: 650; }
+.offer-session .offer-subtabs button b { min-width: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: color-mix(in oklab, currentColor 18%, transparent); font-size: .75rem; line-height: 1.6; }
+/* 调查结论：几条并排成卡片，出处说明退到小字。 */
+.offer-session .offer-research-lead ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 0 0 12px; padding: 0; list-style: none; }
+.offer-session .offer-research-lead li { padding: 14px 16px; border: 1px solid var(--v2-line); border-left: 4px solid var(--v2-accent); border-radius: 10px; font-size: .9375rem; line-height: 1.75; }
+.offer-session .offer-research-lead li strong { display: block; margin-bottom: 4px; font-size: 1.0625rem; }
+.offer-session .offer-research-lead p { margin: 0 0 8px; font-size: .8125rem; line-height: 1.7; color: var(--v2-muted); }
