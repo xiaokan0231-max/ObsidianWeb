@@ -41,7 +41,7 @@ node scripts/warm-read-model.mjs https://YOUR_SITE
 
 公网页面、API和留言入口由 Worker 访问密码保护。密码和会话签名密钥分别配置为 Sites 运行时秘密 `SITE_ACCESS_PASSWORD`、`SITE_ACCESS_SESSION_SECRET`；缺失时关闭访问。解锁后使用浏览会话 Cookie，服务端最多保留12小时；改密码或密钥使旧会话失效。授权资料响应禁止共享及浏览器持久缓存。
 
-Sites可能在 Worker 之前直接返回静态文件，不能只依赖 `assets.run_worker_first` 来保护资料。部署的 `_published-vault` 必须全部封装为 `OWSEALED1` 格式：先gzip，再以随机IV和AES-256-GCM加密；密钥是独立的随机256位 Sites运行时秘密 `SITE_ASSET_SECRET`，不由访问密码派生。当前和历史清单、正文、搜索批次都加密，只有服务器读取时解密。构建插件会删除Vite提前复制的明文，且只包装整份已加密的快照；本机普通构建缺少封存副本时不包装资料，不能退回明文发布。
+Sites可能在 Worker 之前直接返回静态文件，不能只依赖 `assets.run_worker_first` 来保护资料。部署的 `_published-vault` 必须全部封装为 `OWSEALED1` 格式：先gzip，再以随机IV和AES-256-GCM加密；密钥是独立的随机256位 Sites运行时秘密 `SITE_ASSET_SECRET`，不由访问密码派生。当前和历史清单、正文、搜索批次都加密，只有服务器读取时解密。构建插件在复制普通静态资源时跳过快照、暂存和备份目录，单独校验并包装整份已加密的快照；本机普通构建缺少封存副本时不包装资料，不能退回明文发布。
 
 发布流程：先从正本准备明文快照及索引，再将明文放在发布目录外，以 `node scripts/seal-published-vault.mjs` 从隐藏stdin接收 `{secret,source,destination}`，目标是发布构建副本的 `public/_published-vault`，不可放置任何明文备份目录。密钥只留内存并以相同值配置Sites秘密；每次发布可生成新密钥，将当前及保留版本一并重新封存。最后构建、包装、部署。不要加密本机唯一的明文副本，后续 `publish:index` 仍使用本机可重建快照。
 

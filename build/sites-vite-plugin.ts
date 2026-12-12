@@ -47,7 +47,7 @@ export async function copySealedPublishedVault(source: string, destination: stri
   };
   if (overlap(sourcePath, outputPath) || overlap(outputPath, sourcePath)) throw new Error("快照输入与输出目录不能重叠。");
   const temporary = outputPath + ".sealed-tmp";
-  // Vite 会先复制 public；即使本机未执行加密，也要移除已复制的明文与上轮资产。
+  // 上次构建的资料可能已经撤回；验证本次来源前先清空其专用输出目录。
   await rm(outputPath, { recursive: true, force: true });
   await rm(temporary, { recursive: true, force: true });
   const sourceStat = await lstat(sourcePath).catch(error => {
@@ -76,15 +76,40 @@ export function sites(): Plugin {
   return {
     name: "sites",
     apply: "build",
+    config() {
+      return { environments: { client: { build: { copyPublicDir: false } } } };
+    },
     configResolved(config) {
       root = config.root;
     },
-    async closeBundle() {
+    async generateBundle() {
+      if (this.environment.name !== "client" || !this.environment.config.build.write) return;
+      const { publicDir, build } = this.environment.config;
+      if (!publicDir || !await exists(publicDir)) return;
+      const output = resolve(root, build.outDir);
+      // 普通静态文件先于打包器生成的同名资源写入，快照及其临时副本只走下方的封存流程。
+      await mkdir(output, { recursive: true });
+      for (const name of await readdir(publicDir)) {
+        if (name.startsWith("_published-vault")) continue;
+        await cp(resolve(publicDir, name), resolve(output, name), { recursive: true, dereference: true });
+      }
+    },
+    async writeBundle() {
+      // vinext 还会构建多个服务端环境，封存和迁移只随客户端的实际输出打包一次。
+      if (this.environment.name !== "client") return;
       const outputDirectory = resolve(root, "dist", ".openai");
       const hostingConfig = resolve(root, ".openai", "hosting.json");
       const drizzleSource = resolve(root, "drizzle");
       const publishedSource = resolve(root, "public", "_published-vault");
-      const publishedOutput = resolve(root, "dist", "client", "_published-vault");
+      const clientOutput = resolve(root, this.environment.config.build.outDir);
+      const publishedOutput = resolve(clientOutput, "_published-vault");
+
+      // 增量构建也要清掉旧打包流程可能留下的快照暂存或备份。
+      for (const name of await readdir(clientOutput)) {
+        if (name !== "_published-vault" && name.startsWith("_published-vault")) {
+          await rm(resolve(clientOutput, name), { recursive: true, force: true });
+        }
+      }
 
       await copySealedPublishedVault(publishedSource, publishedOutput);
 

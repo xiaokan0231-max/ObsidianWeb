@@ -108,7 +108,7 @@ test("构建只复制完整密文快照并清掉退休资产，重复构建仍�
   const plugin = sites();
   plugin.configResolved({ root });
   for (let run = 0; run < 2; run++) {
-    await plugin.closeBundle();
+    await plugin.writeBundle.call({ environment: { name: "client", config: { build: { outDir: "dist/client" } } } });
     assert.deepEqual((await readdir(output)).sort(), [...files.keys()].sort());
     for (const name of files.keys()) assert.deepEqual(await readFile(join(output, name)), await readFile(join(published, name)));
   }
