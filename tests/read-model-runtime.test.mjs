@@ -124,6 +124,38 @@ test("本地固定ready版本与HTML汇总不访问离线bridge", async (t) => {
   assert.equal(request.mock.callCount(), 0);
 });
 
+test("本地默认查询和预热核对版本，同版走短响应，来源更新后使用返回的新清单", async (t) => {
+  t.mock.method(globalThis, "fetch", async url => {
+    const request = new URL(url);
+    assert.equal(request.pathname, "/read-model/manifest");
+    assert.equal(request.searchParams.get("ifReady"), "ready");
+    assert.equal(request.searchParams.get("baseRevision"), "ready");
+    return Response.json(changed ? { revision: "next", batchCount: 0 } : { unchanged: "ready" });
+  });
+  const originalSource = process.env.OBSIDIAN_DATA_SOURCE, originalToken = process.env.CODEX_BRIDGE_TOKEN;
+  t.after(() => {
+    if (originalSource === undefined) delete process.env.OBSIDIAN_DATA_SOURCE; else process.env.OBSIDIAN_DATA_SOURCE = originalSource;
+    if (originalToken === undefined) delete process.env.CODEX_BRIDGE_TOKEN; else process.env.CODEX_BRIDGE_TOKEN = originalToken;
+  });
+  process.env.OBSIDIAN_DATA_SOURCE = "live"; process.env.CODEX_BRIDGE_TOKEN = "test-token";
+  let changed = false;
+  const ready = { revision: "ready", state: "ready", sourceUpdatedAt: 1, indexedAt: 2, completedBatches: 5, batchCount: 5 };
+  const statusCalls = [];
+  const runtime = await loadAppModule("app/read-model-server.ts", { stubs: {
+    "@/lib/server/read-model": { readModelHash, createReadModel: () => ({
+      async latest() { return ready; },
+      async status(revision) { statusCalls.push(revision); return { ...ready, revision }; },
+    }) },
+    "cloudflare:workers": { env: { DB: {} } },
+  } });
+  assert.equal((await runtime.readModelRuntime()).revision, "ready");
+  assert.deepEqual(await runtime.warmReadModel(), { ...ready, publishedAt: "" });
+  assert.deepEqual(statusCalls, []);
+  changed = true;
+  assert.equal((await runtime.readModelRuntime()).revision, "next");
+  assert.deepEqual(statusCalls, ["next"]);
+});
+
 test("预热仅使用一次选中的清单，来源变化不能造成状态和版本错配", async (t) => {
   const saved = process.env.OBSIDIAN_DATA_SOURCE, token = process.env.CODEX_BRIDGE_TOKEN;
   process.env.OBSIDIAN_DATA_SOURCE = "live"; process.env.CODEX_BRIDGE_TOKEN = "test-token";

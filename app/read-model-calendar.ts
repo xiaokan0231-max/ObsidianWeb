@@ -9,6 +9,7 @@ import { createCalendarReadModel } from "@/lib/server/calendar-read-model";
 type Runtime = Awaited<ReturnType<typeof readModelRuntime>>;
 type DailyProjection = ReturnType<typeof rollCalendarPulse>;
 const daily = new WeakMap<Runtime["model"], Map<string, Promise<DailyProjection>>>();
+const catalogs = new WeakMap<Runtime["model"], Map<string, CalendarCatalog>>();
 const stores = new WeakMap<D1Database, ReturnType<typeof createCalendarReadModel>>();
 
 function validDay(value: string) {
@@ -60,8 +61,18 @@ function dailyFor(runtime: Runtime, today: string) {
 }
 
 async function catalogFor(runtime: Runtime, today: string) {
-  const source = await runtime.model.readRecord<CalendarCatalog>(runtime.revision, "calendar-catalog", "root");
-  if (!source) throw new ReadModelError("日历目录尚未就绪");
+  let versions = catalogs.get(runtime.model);
+  if (!versions) { versions = new Map(); catalogs.set(runtime.model, versions); }
+  let source = versions.get(runtime.revision);
+  if (!source) {
+    const loaded = await runtime.model.readRecord<CalendarCatalog>(runtime.revision, "calendar-catalog", "root");
+    if (!loaded) throw new ReadModelError("日历目录尚未就绪");
+    source = loaded;
+  }
+  // 范围、历史翻页与单日详情沿用同一份不可变目录，跨日仍按请求的 JST 日期重算。
+  versions.delete(runtime.revision);
+  versions.set(runtime.revision, source);
+  while (versions.size > 3) versions.delete(versions.keys().next().value!);
   if (source.today === today) return { catalog: source, current: null };
   const current = await dailyFor(runtime, today);
   const applicationDays = current.applicationDays.map(({ date, companyCount, positionCount, bucketCounts }) =>
@@ -108,13 +119,13 @@ export async function calendarSummary(params: URLSearchParams) {
 
 export async function calendarRange(params: URLSearchParams): Promise<CalendarRangePage> {
   const today = requestDay(params);
-  const runtime = await readModelRuntime(params.get("revision"));
-  const { catalog, current } = await catalogFor(runtime, today);
   const month = params.get("month") || params.get("from")?.slice(0, 7) || today.slice(0, 7);
   if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month) || month.startsWith("0000")) throw new ReadModelError("日历月份无效", 400);
   const from = params.get("from") || `${month}-01`;
   const to = params.get("to") || new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
   if (!validDay(from) || !validDay(to) || from > to || Date.parse(to) - Date.parse(from) > 93 * 86400000) throw new ReadModelError("日历日期范围无效", 400);
+  const runtime = await readModelRuntime(params.get("revision"));
+  const { catalog, current } = await catalogFor(runtime, today);
   const recent = catalog.events.filter((event) => event.occurred).sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time)).slice(0, 6);
   const dates = [...new Set([...catalog.dates.filter((date) => date >= from && date <= to), ...catalog.events.filter((event) => event.live).map((event) => event.date), ...recent.map((event) => event.date)])];
   const [records, summary] = await Promise.all([

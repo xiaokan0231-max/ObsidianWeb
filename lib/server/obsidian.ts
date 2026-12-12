@@ -3,14 +3,15 @@ import { createVaultCache } from "./vault-cache.ts";
 import { createPublishedVaultReader } from "./published-vault.ts";
 import { invalidateReadModel } from "./codex-bridge.ts";
 import type { VaultScope } from "../vault-scope.ts";
-import { fetchSealedPublishedAsset } from "./sealed-assets.ts";
+import { fetchSealedPublishedAsset, publishedAssetSecrets } from "./sealed-assets.ts";
 
 async function loadPublishedAsset(file: string) {
   // 发布副本由部署资源提供；不回连本机，也不把个人笔记打进 JavaScript 源码。
   const { env } = await import("cloudflare:workers");
-  const assets = (env as { ASSETS?: Fetcher }).ASSETS;
+  const assets = env.ASSETS;
   if (!assets) throw new Error("云端发布资源未配置");
-  const response = await fetchSealedPublishedAsset(assets, new Request(`http://localhost/_published-vault/${file}`), (env as { SITE_ASSET_SECRET?: string }).SITE_ASSET_SECRET);
+  const secrets = publishedAssetSecrets(env as { SITE_ASSET_SECRET?: string; SITE_ASSET_SECRET_NEXT?: string });
+  const response = await fetchSealedPublishedAsset(assets, new Request(`http://localhost/_published-vault/${file}`), secrets);
   if (!response.ok) throw new Error("云端内容尚未发布，请重新发布代码和笔记");
   return response.json();
 }
@@ -79,7 +80,7 @@ async function requestJson<T>(path: string, accept?: string): Promise<T> {
 }
 
 export async function listMarkdownFiles(prefix = ""): Promise<string[]> {
-  if (usesPublishedVault()) return (await publishedVault.readAll()).map((note) => note.path).filter((path) => path.startsWith(prefix));
+  if (usesPublishedVault()) return publishedVault.listPaths(prefix);
   const endpoint = prefix ? `/vault/${encodeURIComponent(prefix)}` : "/vault/";
   const listing = await requestJson<VaultListing>(endpoint);
   const notes: string[] = [];
@@ -161,7 +162,7 @@ const vaultCache = createVaultCache({
  * 读全库。默认走缓存（1 次 mtime 扫描 + 只重取变过的文件）；
  * force 用于「我不信缓存」的场景（页面上的 R 键），行为等于改动前的全量爬取。
  */
-export async function readAllNotes(options?: { force?: boolean; scope?: VaultScope }) {
+export async function readAllNotes(options?: { force?: boolean; scope?: VaultScope | readonly VaultScope[] }) {
   if (usesPublishedVault()) return publishedVault.readAll(options?.scope);
   return vaultCache.readAll(options);
 }

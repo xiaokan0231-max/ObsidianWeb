@@ -90,6 +90,7 @@ export function createVaultReader({
   let sequence = 0;
   let epoch = 0;
   let notes: Note[] = [];
+  let serverNotes: Note[] = notes;
   let state: VaultReaderState = {
     notes, readyScopes: new Set(), loadingScopes: new Set(), loading: false,
     requestCount: 0, errors: new Map(), checkedAt: new Map(), fetchedAt: null,
@@ -131,15 +132,20 @@ export function createVaultReader({
     }
   }
 
-  function accept(request: ReadRequest, snapshot: ScopeSnapshot) {
+  function accept(request: ReadRequest, snapshot: ScopeSnapshot, revalidated?: ScopeSnapshot) {
     if (!current(request)) return;
+    // 最近的范围仍是同一份快照时，保留笔记数组，页面的派生索引也能继续使用。
+    // 较早范围重新成为最新时，共享路径的取值可能改变，仍须重算。
+    const sameProjection = revalidated && [...snapshots.values()].every(other =>
+      other === revalidated || (request.scope !== "all" && other.sequence < revalidated.sequence));
     if (request.scope === "all") {
       snapshots.clear();
       errors.clear();
     } else errors.delete(request.scope);
     snapshots.set(request.scope, snapshot);
+    if (!sameProjection) serverNotes = projectSnapshots(snapshots.values());
     // 乐观写入最后叠加，旧 paths 不能删掉请求开始以后才创建的笔记。
-    const merged = mergePendingWrites(projectSnapshots(snapshots.values()), pendingWrites, now());
+    const merged = mergePendingWrites(serverNotes, pendingWrites, now());
     notes = merged.notes;
     for (const path of merged.settled) pendingWrites.delete(path);
     finish(request, "accepted");
@@ -165,7 +171,7 @@ export function createVaultReader({
         if (response.status === 304) throw new Error("服务端返回了没有本地快照可用的 304 响应");
       }
       if (response.status === 304 && previous) {
-        accept(request, { ...previous, sequence: request.id, checkedAt: now() });
+        accept(request, { ...previous, sequence: request.id, checkedAt: now() }, previous);
         return;
       }
       const payload = await response.json() as VaultPayload;

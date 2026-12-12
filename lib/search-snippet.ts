@@ -6,6 +6,7 @@
  * type:/status:/folder: 这类前缀词只筛选不高亮。
  */
 export type SnippetPart = { text: string; hit: boolean };
+export const SEARCH_PREVIEW_LENGTH = 92;
 
 /** 取出用于高亮的普通词（去掉带冒号的前缀词，展开 | 的候选）。 */
 export function highlightTerms(query: string): string[] {
@@ -52,7 +53,7 @@ export function splitByTerms(text: string, terms: readonly string[]): SnippetPar
  * 命中处前后各约 `radius` 字的一段；没命中（或只用了前缀词）就退回开头。
  * 截断的一侧补省略号，让人知道这是中间的一段。
  */
-export function searchSnippet(text: string, query: string, { radius = 40, fallback = 92 } = {}): SnippetPart[] {
+export function searchSnippet(text: string, query: string, { radius = 40, fallback = SEARCH_PREVIEW_LENGTH } = {}): SnippetPart[] {
   const terms = highlightTerms(query);
   const lower = text.toLocaleLowerCase();
   let first = -1;

@@ -25,9 +25,17 @@ export function createPublishedVaultReader(load: () => Promise<unknown>, loadNot
     return data;
   }
   return {
-    async readAll(scope: VaultScope = "all") {
-      const files = (await snapshot()).scopes[scope];
-      if (!Array.isArray(files)) throw new Error("云端内容范围无效");
+    async listPaths(prefix: string) {
+      return Object.keys((await snapshot()).chunks).filter(path => path.startsWith(prefix));
+    },
+    async readAll(scope: VaultScope | readonly VaultScope[] = "all") {
+      const manifest = await snapshot();
+      // 每个分片可以同时属于多个范围，合并文件名后才下载和解封正文。
+      const files = [...new Set((typeof scope === "string" ? [scope] : scope).flatMap(key => {
+        const chunks = manifest.scopes[key];
+        if (!Array.isArray(chunks)) throw new Error("云端内容范围无效");
+        return chunks;
+      }))];
       const groups = new Array<ObsidianNote[]>(files.length);
       let cursor = 0;
       await Promise.all(Array.from({ length: Math.min(files.length, 8) }, async () => {

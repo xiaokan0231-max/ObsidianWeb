@@ -2,7 +2,7 @@ import { GROUPS, type GroupKey, type LibraryScope } from "../memory-atlas-data.t
 import { compareRelevance, type LibraryHits } from "../library-search.ts";
 import type { Note } from "../notes.ts";
 import { noteDecisionMeta } from "../read-model-decision.ts";
-import { highlightTerms, searchSnippet, splitByTerms } from "../search-snippet.ts";
+import { highlightTerms, SEARCH_PREVIEW_LENGTH, searchSnippet, splitByTerms } from "../search-snippet.ts";
 import { tokyoParts } from "../dojo/utils.ts";
 import type { BacklinksPage, LibraryPage, LibraryQuery, LibraryResult, LibrarySort, NoteCard, NoteResolution,
   ReadModelArtifact, ReadModelBatch, ReadModelCatalogRow, ReadModelChunkRow, ReadModelManifest, ReadModelRecord, ReadModelStatus, SearchPage } from "../read-model.ts";
@@ -15,7 +15,7 @@ type RankedCandidate = Candidate & { title: string };
 type LibraryFacets = LibraryPage["facets"];
 type CandidateFilter = { where: string; values: string[] };
 type LibraryPlan = { facets: LibraryFacets; ranked: { path: string; hits?: LibraryHits }[] } | { facets: LibraryFacets; filter: CandidateFilter };
-type RevisionRow = { revision: string; state: "building" | "ready"; manifest_json: string; source_updated_at: number; indexed_at: number; completed: number };
+type RevisionRow = { revision: string; state: "building" | "ready"; manifest_json: string; source_updated_at: number; indexed_at: number };
 
 export class ReadModelError extends Error {
   status: number;
@@ -115,15 +115,23 @@ export function createReadModel(db: Database, { retention = true }: { retention?
     }
   }
   async function query<T>(sql: string, values: unknown[] = []) { return rows<T>((await db.batch([db.prepare(sql).bind(...values)]))[0]); }
-  async function status(revision: string): Promise<ReadModelStatus | null> {
+  async function readStatus(selector: string, values: string[]): Promise<ReadModelStatus | null> {
+    // ready 之前已逐批核对回执；普通读取无需再传输包含全库哈希的导入清单。
+    const [row] = await query<Omit<ReadModelStatus, "batchCount"> & { batchCount: number | null }>(`SELECT r.revision,r.state,
+      r.source_updated_at sourceUpdatedAt,r.indexed_at indexedAt,
+      (SELECT COUNT(*) FROM read_model_batches b WHERE b.revision=r.revision) completedBatches,
+      CASE WHEN r.state='building' THEN json_extract(r.manifest_json,'$.batchCount') END batchCount
+      FROM read_model_revisions r ${selector}`, values);
+    return row ? { ...row, batchCount: row.batchCount ?? row.completedBatches } : null;
+  }
+  async function status(revision: string) {
     revisionKey(revision);
-    const result = await query<RevisionRow>(`SELECT r.*, (SELECT COUNT(*) FROM read_model_batches b WHERE b.revision = r.revision) completed FROM read_model_revisions r WHERE revision = ?`, [revision]);
-    if (!result.length) return null;
-    const row = result[0], manifest = JSON.parse(row.manifest_json) as ReadModelManifest;
-    return { revision, state: row.state, sourceUpdatedAt: row.source_updated_at, indexedAt: row.indexed_at, completedBatches: row.completed, batchCount: manifest.batchCount };
+    return readStatus("WHERE r.revision=?", [revision]);
   }
   async function ready(revision: string) {
-    const value = await status(revision);
+    revisionKey(revision);
+    const [value] = await query<Pick<ReadModelStatus, "state" | "sourceUpdatedAt" | "indexedAt">>(
+      "SELECT state,source_updated_at sourceUpdatedAt,indexed_at indexedAt FROM read_model_revisions WHERE revision=?", [revision]);
     if (!value || value.state !== "ready") throw new ReadModelError("资料索引尚未完成，请稍后重试", value ? 503 : 409, value ? "index-building" : "revision-expired");
     return value;
   }
@@ -139,8 +147,7 @@ export function createReadModel(db: Database, { retention = true }: { retention?
     return result[0].ordinal;
   }
   async function latest() {
-    const result = await query<{ revision: string }>("SELECT revision FROM read_model_revisions WHERE state = 'ready' ORDER BY created_at DESC LIMIT 1");
-    return result[0] ? status(result[0].revision) : null;
+    return readStatus("WHERE r.state='ready' ORDER BY r.created_at DESC,r.revision DESC LIMIT 1", []);
   }
   async function begin(manifest: ReadModelManifest) {
     validateManifest(manifest);
@@ -354,7 +361,17 @@ export function createReadModel(db: Database, { retention = true }: { retention?
   async function resultCards(source: CatalogRow[], rawQuery: string, hits?: Map<string, LibraryHits>, palette = false): Promise<LibraryResult[]> {
     const terms = highlightTerms(rawQuery);
     const channel = palette ? "palette" : "body";
-    const text = terms.length || palette ? await channelTexts(source.map((row) => row.hash), [channel]) : new Map<string, string>();
+    const hashes = source.map((row) => row.hash);
+    const text = terms.length ? await channelTexts(hashes, [channel]) : new Map<string, string>();
+    if (palette && !terms.length && hashes.length) {
+      // 最近打开及纯字段查询只展示开头，长稿不必读到末尾才截摘要。
+      // SQLite 对 TEXT 截取遇到 NUL 会提前终止。每个 UTF-16 码元最多占三个 UTF-8 字节。
+      const heads = await query<{ hash: string; preview: ArrayLike<number> }>(`SELECT x.hash,substr(CAST(x.text AS BLOB),1,?) preview
+        FROM json_each(?) h CROSS JOIN read_model_chunks x ON x.hash=h.value AND x.channel='palette' AND x.ordinal=0`,
+      [SEARCH_PREVIEW_LENGTH * 3, JSON.stringify(hashes)]);
+      const decoder = new TextDecoder();
+      for (const row of heads) text.set(textKey(row.hash, channel), decoder.decode(Uint8Array.from(row.preview)));
+    }
     return source.map((row) => {
       const card = cardOf(row), parts = terms.length || palette ? searchSnippet(text.get(textKey(row.hash, channel)) ?? "", rawQuery, palette ? {} : { radius: 30, fallback: 0 }) : null;
       return { ...card, titleParts: splitByTerms(card.title, terms), snippetParts: palette || parts?.some((part) => part.hit) ? parts : null, hits: hits?.get(row.path) ?? null };

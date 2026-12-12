@@ -67,13 +67,17 @@ export async function publishedReadModelPolicy(fresh = false): Promise<Published
   return { ...data, asset };
 }
 
+function localSource(manifest: ReadModelManifest): Source {
+  return { manifest, publishedAt: "",
+    batch: (index) => bridge(`/read-model/batch?${new URLSearchParams({ revision: manifest.revision, index: String(index) })}`),
+    note: async (path) => (await bridge<{ note: Note }>(`/read-model/note?${new URLSearchParams({ revision: manifest.revision, path })}`)).note,
+  };
+}
+
 async function source(requestedRevision?: string, baseRevision?: string, selectedPolicy?: PublishedPolicy): Promise<Source> {
   if (process.env.OBSIDIAN_DATA_SOURCE !== "published") {
     const manifest = await bridge<ReadModelManifest>(`/read-model/manifest${baseRevision ? `?${new URLSearchParams({ baseRevision })}` : ""}`);
-    return { manifest, publishedAt: "",
-      batch: (index) => bridge(`/read-model/batch?${new URLSearchParams({ revision: manifest.revision, index: String(index) })}`),
-      note: async (path) => (await bridge<{ note: Note }>(`/read-model/note?${new URLSearchParams({ revision: manifest.revision, path })}`)).note,
-    };
+    return localSource(manifest);
   }
   const policy = selectedPolicy ?? await publishedReadModelPolicy();
   const index = requestedRevision ? policy.indexes.find(item => item.revision === requestedRevision) : policy.root.readModel;
@@ -108,6 +112,20 @@ async function model() {
   let current = models.get(env.DB);
   if (!current) { current = createReadModel(env.DB, { retention: process.env.OBSIDIAN_DATA_SOURCE !== "published" }); models.set(env.DB, current); }
   return current;
+}
+
+async function currentSource(store: Model, policy?: PublishedPolicy): Promise<ReadModelStatus | Source> {
+  if (process.env.OBSIDIAN_DATA_SOURCE === "published") return source(undefined, undefined, policy);
+  const ready = await store.latest();
+  if (!ready) return source();
+  // Bridge 仍逐次核对来源。已导入同版时只返回版本号，变化时在同一个响应中固定新的完整清单。
+  const params = new URLSearchParams({ baseRevision: ready.revision, ifReady: ready.revision });
+  const data = await bridge<ReadModelManifest | { unchanged: string }>(`/read-model/manifest?${params}`);
+  if ("unchanged" in data) {
+    if (data.unchanged !== ready.revision) throw new ReadModelError("本地资料索引版本不一致");
+    return ready;
+  }
+  return localSource(data);
 }
 
 type Runtime = { revision: string; model: Model; sourceUpdatedAt: number; indexedAt: number; syncState: "ready" | "building" | "failed" };
@@ -164,8 +182,8 @@ async function warmSource(store: Model, input: Source, limit: number) {
 /** 同一次预热沿用已选清单，不能再次读来源后把新版本状态贴到旧版本上。 */
 export async function warmReadModel(limit = 2) {
   const store = await model();
-  const input = await source(undefined, process.env.OBSIDIAN_DATA_SOURCE === "published" ? undefined : (await store.latest())?.revision);
-  return warmSource(store, input, limit);
+  const input = await currentSource(store);
+  return "manifest" in input ? warmSource(store, input, limit) : { ...input, publishedAt: "" };
 }
 
 export async function readModelRuntime(requestedRevision?: string | null): Promise<Runtime> {
@@ -179,14 +197,16 @@ export async function readModelRuntime(requestedRevision?: string | null): Promi
     if (fixed?.state === "ready") return runtimeState(store, fixed);
     if ((!published && !fixed) || (policy && requestedRevision !== policy.root.readModel.revision)) throw new ReadModelError("资料版本已过期，请重新读取", 409);
   }
-  let input: Source;
-  try { input = await source(undefined, published ? undefined : (await store.latest())?.revision, policy); }
+  let input: Source | ReadModelStatus;
+  try { input = await currentSource(store, policy); }
   catch (error) {
     const previous = requestedRevision ? null : await eligibleReady(store, policy);
     if (previous?.state === "ready") return runtimeState(store, previous, "failed");
     throw error;
   }
-  if (requestedRevision && requestedRevision !== input.manifest.revision) throw new ReadModelError("资料版本已过期，请重新读取", 409);
+  const revision = "manifest" in input ? input.manifest.revision : input.revision;
+  if (requestedRevision && requestedRevision !== revision) throw new ReadModelError("资料版本已过期，请重新读取", 409);
+  if (!("manifest" in input)) return runtimeState(store, input);
   const state = await store.status(input.manifest.revision);
   if (state?.state === "ready") return runtimeState(store, state);
   let warmed;

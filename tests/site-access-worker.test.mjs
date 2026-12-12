@@ -131,6 +131,11 @@ test("通过密码后动态页面、投影和图片保留原路由并禁止缓�
   assert.equal(projection.events[0][0], "gate");
   assert.equal(projection.events.filter(([kind]) => kind === "projection").length, 1);
   assert.ok(projection.events.every(([kind]) => kind !== "page"));
+  assert.ok(projection.events.every(([kind]) => kind !== "asset"));
+
+  const api = await harness();
+  await api.fetch("/api/read-model/search?q=test");
+  assert.deepEqual(api.events.map(([kind]) => kind), ["gate", "readonly", "page"]);
 
   const image = await harness();
   const imageResponse = await image.fetch("/_vinext/image?url=%2Fimage.png&w=640");
@@ -138,6 +143,7 @@ test("通过密码后动态页面、投影和图片保留原路由并禁止缓�
   privateResponse(imageResponse);
   assert.equal(image.events[0][0], "gate");
   assert.equal(image.events.filter(([kind]) => kind === "image").length, 1);
+  assert.ok(image.events.every(([kind]) => kind !== "asset"));
 });
 
 test("通过网站密码不获得资料写入权，也不替代留言接口的独立鉴权", async () => {

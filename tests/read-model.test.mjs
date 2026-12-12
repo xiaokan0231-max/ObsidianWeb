@@ -5,6 +5,8 @@ import { buildReadModelArtifact, createReadModel, READ_MODEL_BATCH_BYTES } from 
 import { compareRelevance, libraryHits, librarySnippet, libraryTitleParts, noteHasTags, topLibraryTags } from "../lib/library-search.ts";
 import { GROUPS, getGroup, libraryScopeMatches, noteMatches } from "../lib/memory-atlas-data.ts";
 import { resolveNoteLinkResult } from "../lib/wiki-target.ts";
+import { stripMarkdown } from "../lib/notes.ts";
+import { searchSnippet, SEARCH_PREVIEW_LENGTH } from "../lib/search-snippet.ts";
 
 
 function note(path, body = "正文", frontmatter = {}, tags = [], mtime = 1) {
@@ -17,6 +19,41 @@ async function imported(storage, notes, options = {}) {
   return { model, artifact };
 }
 const paths = (items) => items.map((item) => item.path);
+
+test("状态查询只返回进度字段，查最新版一次往返，未完成版保留预期批数", async (t) => {
+  const storage = database(t), model = createReadModel(storage.db);
+  const artifact = await buildReadModelArtifact([note("30_資料/长资料.md", "全文检索".repeat(25_000))], { revision: "progress" });
+  await model.begin(artifact.manifest);
+  assert.deepEqual(await model.status("progress"), {
+    revision: "progress", state: "building", sourceUpdatedAt: 1, indexedAt: artifact.manifest.indexedAt,
+    completedBatches: 0, batchCount: artifact.batches.length,
+  });
+  assert.equal(await model.latest(), null);
+  await model.importArtifact("progress", artifact);
+  const status = await model.status("progress");
+  assert.equal(status.completedBatches, status.batchCount);
+  storage.calls.length = 0;
+  assert.deepEqual(await model.latest(), status);
+  assert.equal(storage.calls.length, 1);
+  const projected = storage.sqlite.prepare(storage.calls[0][0].sql).get();
+  assert.deepEqual(Object.keys(projected).sort(), Object.keys(status).sort());
+});
+
+test("最近资料和纯字段搜索的摘要只读每篇首块的固定前缀，保留中日文、emoji 和 NUL", async (t) => {
+  const storage = database(t);
+  const notes = [note("30_資料/长资料.md", "多语言😀\u0000資料".repeat(8_000))];
+  const { model } = await imported(storage, notes);
+  for (const query of ["", "type:material"]) {
+    storage.calls.length = 0;
+    const page = await model.search("test", query);
+    assert.deepEqual(page.items[0].snippetParts, searchSnippet(stripMarkdown(notes[0].content), query));
+    const statements = storage.calls.flat().filter(({ sql }) => sql.includes("JOIN read_model_chunks"));
+    assert.equal(statements.length, 1);
+    const source = storage.sqlite.prepare(statements[0].sql).all(...statements[0].values);
+    assert.equal(source.length, 1);
+    assert.ok(source[0].preview.byteLength <= SEARCH_PREVIEW_LENGTH * 3);
+  }
+});
 
 test("FTS5 trigram 实际执行，目录分页绑定版本且不把正文冒充卡片", async (t) => {
   const storage = database(t);

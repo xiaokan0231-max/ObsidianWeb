@@ -65,8 +65,9 @@ const worker = {
     const fetchAsset = (asset: Request) => new URL(asset.url).pathname.startsWith("/_published-vault/")
       ? fetchSealedPublishedAsset(env.ASSETS, asset, publishedAssetSecrets(env)) : env.ASSETS.fetch(asset);
 
-    // 线上先验证密码再取静态资源；ASSETS 绑定直接读取文件，不会重新进入业务 Worker。
-    if (published && ["GET", "HEAD"].includes(request.method)) {
+    // API 和图片转换由 Worker 处理，跳过注定返回 404 的静态探测。
+    const dynamicRoute = url.pathname.startsWith("/api/") || url.pathname === "/_vinext/image";
+    if (published && !dynamicRoute && ["GET", "HEAD"].includes(request.method)) {
       const asset = await fetchAsset(request);
       if (asset.status !== 404) return privateSiteResponse(asset);
     }

@@ -787,7 +787,11 @@ const server = createServer(async (request, response) => {
   const readModelUrl = new URL(request.url, `http://${HOST}:${PORT}`);
   if (readModelUrl.pathname.startsWith("/read-model/")) {
     try {
-      if (request.method === "GET" && readModelUrl.pathname === "/read-model/manifest") return json(response, 200, await readModelSource.manifest(readModelUrl.searchParams.get("force") === "1", readModelUrl.searchParams.get("baseRevision") ?? undefined));
+      if (request.method === "GET" && readModelUrl.pathname === "/read-model/manifest") {
+        const params = readModelUrl.searchParams;
+        const manifest = await readModelSource.manifest(params.get("force") === "1", params.get("baseRevision") ?? undefined);
+        return json(response, 200, params.get("ifReady") === manifest.revision ? { unchanged: manifest.revision } : manifest);
+      }
       if (request.method === "GET" && readModelUrl.pathname === "/read-model/batch") {
         const batch = readModelSource.batch(readModelUrl.searchParams.get("revision"), Number(readModelUrl.searchParams.get("index")));
         return json(response, batch ? 200 : 409, batch ?? { error: "资料索引版本已过期，请重新读取" });

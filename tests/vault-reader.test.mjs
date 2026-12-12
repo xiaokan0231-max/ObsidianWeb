@@ -131,6 +131,18 @@ test("304 重用对应 scope 的服务器原始快照，并作为最新观察参
   assert.equal(reader.getState().checkedAt.get("actions"), 3_000);
 });
 
+test("最近一次展示的范围收到 304 后保留笔记数组和派生索引的引用", async () => {
+  const { reader, calls, deliver, time } = harness();
+  await deliver({ scope: "training" }, [note("study.md", "study")]);
+  await deliver({ scope: "jobs" }, [note("case.md")]);
+  const displayed = reader.getState().notes;
+  const check = reader.request({ scope: "jobs" });
+  time(3_000);
+  calls.at(-1).resolve(unchanged());
+  assert.equal((await check).notes, displayed);
+  assert.equal(reader.getState().checkedAt.get("jobs"), 3_000);
+});
+
 test("空快照的 304 仍保留删除证据", async () => {
   const { reader, calls, deliver } = harness();
   await deliver({ scope: "jobs" }, []);

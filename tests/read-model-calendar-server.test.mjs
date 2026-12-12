@@ -46,6 +46,8 @@ test("首屏只取同一就绪版的月度汇总，详情继续沿用日本日�
   assert.deepEqual(range.summary, initial.summary);
   assert.equal(range.revision, initial.revision);
   assert.equal((await loaded.calendarHistory(params)).today, initial.today);
+  await loaded.calendarApplication(new URLSearchParams({ ...Object.fromEntries(params), date: TODAY }));
+  assert.equal(loaded.calls.filter(({ kind }) => kind === "calendar-catalog").length, 1);
   loaded.setDate("2026-10-30");
   await assert.rejects(loaded.calendarRange(params), { status: 409 });
   await assert.rejects(loaded.calendarHistory(params), { status: 409 });
@@ -122,6 +124,7 @@ test("无效公历日、月份及过宽范围明确返回400，二月默认范�
   const loaded = await moduleFor([]);
   for (const input of [{ from: "2026-02-30", to: "2026-03-01" }, { from: "2026-01-01", to: "2026-12-01" }, { month: "2026-13" }, { from: "2026-10-02", to: "2026-10-01" }]) await assert.rejects(loaded.calendarRange(new URLSearchParams(input)), { status: 400 });
   await assert.rejects(loaded.calendarApplication(new URLSearchParams({ date: "2026-02-30" })), { status: 400 });
+  assert.deepEqual(loaded.calls, []);
   const february = await moduleFor([], "2026-02-28");
   assert.equal((await february.calendarRange(new URLSearchParams())).summary.month, "2026-02");
 });
