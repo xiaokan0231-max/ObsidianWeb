@@ -17,9 +17,12 @@ import { useUiLocale } from "./ui-locale";
 import OfferResearchView, { offerResearchHasContent } from "./offer-research";
 import OfferVocabularyView from "./offer-vocabulary";
 import OfferDirectoryView from "./offer-directory";
+import OfferReviewView from "./offer-review";
 import "./styles/offer-session.css";
 
 const OFFER_COPY_JA: Record<string, string> = {
+  "出发前速看": "出発前の確認", "显示假名": "ふりがな", "只看日语": "日本語のみ", "追问": "追加質問",
+  "展开全部追问": "追加質問をすべて表示", "收起全部追问": "追加質問をすべて閉じる", "收起": "閉じる",
   "人物与配属": "人物と配属", "面试官": "面接官", "部门与配属": "組織と配属", "役员": "役員", "业务图解": "事業の図解",
   "查姓名、假名、部门或业务": "氏名・カナ・部署・事業で検索", "没有匹配项": "該当なし", "清除": "クリア",
   "放大": "拡大", "关闭": "閉じる", "查看原图": "元の画像を見る", "朗读": "読み上げ",
@@ -115,6 +118,7 @@ export default function OfferSession({
   const hasResearch = offerResearchHasContent(view.research);
   const cautionCount = view.research.compare.filter((row) => row.verdict === "注意").length;
   const steps: Step[] = [
+    view.review ? { id: "review", label: t("出发前速看") } : null,
     view.directory ? { id: "directory", label: t("人物与配属") } : null,
     hasResearch ? { id: "research", label: t("调查") } : null,
     view.decisions.length ? { id: "decide", label: t("要定的事") } : null,
@@ -200,6 +204,10 @@ export default function OfferSession({
 
     <div className={`offer-layout${showingChat ? " offer-layout-chat" : ""}`}>
       <main className="offer-main" id="offer-panel" role="tabpanel" aria-labelledby={`offer-tab-${shown}`}>
+        {shown === "review" && view.review && <section className="offer-section offer-review" aria-label={t("出发前速看")}>
+          <OfferReviewView review={view.review} refs={refs} t={t} />
+        </section>}
+
         {shown === "directory" && view.directory && <section className="offer-section offer-directory" aria-label={t("人物与配属")}>
           <OfferDirectoryView directory={view.directory} refs={refs} t={t} />
         </section>}

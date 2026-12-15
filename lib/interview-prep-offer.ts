@@ -50,7 +50,15 @@ export type OfferResearch = {
 export type OfferVocab = { term: string; reading: string; meaning: PrepInline[]; example: PrepInline[]; category: string; inLines: boolean };
 export type OfferVocabulary = { intro: PrepBlock[]; categories: { name: string; words: OfferVocab[] }[] };
 
+type ReviewNote = { title: string; blocks: PrepBlock[] };
+export type OfferReview = {
+  intro: PrepBlock[];
+  prompts: { title: string; line: PrepInline[]; hint: PrepInline[]; follow: PrepBlock[] }[];
+  notes: ReviewNote[];
+};
+
 export type OfferPrepView = {
+  review: OfferReview | null;
   directory: OfferDirectory | null;
   research: OfferResearch;
   vocabulary: OfferVocabulary;
@@ -76,6 +84,26 @@ export type OfferPrepView = {
 };
 
 const text = (inline: PrepInline[] | undefined) => prepInlineText(inline ?? []).trim();
+
+/** 以本人台词开头的小节是主问题，紧跟的 ▷ 为提示。其余小节保留为旁注，旧稿不增加空页。 */
+function offerReview(blocks: PrepBlock[]): OfferReview | null {
+  const groups: ReviewNote[] = [];
+  const review: OfferReview = { intro: [], prompts: [], notes: [] };
+  for (const block of blocks) {
+    if (block.kind === "heading" && block.depth === 4) groups.push({ title: text(block.inline), blocks: [] });
+    else (groups.at(-1)?.blocks ?? review.intro).push(block);
+  }
+  for (const group of groups) {
+    const [line, second] = group.blocks;
+    if (line?.kind !== "say" || line.speaker !== "you" || !text(line.inline)) {
+      review.notes.push(group);
+      continue;
+    }
+    const hint = second?.kind === "note" && second.tone === "zh" ? second.inline : null;
+    review.prompts.push({ title: group.title, line: line.inline, hint: hint ?? [], follow: group.blocks.slice(hint ? 2 : 1) });
+  }
+  return review.prompts.length ? review : null;
+}
 
 /** 取出标题匹配的小节及其第一张列表；找不到时原样返回。 */
 function takeList(blocks: PrepBlock[], match: RegExp) {
@@ -211,7 +239,9 @@ export function prepOfferView(doc: InterviewPrepDoc): OfferPrepView {
   // 页头已经显示岗位、日時、場所；基本情報这一节整段不再重复。
   const withoutInfo = takeSubsection(overview.blocks, "基本情報", 3)?.rest ?? overview.blocks;
   const { directory, remaining } = takeOfferDirectory(withoutInfo);
-  const goals = takeList(remaining, /带走|持ち帰/);
+  const quick = takeSubsection(remaining, "出发前速看", 3);
+  const review = quick && offerReview(quick.body);
+  const goals = takeList(quick && review ? quick.rest : remaining, /带走|持ち帰/);
   const decisions = takeList(goals.rest, /要定的事|決めておく/);
   const info = getPrepV2Section(doc.sections, "overview")?.blocks ?? [];
   const place = info.flatMap((block) => block.kind === "table" ? block.rows : [])
@@ -226,6 +256,7 @@ export function prepOfferView(doc: InterviewPrepDoc): OfferPrepView {
     rest = taken.rest;
   }
   return {
+    review,
     directory,
     research: offerResearch(getPrepV2Section(doc.sections, "research")?.blocks ?? []),
     vocabulary: offerVocabulary(getPrepV2Section(doc.sections, "vocabulary")?.blocks ?? [],

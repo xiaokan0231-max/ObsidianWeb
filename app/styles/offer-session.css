@@ -21,6 +21,16 @@
 .offer-session .offer-nav-actions button:hover { color: var(--v2-ink); }
 .offer-session .offer-nav-actions .offer-stage { color: var(--v2-accent); font-weight: 650; }
 
+/* 有速看页时，较窄的桌面上尽量让最后一个入口也留在第一行。 */
+@media (max-width: 1366px) {
+  .offer-session .offer-nav:has(#offer-tab-review) {
+    gap: 8px;
+    & ol { column-gap: 8px; }
+    & [role="tab"] { gap: 4px; }
+    & .offer-nav-actions button { padding-inline: 5px; }
+  }
+}
+
 .offer-session .offer-layout { padding-top: 8px; }
 .offer-session .offer-layout-chat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(295px, 35%); gap: 24px; align-items: start; }
 .offer-session .offer-layout .interview-chat { margin-top: 26px; }

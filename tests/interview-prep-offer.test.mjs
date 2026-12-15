@@ -328,3 +328,46 @@ test("offer skill 的模板章节与校验器一致，并通过 .claude/skills �
   const skill = await readFile(new URL("../.claude/skills/job-offer-meeting-prep/SKILL.md", import.meta.url), "utf8");
   assert.match(skill, /^name: job-offer-meeting-prep$/m);
 });
+
+test("出发前速看保留假名、提示、追问及旁注，和人物页、临场卡各自独立", () => {
+  const before = directoryView(DIRECTORY);
+  const view = directoryView(`### 出发前速看
+
+优先问前两句。
+
+#### 团队
+
+【あなた】配属（はいぞく）はいつ決まりますか。
+▷听时间。
+▶还没定时。
+【あなた】どなたに伺えばよいでしょうか。
+
+#### 条件
+
+【あなた】内訳を伺えますか。
+【あなた】いつ頃でしょうか。
+
+#### 例子
+
+被问到时再说。
+【あなた】例えば、作業の効率化です。
+
+` + DIRECTORY);
+  assert.equal(before.review, null);
+  assert.deepEqual(view.review.prompts.map(p => p.title), ["团队", "条件"]);
+  const [team, terms] = view.review.prompts;
+  assert.equal(team.line[0].reading, "はいぞく");
+  assert.equal(team.hint[0].text, "听时间。");
+  assert.deepEqual(team.follow.map(block => block.kind), ["note", "say"]);
+  assert.deepEqual(terms.hint, []);
+  assert.equal(terms.follow[0].kind, "say");
+  assert.equal(view.review.intro.length, 1);
+  assert.deepEqual(view.review.notes[0].blocks.map(b => b.kind), ["paragraph", "say"]);
+  for (const key of ["directory", "background", "lines", "questions", "termGroups"]) assert.deepEqual(view[key], before[key]);
+});
+
+test("速看只有草稿或对方的提问时，保留在资料中", () => {
+  const view = directoryView("### 出发前速看\n\n#### 备忘\n\n【面接官】ご質問はありますか。\n\n");
+  assert.equal(view.review, null);
+  assert.ok(view.background.some(block => block.kind === "say" && block.speaker === "interviewer"));
+});

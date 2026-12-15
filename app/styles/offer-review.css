@@ -1,0 +1,49 @@
+.offer-session .offer-section.offer-review {
+  container-type: inline-size;
+  padding-top: 5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  --review-wash: color-mix(in oklab, var(--teal) 5%, var(--surface-raised-solid));
+}
+.offer-review :is(p, h3, ol, ul) { margin: 0; }
+.offer-review a { color: var(--teal); text-underline-offset: 3px; }
+.offer-review rt { color: var(--teal); font-size: .61em; font-weight: 450; }
+.offer-review [data-kana="false"] rt { display: none; }
+.review-tools, .review-options, .review-options label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.review-tools { justify-content: space-between; margin-bottom: 10px; font-size: .9rem; color: var(--v2-muted); }
+.review-tools strong { color: var(--v2-ink); }
+.review-options label { gap: 6px; cursor: pointer; white-space: nowrap; }
+.review-options input { accent-color: var(--teal); }
+.offer-review button { border: 0; padding: 2px 6px; background: transparent; color: var(--teal); font-size: .855rem; font-weight: 550; }
+.review-options button { border: 1px solid var(--v2-line); border-radius: 7px; padding: 5px 12px; }
+.offer-review button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.review-columns { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(305px, 1fr); gap: 24px; align-items: start; }
+.review-prompts { padding: 0; list-style: none; border-bottom: 1px solid var(--v2-line); }
+.review-prompts:only-child { grid-column: 1 / -1; }
+.review-prompts > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--v2-line); }
+.review-number { font-size: .91rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--v2-accent); }
+.review-subject { display: flex; align-items: center; gap: 10px; }
+.review-subject:not(:has(h3)) { float: right; margin: 5px 0 0 8px; }
+.review-subject button { margin-left: auto; padding-block: 0; }
+.review-subject button span { display: inline-block; min-width: 1em; }
+.offer-review h3 { color: var(--v2-ink); font-size: 1rem; font-weight: 680; }
+.offer-review .review-line { font-size: 1.11rem; font-weight: 520; line-height: 1.85; margin: 2px 0; }
+.offer-review .review-hint, .offer-review .prep-doc-note { color: var(--v2-muted); font-size: .88rem; }
+.review-follow { margin-top: 10px; padding: 10px 14px; border-left: 2px solid var(--teal); background: var(--review-wash); }
+.offer-review .prep-doc-note { padding: 0; background: none; border: 0; }
+.review-follow .reader-block-anchor:not(:first-child) .prep-doc-note { margin-top: 10px; }
+.offer-review .prep-doc-say { display: block; margin: 2px 0; padding: 0; color: var(--v2-ink); border: 0; background: none; font-size: 1rem; line-height: 1.95; }
+/* 原稿把说话人和台词都包在 span 里。只让第一个标签沿用说话人的样式。 */
+.offer-review .prep-doc-say > span:not(:first-child) { display: inline; padding: 0; margin: 0; background: none; color: inherit; font-size: inherit; vertical-align: baseline; }
+.offer-review .prep-doc-say.you > span:first-child { display: none; }
+.offer-review aside { color: var(--text-secondary); font-size: .9rem; line-height: 1.75; }
+.offer-review aside section { padding: 14px 0; border-bottom: 1px solid var(--v2-line); }
+.offer-review aside section:first-child { padding: 14px 17px; background: var(--review-wash); border: 1px solid var(--v2-line); border-radius: 10px; }
+.offer-review aside section:first-child h3 { color: var(--teal); }
+.offer-review aside :is(p, ul) { margin-top: 6px; }
+.offer-review aside ul { padding-left: 1.3em; list-style: disc; }
+.offer-review aside li + li { margin-top: 5px; }
+.offer-review aside li::marker { color: var(--v2-accent); }
+@container (max-width: 920px) {
+  .review-columns { grid-template-columns: minmax(0, 1fr); }
+}
