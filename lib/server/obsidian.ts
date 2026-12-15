@@ -124,6 +124,14 @@ export async function readNote(path: string) {
   );
 }
 
+/** 面谈读音是私有 Vault 中的短音频，发布快照不包含附件。 */
+export async function readInterviewAudio(clip: string) {
+  if (usesPublishedVault() || !/^[a-f0-9]{24}$/.test(clip)) return null;
+  const path = `20_求職/_面接音声/${clip}.mp3`;
+  const response = await request(`/vault/${encodeURIComponent(path)}`, { headers: headers("audio/mpeg") });
+  return response.arrayBuffer();
+}
+
 /**
  * 全库 mtime 一次拿齐（POST /search/ + JsonLogic，实测 320 文件 12ms）。
  * 这是缓存层的变更信号；插件不支持该端点时返回 null，缓存层自己退回全量爬取。

@@ -4,6 +4,8 @@ import test from "node:test";
 import { parseInterviewPrepDoc, getPrepV2Section } from "../lib/interview-prep-doc.ts";
 import { prepV2StageSections } from "../lib/interview-prep-v2.ts";
 import { prepOfferView } from "../lib/interview-prep-offer.ts";
+import { findDirectoryEntries } from "../lib/offer-directory.ts";
+import { loadAppModule } from "./helpers/render-tsx.mjs";
 import { interviewPrepKind, interviewPrepStructureIssues, PREP_OFFER_SECTIONS, PREP_OFFER_VOCAB_MIN_ROWS } from "../lib/interview-prep-validation.mjs";
 
 // 词表要凑够最低条数；前两条是台词里出现的词，用来测「台词里用到」的标记。
@@ -148,6 +150,81 @@ const note = (content, frontmatter = {}) => ({
   content,
 });
 const issues = (content, options = {}) => interviewPrepStructureIssues(content, 2, { kind: "offer", contract: "offer-2026-12", ...options });
+
+const DIRECTORY = `### 人物与配属
+
+![組織図](https://example.com/chart.webp)
+
+【あなた】どの部署でしょうか。
+
+#### 面试官
+
+名单来自通知。
+
+| 分组 | 名称 | 读音 | 职能 | 说明 | 现场 | 图片 | 出处 |
+|---|---|---|---|---|---|---|---|
+| 首轮 | 例野 | [れいの](../_面接音声/0123456789abcdef01234567.mp3) | 業務部 | 面谈联络 | 例野様 | | [通知](https://example.com/mail) |
+
+仅供参考。
+
+#### 役员
+
+| 分组 | 名称 | 读音 | 职能 | 说明 | 现场 | 图片 | 出处 |
+|---|---|---|---|---|---|---|---|
+| 董事 | 例山 | れいやま | 取締役 | DX | | ![公式](https://example.com/p.webp) | [公式](https://example.com/) |
+
+`;
+const directoryView = content => prepOfferView(parseInterviewPrepDoc(note(OFFER_BODY.replace("### 前回", content + "### 前回")), []));
+
+test("人物与配属按表头读取，图、发音与证据各自跟随本行，支持跨页假名检索", () => {
+  const view = directoryView(DIRECTORY);
+  const { chart, prompts, pages } = view.directory;
+  assert.equal(chart.url, "https://example.com/chart.webp");
+  assert.equal(prompts[0].kind, "say");
+  assert.equal(pages[0].intro.length, 1);
+  assert.equal(pages[0].notes.length, 1);
+  assert.equal(pages[0].entries[0].image, null);
+  assert.equal(pages[0].entries[0].clip, "0123456789abcdef01234567");
+  assert.equal(pages[0].entries[0].sources[0].href, "https://example.com/mail");
+  assert.equal(pages[1].entries[0].image.url, "https://example.com/p.webp");
+  assert.equal(findDirectoryEntries(pages, "ﾚｲ").length, 2);
+  assert.equal(findDirectoryEntries(pages, "レイノ 首轮")[0].entries[0].name, "例野");
+  assert.equal(findDirectoryEntries(pages, "ｄｘ")[0].entries[0].name, "例山");
+  assert.deepEqual(findDirectoryEntries(pages, "无结果"), []);
+  assert.deepEqual(view.background, directoryView("").background);
+  assert.deepEqual(view.termGroups, directoryView("").termGroups);
+});
+
+test("读音仅按固定附件目录的编号读取，发布快照和远程页面不取本机音频", async () => {
+  const clip = "0123456789abcdef01234567";
+  const seen = [];
+  const env = { OBSIDIAN_DATA_SOURCE: "live", OBSIDIAN_API_KEY: "test" };
+  const reader = await loadAppModule("lib/server/obsidian.ts", {
+    stubs: { "cloudflare:workers": { env: {} }, "./codex-bridge.ts": {} },
+    globals: { process: { env }, fetch: async url => {
+      seen.push(decodeURIComponent(new URL(url).pathname));
+      return new Response("audio");
+    } },
+  });
+  const { GET } = await loadAppModule("app/api/interview/pronunciation/route.ts", { stubs: { "@/lib/server/obsidian": reader } });
+  const request = new Request("http://localhost/api/interview/pronunciation?clip=" + clip);
+  const result = await GET(request);
+  assert.equal(result.headers.get("Content-Type"), "audio/mpeg");
+  assert.equal(await result.text(), "audio");
+  assert.equal((await GET(new Request("https://example.com/api/interview/pronunciation?clip=" + clip))).status, 404);
+  assert.equal(await reader.readInterviewAudio("wrong"), null);
+  env.OBSIDIAN_DATA_SOURCE = "published";
+  assert.equal((await GET(request)).status, 404);
+  assert.deepEqual(seen, ["/vault/20_求職/_面接音声/" + clip + ".mp3"]);
+});
+
+test("旧稿和缺列表头保留原文，非 HTTPS 图片不自动加载", () => {
+  assert.equal(directoryView("").directory, null);
+  const invalid = directoryView(DIRECTORY.replace("名称", "其他"));
+  assert.equal(invalid.directory, null);
+  assert.ok(invalid.background.some(block => block.kind === "table"));
+  assert.equal(directoryView(DIRECTORY.replace("https://example.com/p.webp", "http://example.com/p.webp")).directory.pages[1].entries[0].image, null);
+});
 
 test("prep_kind：省略与 interview 是普通面试稿，offer 另成一类，其他值不认", () => {
   assert.equal(interviewPrepKind(undefined), "interview");

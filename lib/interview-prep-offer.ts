@@ -1,5 +1,6 @@
 import { getPrepV2Section, prepInlineText, type InterviewPrepDoc, type PrepBlock, type PrepInline } from "./interview-prep-doc.ts";
 import { prepV2Overview, takeSubsection } from "./interview-prep-v2.ts";
+import { takeOfferDirectory, type OfferDirectory } from "./offer-directory.ts";
 import { PREP_OFFER_RESEARCH_BLOCKS, PREP_OFFER_STAGE_BLOCKS, PREP_OFFER_VOCAB_CATEGORIES, PREP_OFFER_VOCAB_COLUMNS } from "./interview-prep-validation.mjs";
 
 /** 条件確認表的一行。pending＝公司到现在还没提示过这一项，当天必须问到。 */
@@ -50,6 +51,7 @@ export type OfferVocab = { term: string; reading: string; meaning: PrepInline[];
 export type OfferVocabulary = { intro: PrepBlock[]; categories: { name: string; words: OfferVocab[] }[] };
 
 export type OfferPrepView = {
+  directory: OfferDirectory | null;
   research: OfferResearch;
   vocabulary: OfferVocabulary;
   dateTime: string;
@@ -208,7 +210,8 @@ export function prepOfferView(doc: InterviewPrepDoc): OfferPrepView {
   const overview = prepV2Overview(doc);
   // 页头已经显示岗位、日時、場所；基本情報这一节整段不再重复。
   const withoutInfo = takeSubsection(overview.blocks, "基本情報", 3)?.rest ?? overview.blocks;
-  const goals = takeList(withoutInfo, /带走|持ち帰/);
+  const { directory, remaining } = takeOfferDirectory(withoutInfo);
+  const goals = takeList(remaining, /带走|持ち帰/);
   const decisions = takeList(goals.rest, /要定的事|決めておく/);
   const info = getPrepV2Section(doc.sections, "overview")?.blocks ?? [];
   const place = info.flatMap((block) => block.kind === "table" ? block.rows : [])
@@ -223,6 +226,7 @@ export function prepOfferView(doc: InterviewPrepDoc): OfferPrepView {
     rest = taken.rest;
   }
   return {
+    directory,
     research: offerResearch(getPrepV2Section(doc.sections, "research")?.blocks ?? []),
     vocabulary: offerVocabulary(getPrepV2Section(doc.sections, "vocabulary")?.blocks ?? [],
       doc.sections.flatMap((section) => section.blocks.flatMap((block) => block.kind === "say" ? [text(block.inline)] : []))),
