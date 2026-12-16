@@ -130,7 +130,7 @@ function tabFromUrl(): SectionId | null {
   return value && (value === "company" || value === "reviews" || value === "backup" || PREP_V2_SECTIONS.some((section) => section.id === value)) ? value as SectionId : null;
 }
 
-export default function InterviewSessionV2({ doc, series, selectedSeries, sources, openingSources, jobCase, today, onSelect, onOpen, onOpenWiki, onOpenCard, onOpenAsset, companyOverview, externalReviews, contextPicker, companyAction, briefing, chatRevision, japaneseContent = false }: {
+export default function InterviewSessionV2({ doc, series, selectedSeries, sources, openingSources, jobCase, today, onSelect, onOpen, onOpenWiki, onOpenCard, onOpenAsset, companyOverview, externalReviews, contextPicker, companyAction, historyLinks, briefing, chatRevision, japaneseContent = false }: {
   companyOverview: ReactNode | ((onOpenReviews: () => void) => ReactNode);
   externalReviews?: ReactNode;
   /** v1 の「本轮提醒」（復盤から出た弱点）。纵览の頭に出す——skill が既定で v2 を出す今、ここに無いと復盤の沈殿が次の面接に届かない。 */
@@ -139,6 +139,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
   japaneseContent?: boolean;
   contextPicker: ReactNode;
   companyAction: ReactNode;
+  historyLinks?: ReactNode;
   doc: InterviewPrepDoc;
   series: InterviewPrepSeries[];
   selectedSeries: InterviewPrepSeries | null;
@@ -361,6 +362,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
         <span>{doc.interviewers || menu("面试官未定")}</span>
         {overview.meetingUrl && <a className="v2-meeting" href={overview.meetingUrl} target="_blank" rel="noopener noreferrer">{t("进入会议")} <span aria-hidden="true">↗</span></a>}
       </div>
+      {historyLinks}
     </header>
     <nav className="v2-nav v2-nav-three" ref={navRef} aria-label={t("面试准备章节")}>
       <div className="v2-tablist" role="tablist" aria-label={t("准备正文")}>{MAIN_SECTIONS.map((item, index) => <button key={item.id} type="button" role="tab" className="v2-prep-tab" data-section={item.id}

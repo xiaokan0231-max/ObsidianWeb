@@ -78,7 +78,7 @@ function cardsOf(blocks: PrepBlock[]) {
  * 上面是这场要带走的东西，往下按面谈的先后排，条件逐项可记录。
  */
 export default function OfferSession({
-  doc, series, selectedSeries, today, onSelect, onOpen, onOpenWiki, onOpenCard, contextPicker, companyAction, chatRevision, japaneseContent,
+  doc, series, selectedSeries, today, onSelect, onOpen, onOpenWiki, onOpenCard, contextPicker, companyAction, historyLinks, chatRevision, japaneseContent,
 }: {
   doc: InterviewPrepDoc;
   series: InterviewPrepSeries[];
@@ -90,6 +90,7 @@ export default function OfferSession({
   onOpenCard: (id: string) => void;
   contextPicker: ReactNode;
   companyAction: ReactNode;
+  historyLinks?: ReactNode;
   chatRevision?: string;
   japaneseContent?: boolean;
 }) {
@@ -182,6 +183,7 @@ export default function OfferSession({
         <span>{doc.interviewers || t("出席者未定")}</span>
         {view.position && <span>{t("岗位")}：{view.position}</span>}
       </div>
+      {historyLinks}
     </header>
 
     {view.goals.length > 0 && <details className="offer-goals">

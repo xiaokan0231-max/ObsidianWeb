@@ -5,6 +5,7 @@ import { findInterviewPrepDocs, findInterviewPrepReplay, prepWikiTarget } from "
 import { groupInterviewPrepDocs, selectRelevantInterviewPrepDoc } from "./interview-prep-index.ts";
 import { applyInterviewPageTranslation, interviewPageTranslationTarget } from "./interview-page-translation.ts";
 import { buildCardCoverage, buildInterviewTrends, reviewTrendEntry, type InterviewTrends } from "./interview-trends.mjs";
+import { indexInterviewHistory, type InterviewHistoryEntry } from "./interview-history.ts";
 import { interviewSessionOwner, resolveInterviewOutcomes, type InterviewOutcome } from "./interview-outcome.ts";
 import { getString, getTitle, getType, stripNonLinkRegions, type Frontmatter, type Note } from "./notes.ts";
 import { computeStats, type ReviewAnnotation, type ReviewBlock, type ReviewDecisionTask, type ReviewSentence, type ReviewStats } from "./review.ts";
@@ -65,6 +66,7 @@ export type InterviewContext = {
   kind: "interview-context"; source: InterviewSourceRef; contextPath: string | null;
   /** 只取本轮原稿、对照稿、明确的公司材料及实际嵌入依赖。 */
   paths: string[];
+  history?: InterviewHistoryEntry[];
   japanese?: { prepPath: string; paths: string[]; company: InterviewCompanyProjection | null };
 };
 /** 公司图景在完整资料上验证；证据只保留引用，不能为了验证存在而下载所有证据正文。 */
@@ -244,6 +246,7 @@ export function buildInterviewReadModelRecords(notes: Note[], options: { today?:
     put(INTERVIEW_RECORDS.context, context.note.path, { kind: "interview-context", source: sourceRef(context.note),
       contextPath: context.note.path, paths: [...new Set(companyPaths(context, notes))] } satisfies InterviewContext);
   }
+  const historyFor = indexInterviewHistory(notes, docs.map((doc) => doc.note), today);
   const sharePaths = new Map<string, string | null>();
   for (const doc of docs) {
     const context = docContexts.get(doc.note.path) ?? null;
@@ -252,6 +255,8 @@ export function buildInterviewReadModelRecords(notes: Note[], options: { today?:
     const replay = findInterviewPrepReplay(notes, doc);
     if (replay) embeddedDependencies(replay.note, notes, paths);
     const projection: InterviewContext = { kind: "interview-context", source: sourceRef(doc.note), contextPath: context?.note.path ?? null, paths: [...paths] };
+    const history = historyFor(doc.note);
+    if (history.length) projection.history = history;
     const variants = translations.get(doc.note.path);
     const japanese = doc.prepVersion === 2 && variants ? projectJapaneseInterviewPage(doc.note, context, variants, notes) : undefined;
     put(INTERVIEW_RECORDS.context, doc.note.path, japanese ? { ...projection, japanese } : projection);

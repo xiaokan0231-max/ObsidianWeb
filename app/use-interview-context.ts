@@ -26,7 +26,7 @@ export type InterviewRemoteReview = {
   loadQualityBlock: (id: string, retry?: boolean) => Promise<void>;
 };
 export type JapaneseInterviewPage = { sourcePath: string; prep: Note; dependencies: Note[]; company: CompanyOverview | null };
-type State = { notes: Note[]; companyContexts?: CompanyOverview[]; comparisonPaths?: string[]; japanese?: JapaneseInterviewPage; catalog: InterviewCatalog | null; digest: InterviewTrends | null; target: CalendarInterviewTarget | null; revision: string; fetchedAt: number | null; syncState: "ready" | "building" | "failed"; ready: boolean; loading: boolean; error: string; sourcePath: string; contextPath: string; review: InterviewRemoteReview | null };
+type State = { notes: Note[]; history?: InterviewContext["history"]; companyContexts?: CompanyOverview[]; comparisonPaths?: string[]; japanese?: JapaneseInterviewPage; catalog: InterviewCatalog | null; digest: InterviewTrends | null; target: CalendarInterviewTarget | null; revision: string; fetchedAt: number | null; syncState: "ready" | "building" | "failed"; ready: boolean; loading: boolean; error: string; sourcePath: string; contextPath: string; review: InterviewRemoteReview | null };
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** 正文、目录、分块各有独立缓存，迟到的 A 场请求不能覆盖刚选中的 B 场。 */
@@ -226,7 +226,8 @@ export function createInterviewContextResource(fetcher: Fetcher = fetch) {
       if (contexts.some((item) => item.revision !== revision)) throw new Error("资料版本不一致，请刷新重试");
       const paths = [...new Set(contexts.flatMap((item) => item.context.paths))];
       // 单场译稿随已选场次读取，切换语言时沿用同版资料和当前页签。
-      const translation = view === "session" ? contexts.find((item) => item.context.source.path === sourcePath)?.context.japanese : undefined;
+      const session = view === "session" ? contexts.find((item) => item.context.source.path === sourcePath)?.context : undefined;
+      const translation = session?.japanese;
       const localizedNotes = translation ? Promise.all([...new Set([translation.prepPath, ...translation.paths])]
         .map((path) => fullNote(path, revision, signal))).catch((error: unknown) => {
           if (signal.aborted || (error instanceof ReadModelFetchError && error.status === 409)) throw error;
@@ -291,7 +292,7 @@ export function createInterviewContextResource(fetcher: Fetcher = fetch) {
       }
       if (id === generation) {
         if (revision !== state.revision) expiredReviewReads.clear();
-        publish({ notes, companyContexts, comparisonPaths: selectedComparisons, japanese, catalog, digest: trendPayload.digest, target, revision, fetchedAt: Date.now(), syncState: payload.syncState ?? "ready", ready: true, loading: false, error: "", sourcePath,
+        publish({ notes, companyContexts, history: session?.history, comparisonPaths: selectedComparisons, japanese, catalog, digest: trendPayload.digest, target, revision, fetchedAt: Date.now(), syncState: payload.syncState ?? "ready", ready: true, loading: false, error: "", sourcePath,
           contextPath: contexts[0]?.context.contextPath ?? "", review });
       }
       if (id === generation && payload.syncState === "building" && Date.now() < pollDeadline) pollTimer = setTimeout(() => {

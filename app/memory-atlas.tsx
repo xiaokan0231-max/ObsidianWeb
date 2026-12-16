@@ -1743,6 +1743,7 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
                 <InterviewSession
                   companyContexts={interviewRead.companyContexts}
                   japanese={interviewRead.japanese}
+                  history={interviewRead.history}
                   key={interviewRouteVersion}
                   catalog={interviewRead.catalog}
                   remoteDigest={interviewRead.digest}

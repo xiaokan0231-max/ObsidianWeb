@@ -1,6 +1,5 @@
 /* Offer 面谈专用页。页头沿用 .session-v2 的排版，正文另成一套：按面谈先后一路往下，不分栏。 */
 .session-v2.offer-session { --v2-accent: var(--gold-text, var(--teal)); }
-.offer-session .v2-switches > select { width: min(100%, 13.5rem); }
 
 .offer-session .offer-goals { border-top: 1px solid var(--v2-line); }
 .offer-session .offer-goals summary { width: fit-content; padding: 9px 0; cursor: pointer; font-size: .8125rem; font-weight: 650; letter-spacing: .04em; color: var(--v2-muted); }

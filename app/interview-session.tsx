@@ -50,6 +50,8 @@ import {
 } from "@/lib/interview-shared-assets";
 import { Blocks, Inlines } from "./prep-doc-render";
 import PrepMaterialReader from "./prep-material-reader";
+import InterviewHistory from "./interview-history";
+import type { InterviewHistoryEntry } from "@/lib/interview-history";
 import InterviewSessionV2 from "./interview-session-v2";
 import OfferSession from "./offer-session";
 import { buildCompanyOverviews, resolveCompanyOverviewFrom, type CompanyOverview } from "@/lib/company-overview";
@@ -1146,10 +1148,12 @@ function InterviewSession({
   onRemoteSelect,
   companyContexts,
   japanese,
+  history,
 }: {
   notes: Note[];
   companyContexts?: CompanyOverview[];
   japanese?: JapaneseInterviewPage;
+  history?: InterviewHistoryEntry[];
   onOpen: (note: Note) => void;
   onOpenWiki: (target: string, section?: string) => void;
   onOpenCard: (cardId: string) => void;
@@ -1246,6 +1250,7 @@ function InterviewSession({
     if (docContext && onContextChange) onContextChange(selected.company, docContext.note.path, prepPath);
     else onSelectionChange?.(selected.company, prepPath);
   };
+  const historyLinks = <InterviewHistory entries={history} />;
   const companyAction = <div className="co-header-actions">{replay && <button type="button" className="co-replay-entry" aria-pressed={showingReplay} onClick={toggleReplay}>{ui(showingReplay ? "回到原稿" : "对照样稿")}</button>}{onOpenInsights && <button type="button" className="co-compare-entry" onClick={() => onOpenInsights(context?.note.path)}>{ui("公司对比")}<span aria-hidden="true"> ↗</span></button>}</div>;
   // 选项 id 与旧 select 的 option value 同形（context:<path> / series:<key>），切换逻辑照旧。
   const selectRemote = (value: string, exactPrep?: string) => {
@@ -1388,7 +1393,7 @@ function InterviewSession({
     if (shown.prepKind === "offer") {
       return <OfferSession key={shown.note.path} doc={shown} series={series} selectedSeries={selectedSeries} today={today}
         onSelect={selectDoc} onOpen={onOpen} onOpenWiki={openWiki} onOpenCard={onOpenCard} chatRevision={chatRevision}
-        japaneseContent={!!localized} contextPicker={contextPicker} companyAction={companyAction} />;
+        japaneseContent={!!localized} contextPicker={contextPicker} companyAction={companyAction} historyLinks={historyLinks} />;
     }
     return <><InterviewSessionV2 key={shown.note.path} doc={shown} series={series} selectedSeries={selectedSeries}
       sources={shownSources} today={today} onSelect={selectDoc} onOpen={onOpen} onOpenWiki={openWiki}
@@ -1397,12 +1402,13 @@ function InterviewSession({
       onOpenCard={onOpenCard} onOpenAsset={openAsset} japaneseContent={!!localized}
       companyOverview={(onOpenReviews) => <CompanyOverviewContent context={displayContext} historical={historicalCompany} onOpenWiki={onOpenWiki} view="story" onOpenReviews={onOpenReviews} />}
       externalReviews={<CompanyOverviewContent context={displayContext} historical={historicalCompany} onOpenWiki={onOpenWiki} view="reviews" japaneseParaphrase={!!localized} />}
-      contextPicker={contextPicker} companyAction={companyAction} briefing={digestBand} /></>;
+      contextPicker={contextPicker} companyAction={companyAction} historyLinks={historyLinks} briefing={digestBand} /></>;
   }
 
   if (!selected || legacyPrepPath !== selected.note.path) {
     // 顶部色条跟随案件状态（面接中橙・不採用灰…），与头部胶囊同一张色表。
     return <><div className={`co-shell${context ? ` tone-${companyHeroTone(context, today)}` : ""}`}><header className="co-shell-head"><CompanyHeroCard context={context} rounds={contextRounds} today={today} linkedCase={linkedCase} fallbackCompany={selected?.company || initialCompany} fallbackTitle={selected?.round ?? ""} onOpen={onOpen} /><div className="co-shell-controls">{contextPicker}{companyAction}</div></header>
+      {historyLinks}
       <nav className="co-legacy-tabs" aria-label={ui("公司与面谈视图")}><button type="button" aria-pressed="true">{ui("公司总览")}</button><button type="button" disabled={!selected} aria-pressed="false" onClick={() => selected && setLegacyPrepPath(selected.note.path)}>{ui("面谈准备")}</button>{!selected && <span className="co-prep-unavailable">{menu("本场尚无准备稿")}</span>}</nav>
       {companyContent}{context && <button type="button" className="co-compare-toggle" onClick={() => onOpen(context.note)}>{context.kind === "meeting" ? menu("打开面谈记录") : menu("打开案件记录")} ↗</button>}
     </div></>;
@@ -1495,6 +1501,7 @@ function InterviewSession({
             </dl>
           </header>
 
+          {historyLinks}
           <nav className="session-mode-nav" aria-label={ui("准备模式")}>
             <div data-modes={availableModes.length}>
               {availableModes.map((mode) => (
