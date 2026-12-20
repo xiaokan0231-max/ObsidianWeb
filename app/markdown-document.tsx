@@ -3,13 +3,14 @@
 import { memo, useMemo, type CSSProperties, type MouseEvent, type ReactNode, type HTMLAttributes } from "react";
 import { headingAnchor, readingDocumentLines } from "@/lib/reading-document";
 import { normalizeHeading } from "@/lib/memory-atlas-data";
-import { isAllowedHref, isAttachmentTarget, tokenizeInline, type InlineToken } from "@/lib/markdown-inline";
+import { ILLUSTRATION_ENDPOINT, attachReadings, isAllowedHref, isAttachmentTarget, splitRuby, tokenizeInline, type InlineToken } from "@/lib/markdown-inline";
 import { calloutHead, collectFootnotes, fenceLanguage, parseListItem, type Footnotes } from "@/lib/markdown-syntax";
 import { highlightCode } from "@/lib/markdown-code";
 import { prefersReducedMotion } from "@/lib/motion";
 import type { Note } from "@/lib/notes";
 import type { UiLocale } from "@/lib/ui-locale";
 import { useCopyFlash } from "./copy-flash";
+import Illustration from "./illustration";
 import { useUiLocale } from "./ui-locale";
 import { WikiPreviewLink, wikiMissingTitle } from "./wiki-preview";
 
@@ -115,6 +116,7 @@ type InlineContext = {
   resolveInternalLink?: InternalLinkResolver;
   resolveWiki?: WikiResolver;
   footnotes: Footnotes;
+  ruby?: boolean;
   /** 已经输出过的脚注引用：同一脚注被引用多次时，只有第一处是回跳的落点。 */
   referenced: Set<string>;
 };
@@ -133,7 +135,10 @@ function jumpTo(selector: string) {
     const fold = target.closest("details");
     if (fold) fold.open = true;
     // JS 里显式写 smooth 会绕过 CSS 的减弱动效兜底，所以这里自己问一次（含设置里的「总是减弱」）。
-    target.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    // 前面还有图没载完时也直接跳：平滑滚动的终点在出发时就定了，途中图片撑开版面，滚动锚定的补偿会被它盖掉，落点偏出屏幕。
+    // 只看分册附件图：别的笔记里的懒加载图滚到之前一直不载，算进来会让平滑滚动永远关掉。
+    const settling = [...target.closest(".markdown-document")?.querySelectorAll<HTMLImageElement>(".illustration img") ?? []].some((image) => !image.complete);
+    target.scrollIntoView({ block: "center", behavior: prefersReducedMotion() || settling ? "auto" : "smooth" });
     target.focus({ preventScroll: true });
   };
 }
@@ -195,10 +200,12 @@ function renderWiki(token: Extract<InlineToken, { type: "wiki" }>, ctx: InlineCo
 }
 
 function renderTokens(tokens: InlineToken[], ctx: InlineContext, keyPrefix = ""): ReactNode[] {
-  return tokens.map((token, index) => {
+  return (ctx.ruby ? attachReadings(tokens) : tokens).map((token, index) => {
     const key = `${keyPrefix}${index}`;
     switch (token.type) {
-      case "text": return token.text;
+      case "ruby": return <strong key={key}><ruby lang="ja">{token.base}<rt>{token.reading}</rt></ruby></strong>;
+      case "text": return ctx.ruby ? splitRuby(token.text).map((part, offset) => typeof part === "string" ? part
+        : <ruby key={`${key}-ruby-${offset}`} lang="ja">{part.base}<rt>{part.reading}</rt></ruby>) : token.text;
       case "code": return <code key={key}>{token.text}</code>;
       case "wiki": return renderWiki(token, ctx, key);
       case "link": {
@@ -216,7 +223,7 @@ function renderTokens(tokens: InlineToken[], ctx: InlineContext, keyPrefix = "")
           </a>
         );
       }
-      case "image": return <MarkdownImage key={key} src={token.src} alt={token.alt} width={token.width} />;
+      case "image": return token.src.startsWith(ILLUSTRATION_ENDPOINT) ? <Illustration key={key} src={token.src} label={token.alt} /> : <MarkdownImage key={key} src={token.src} alt={token.alt} width={token.width} />;
       case "footnote": {
         const number = ctx.footnotes.numbers.get(token.id);
         if (!number) return token.raw;
@@ -290,6 +297,7 @@ function MarkdownDocument({
   reading = false,
   resolveInternalLink,
   resolveWiki,
+  ruby,
 }: {
   content: string;
   onWikiLink: (target: string, section?: string) => void;
@@ -300,10 +308,12 @@ function MarkdownDocument({
    * 不传时链接与以前完全一样。请传稳定引用（useCallback），否则 memo 失效、每次都重排全文。
    */
   resolveWiki?: WikiResolver;
+  /** 把「漢字（かな）」显示成注音。默认关：多数笔记里括号只是补充说明。 */
+  ruby?: boolean;
 }) {
   const lines = readingDocumentLines(content);
   const footnotes = collectFootnotes(lines);
-  const ctx: InlineContext = { onWikiLink, resolveInternalLink, resolveWiki, footnotes, referenced: new Set() };
+  const ctx: InlineContext = { onWikiLink, resolveInternalLink, resolveWiki, footnotes, ruby, referenced: new Set() };
   const inline = (text: string) => renderTokens(tokenizeInline(text), ctx);
   const blocks: ReactNode[] = [];
   let codeLines: string[] = [];

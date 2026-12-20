@@ -60,6 +60,14 @@ test("按此刻关心程度分组：即将面谈 → 进行中 → 待判断 →
   assert.deepEqual(ids(legacy), ["series:directory:prep-old"], "有正本的系列不重复列出");
   assert.equal(legacy.items[0].rounds, 1);
   assert.ok(groups.every((group) => group.id === "closed" || group.id === "hold" || !group.collapsible));
+  // 入职准备挂在同一个案件下，但没有见面，不算一轮。
+  const onboarding = { ...prepDoc("prep/テスト_s03.md", "", "preparing", "入社準備"), prepKind: "onboarding" };
+  const [withOnboarding] = buildContextPickerGroups({
+    contexts: [scheduled], series: [], docs: [...docs, onboarding], docContexts: new Map([...docContexts, [onboarding.note.path, scheduled]]), today: TODAY,
+  });
+  assert.equal(withOnboarding.items[0].rounds, 2);
+  const [orphan] = buildContextPickerGroups({ contexts: [], series: [series("directory:x", "旧社", [docs[2], onboarding])], docs: [], docContexts: new Map(), today: TODAY });
+  assert.equal(orphan.items[0].rounds, 1);
 });
 
 test("面谈 todo：未来日期进即将面谈并带时刻，过期或完了进已结束，其余算进行中", () => {

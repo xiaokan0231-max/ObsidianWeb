@@ -1,4 +1,5 @@
-import { PREP_OFFER_SECTIONS, PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS, interviewPrepKind, interviewPrepVersion } from "./interview-prep-validation.mjs";
+import { PREP_OFFER_SECTIONS, PREP_ONBOARDING_SECTIONS, PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS, interviewPrepKind, interviewPrepVersion } from "./interview-prep-validation.mjs";
+import { RUBY_SOURCE } from "./reading-marks.mjs";
 import { getString, getType, noteBasename, stripFrontmatter, type Note } from "./notes.ts";
 import {
   EMBED_RE,
@@ -56,9 +57,9 @@ export type PrepSection = {
 
 export { PREP_OFFER_SECTIONS, PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS };
 export type PrepVersion = 1 | 2;
-/** interview：选考面试／面谈；offer：内定后的条件面谈，章节与临场卡另成一套。 */
-export type PrepKind = "interview" | "offer";
-export type PrepV2SectionId = typeof PREP_V2_SECTIONS[number]["id"] | typeof PREP_OFFER_SECTIONS[number]["id"];
+/** interview：选考面试／面谈；offer：内定后的条件面谈；onboarding：入职前了解公司。后两种各有自己的章节和页面。 */
+export type PrepKind = "interview" | "offer" | "onboarding";
+export type PrepV2SectionId = typeof PREP_V2_SECTIONS[number]["id"] | typeof PREP_OFFER_SECTIONS[number]["id"] | typeof PREP_ONBOARDING_SECTIONS[number]["id"];
 
 const prepV2JapaneseTitles: Partial<Record<PrepV2SectionId, string>> = {
   overview: "面接の概要と対策", resources: "調査資料", backup: "当日の補助資料",
@@ -66,8 +67,9 @@ const prepV2JapaneseTitles: Partial<Record<PrepV2SectionId, string>> = {
 
 function prepV2SectionSpec(title: string): { id: PrepV2SectionId; title: string; navLabel: string } | undefined {
   return PREP_V2_SECTIONS.find((item) => item.title === title || item.aliases?.includes(title) || prepV2JapaneseTitles[item.id] === title)
-    // offer 稿独有的三章标题与面试稿不重名，按标题就能认出，不必先知道稿件种类。
-    ?? PREP_OFFER_SECTIONS.find((item) => item.title === title);
+    // offer 与入职准备独有的章节标题和面试稿不重名，按标题就能认出，不必先知道稿件种类。
+    ?? PREP_OFFER_SECTIONS.find((item) => item.title === title)
+    ?? PREP_ONBOARDING_SECTIONS.find((item) => item.title === title);
 }
 
 export function getPrepV2Section(sections: PrepSection[], id: PrepV2SectionId): PrepSection | null {
@@ -388,7 +390,6 @@ export function prepWikiTarget(value: string) {
 // 普通の補足（例「（約70%）」「（Azure）」）なので変換しない。build_interview_html.py と同じ判定。
 // 数字の発声（6.5万tps／約300%）も面接では重要な注音。小数点と percent 記号を
 // 親字に含めないと「約300%（やくさんびゃく…）」だけ括弧のままコピーされてしまう。
-const RUBY_SOURCE = "([一-龥々ヶ〆A-Za-z0-9.%％]+)（([ぁ-んァ-ヶーゝゞ・]+)）";
 const INLINE_RE = new RegExp(
   [
     "(\\*\\*[^*]+\\*\\*)",
@@ -845,7 +846,7 @@ export function parseInterviewPrepDoc(note: Note, notes: Note[]): InterviewPrepD
     note,
     prepVersion,
     // 未知的 prep_kind 由 vault:check 报错；页面按普通面试稿渲染，不让整页消失。
-    prepKind: prepVersion === 2 && interviewPrepKind(note.frontmatter.prep_kind) === "offer" ? "offer" : "interview",
+    prepKind: (prepVersion === 2 && interviewPrepKind(note.frontmatter.prep_kind)) || "interview",
     title,
     company: getString(note.frontmatter.company),
     date: getString(note.frontmatter.date),

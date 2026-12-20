@@ -40,6 +40,18 @@ test("wiki link extractor separates embeds and ignores examples in code/comments
   );
 });
 
+test("表格别名的反斜杠不算进笔记名，别处的反斜杠保留，写坏的链接照样抽得出来", () => {
+  const links = extractWikiLinks(String.raw`
+| [[表格笔记\|别名]] | [[表格笔记#章\|别名]] | ![[图.png\|300]] |
+
+[[2026-10-01\_一次面接]] 和 [[整理稿#q11\_x|第十一问]] 和 [[末尾多一个\]]
+`);
+  assert.deepEqual(links.map((link) => [link.target, link.section, link.alias]), [
+    ["表格笔记", "", "别名"], ["表格笔记", "章", "别名"], ["图.png", "", "300"],
+    [String.raw`2026-10-01\_一次面接`, "", ""], ["整理稿", String.raw`q11\_x`, "第十一问"], ["末尾多一个\\", "", ""],
+  ]);
+});
+
 test("company and skill normalization is deterministic but not fuzzy", () => {
   assert.deepEqual(normalizeCompany("株式会社 Nova_Systems"), {
     id: "company:novasystems",

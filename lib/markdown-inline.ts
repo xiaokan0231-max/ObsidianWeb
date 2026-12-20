@@ -1,3 +1,5 @@
+import { ONBOARDING_IMAGE_RE, RUBY_SOURCE } from "./reading-marks.mjs";
+
 /*
  * 行内 Markdown 的切分。只产出纯数据（token），React 元素由 app/markdown-document.tsx 生成，
  * 这样语法边界（斜体避开乘号、图片只放行 https…）可以脱离渲染单独测试。
@@ -57,15 +59,20 @@ export function isAttachmentTarget(target: string) {
   return /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|pdf|mp3|wav|m4a|ogg|flac|mp4|webm|mov|mkv|canvas|excalidraw|docx?|xlsx?|pptx?|csv|zip)$/i.test(target.trim());
 }
 
+export const ILLUSTRATION_ENDPOINT = "/api/interview/illustration?image=";
+
 function imageToken(piece: string): InlineToken {
   const match = piece.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/)!;
+  // 私有附件只认一种固定写法，换成本机接口地址；其他相对路径仍当文本。
+  const attachment = match[2].match(ONBOARDING_IMAGE_RE)?.[1];
   // 图片会自动发请求，比链接更敏感：只放行 https，不让 http 明文或其他协议偷偷加载。
-  if (!/^https:\/\//i.test(match[2])) return { type: "text", text: piece };
+  if (!attachment && !/^https:\/\//i.test(match[2])) return { type: "text", text: piece };
+  const src = attachment ? `${ILLUSTRATION_ENDPOINT}${attachment}` : match[2];
   // Obsidian 的 ![说明|300](url) 写法：竖线后的数字是宽度，不是说明的一部分。
   const sized = match[1].match(/^(.*?)\|(\d{1,4})$/);
   return sized
-    ? { type: "image", alt: sized[1].trim(), src: match[2], width: Number(sized[2]) }
-    : { type: "image", alt: match[1].trim(), src: match[2] };
+    ? { type: "image", alt: sized[1].trim(), src, width: Number(sized[2]) }
+    : { type: "image", alt: match[1].trim(), src };
 }
 
 function tokenFor(piece: string): InlineToken {
@@ -107,4 +114,50 @@ function plainText(token: InlineToken): string {
   if (token.type === "image") return token.alt;
   if (token.type === "footnote") return "";
   return token.children.map(plainText).join("");
+}
+
+const RUBY_PATTERN = new RegExp(RUBY_SOURCE, "g");
+
+/** 「负责人（リーダー）」的括号里是对应的日语词，不是读音：汉字的读音用平假名写，全片假名的照原样留着。 */
+function isGloss(base: string, reading: string) {
+  return /[一-龥々]/.test(base) && !/[ぁ-ん]/.test(reading);
+}
+
+/**
+ * 「漢字（かな）」→ 注音片段，判定规则与准备稿一致。只给明确要注音的文档用：
+ * 普通笔记里同样写法可能就是补充说明，不能全库改显示。
+ */
+export function splitRuby(text: string): (string | { base: string; reading: string })[] {
+  const parts: (string | { base: string; reading: string })[] = [];
+  let last = 0;
+  for (const match of text.matchAll(RUBY_PATTERN)) {
+    if (isGloss(match[1], match[2])) continue;
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    parts.push({ base: match[1], reading: match[2] });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+const LEADING_READING = /^（([ぁ-んァ-ヶーゝゞ・]+)）/;
+
+/**
+ * 「**検収**（けんしゅう）」→ 加粗的词就是注音的底字。中文正文里日语词前面常紧挨着汉字，
+ * 只靠字符种类会把「负责検収」整段当底字，所以用加粗划出边界。读音从后一段文字里取走。
+ */
+export function attachReadings(tokens: InlineToken[]): (InlineToken | { type: "ruby"; base: string; reading: string })[] {
+  const result: (InlineToken | { type: "ruby"; base: string; reading: string })[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    const next = tokens[index + 1];
+    const base = token.type === "strong" && token.children.length === 1 && token.children[0].type === "text" ? token.children[0].text : "";
+    const reading = base && next?.type === "text" ? next.text.match(LEADING_READING) : null;
+    if (!reading || isGloss(base, reading[1]) || next?.type !== "text") { result.push(token); continue; }
+    result.push({ type: "ruby", base, reading: reading[1] });
+    const rest = next.text.slice(reading[0].length);
+    if (rest) result.push({ type: "text", text: rest });
+    index += 1;
+  }
+  return result;
 }

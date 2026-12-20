@@ -1,7 +1,7 @@
 import { buildCompanyOverviews, resolveCompanyOverviewFrom, resolveCompanyReference, type CompanyOverview, type CompanySummary, type CompanyFitAssessment } from "./company-overview.ts";
 import { buildCompanyCompareCandidates, companyComparePreset } from "./company-compare.ts";
 import { buildContextPickerGroups, type ContextPickerGroup } from "./context-picker.ts";
-import { findInterviewPrepDocs, findInterviewPrepReplay, prepWikiTarget } from "./interview-prep-doc.ts";
+import { findInterviewPrepDocs, findInterviewPrepReplay, prepWikiTarget, type PrepKind } from "./interview-prep-doc.ts";
 import { groupInterviewPrepDocs, selectRelevantInterviewPrepDoc } from "./interview-prep-index.ts";
 import { applyInterviewPageTranslation, interviewPageTranslationTarget } from "./interview-page-translation.ts";
 import { buildCardCoverage, buildInterviewTrends, reviewTrendEntry, type InterviewTrends } from "./interview-trends.mjs";
@@ -40,6 +40,8 @@ export type InterviewPrepSummary = InterviewSourceRef & {
   contextPath: string | null; pickerId: string; sessionStatus: string; sessionOrder: number | null;
   /** 系列内的接触顺序，供仅拿到摘要的轮次选择器使用。旧资料版本可能没有。 */
   sessionSequence?: number;
+  /** 入职准备不是会面，选择器不给它标「未定」。旧资料版本可能没有。 */
+  prepKind?: PrepKind;
 };
 export type InterviewReviewSummary = InterviewSourceRef & {
   result?: string; score: ReturnType<typeof reviewDisplayScore>; insight: string;
@@ -231,7 +233,7 @@ export function buildInterviewReadModelRecords(notes: Note[], options: { today?:
     const ownerSeries = seriesByRound.get(doc.note.path);
     return { ...sourceRef(doc.note), contextPath: context?.note.path ?? null,
       pickerId: context ? `context:${context.note.path}` : `series:${ownerSeries?.key ?? doc.note.path}`,
-      sessionStatus: doc.sessionStatus, sessionOrder: doc.sessionOrder, sessionSequence: ownerSeries?.index };
+      sessionStatus: doc.sessionStatus, sessionOrder: doc.sessionOrder, sessionSequence: ownerSeries?.index, prepKind: doc.prepKind };
   });
   for (const group of pickerGroups) for (const item of group.items) {
     const eligible = docs.filter((doc) => preps.find((summary) => summary.path === doc.note.path)?.pickerId === item.id);

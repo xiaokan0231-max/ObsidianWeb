@@ -21,15 +21,16 @@ const prep = note("20_求職/面接準備.md", [
 ].join("\n"));
 const viaFrontmatter = note("20_求職/批注.md", "# 批注\n\n正文没有提到。", 'source_note: "[[株式会社テスト]]"');
 const table = note("20_求職/一覧.md", "# 一覧\n\n| 社名 | 状態 |\n| --- | --- |\n| [[株式会社テスト\\|テスト]] | 応募済 |");
+const escaped = note("20_求職/転記.md", "# 転記\n\n[[株式会社テスト#q1\\_x|第一問]] を参照。");
 const unrelated = note("20_求職/別件.md", "# 別件\n\n[[株式会社サンプル]] だけ。");
 const duplicateA = note("10_关于我/同名.md", "# 同名A");
 const duplicateB = note("20_求職/同名.md", "# 同名B");
 const linker = note("20_求職/リンク元.md", "# リンク元\n\n[[株式会社テスト]] と [[同名]] と [[存在しない]] と [[株式会社テスト]]。");
-const all = [target, prep, viaFrontmatter, table, unrelated, duplicateA, duplicateB, linker];
+const all = [target, prep, viaFrontmatter, table, escaped, unrelated, duplicateA, duplicateB, linker];
 
-test("反链：与 noteLinks 同一口径，代码块里的链接不算，frontmatter 里的结构化关系算", () => {
+test("反链：与 noteLinks 同一口径，代码块里的链接不算，frontmatter 里的结构化关系和表格里的别名链接算", () => {
   const paths = noteBacklinks(all, target).map((item) => item.path);
-  assert.deepEqual(paths.sort(), [prep.path, viaFrontmatter.path, linker.path].sort());
+  assert.deepEqual(paths.sort(), [prep.path, viaFrontmatter.path, table.path, escaped.path, linker.path].sort());
   assert.equal(noteBacklinks(all, unrelated).length, 0);
 });
 

@@ -2,8 +2,9 @@
 // vault の job-case frontmatter を検証する。壊れた値は Web 側で静かに無視されて
 // 気づけないため、ここで落とす。`npm run vault:check`
 
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { load as loadYaml, JSON_SCHEMA } from "js-yaml";
 import {
   VAULT,
@@ -28,6 +29,10 @@ import {
   prepCarryForwardIssues,
   prepContractReminder,
   interviewPrepKind,
+  ONBOARDING_CHAPTER_KIND,
+  onboardingChapterIssues,
+  onboardingChapterTargets,
+  onboardingFrontmatterIssues,
 } from "../lib/interview-prep-validation.mjs";
 import {
   isLanguageExpressionCourseNote,
@@ -38,6 +43,7 @@ import {
   buildKnowledgeGraph,
   parseConfirmedSkillTable,
 } from "../lib/knowledge-graph.ts";
+import { stripNonLinkRegions } from "../lib/notes.ts";
 import { GENERATED_LIFECYCLES, markerJson } from "../lib/vault-compact.mjs";
 import { validateCompanyOverviewNotes } from "../lib/company-overview.ts";
 import { todoActionMetadataIssues } from "../lib/todo-action-schema.ts";
@@ -472,6 +478,15 @@ for (const path of files) {
     }
   }
 
+  const plain = (value) => String(value ?? "").trim().replace(/^["']|["']$/g, "");
+  if (plain(frontmatter.type) === "material" && plain(frontmatter.material_kind) === ONBOARDING_CHAPTER_KIND) {
+    for (const issue of onboardingChapterIssues(frontmatter, content)) problems.push(`${relativePath}: ${issue}`);
+    // 示例代码和注释里的地址页面不会加载，和上面的写法检查一样不算。
+    for (const [, image] of stripNonLinkRegions(content).matchAll(/\]\((?:\.\.\/)+_入职图\/([a-f0-9]{24}\.[a-z]+)\)/g)) {
+      if (!existsSync(join(VAULT, "20_求職", "_入职图", image))) problems.push(`${relativePath}: 图片附件不存在 _入职图/${image}`);
+    }
+  }
+
   // 面接準備ノートは共通資産を ![[…]] で参照する形にしているので、参照が切れると
   // Web と当日用 HTML から章がまるごと消える。しかも「空の章」は目視で気づきにくい。
   // 对照样稿（interview-prep-replay）按面试前可得的信息重写某一轮，只供与原稿对照：
@@ -486,7 +501,9 @@ for (const path of files) {
     } else if (replay && prepVersion !== 2) {
       problems.push(`${relativePath}: 对照样稿只支持 prep_version: 2`);
     }
-    for (const key of PREP_REQUIRED) {
+    const onboarding = interviewPrepKind(frontmatter.prep_kind) === "onboarding";
+    // 入职准备不是会面，没有形式和面试官可写。
+    for (const key of onboarding ? ["company", "round"] : PREP_REQUIRED) {
       if (!frontmatter[key]) problems.push(`${relativePath}: frontmatter に \`${key}\` が無い`);
     }
     const context = prepContext(frontmatter);
@@ -612,7 +629,8 @@ for (const path of files) {
             problems.push(`${relativePath}: evidence_inputs「${target}」が同名複数あり曖昧`);
           }
         }
-        if (prepVersion !== null) {
+        // 回流节回答「上一场的反馈怎样改这一场的答法」，入职准备没有答法可改。
+        if (prepVersion !== null && !onboarding) {
           for (const issue of prepCarryForwardIssues(content, prepVersion)) {
             problems.push(`${relativePath}: ${issue}`);
           }
@@ -623,16 +641,30 @@ for (const path of files) {
       const contract = String(frontmatter.prep_contract ?? "").replace(/^["']|["']$/g, "");
       // offer 面谈不是选考：换一套章节，也不要求本公司专属的志望動機。
       const kind = interviewPrepKind(frontmatter.prep_kind);
-      if (kind === null) problems.push(`${relativePath}: prep_kind 只支持省略、interview 或 offer（当前 ${String(frontmatter.prep_kind)}）`);
-      if (kind === "offer" && replay) problems.push(`${relativePath}: 对照样稿不支持 prep_kind: offer`);
+      if (kind === null) problems.push(`${relativePath}: prep_kind 只支持省略、interview、offer 或 onboarding（当前 ${String(frontmatter.prep_kind)}）`);
+      if ((kind === "offer" || onboarding) && replay) problems.push(`${relativePath}: 对照样稿不支持 prep_kind: ${kind}`);
+      if (onboarding) {
+        for (const issue of onboardingFrontmatterIssues(frontmatter)) problems.push(`${relativePath}: ${issue}`);
+        // 目录里的链接断了，页面只会在点开那一册时才报错，这里先拦。
+        for (const target of onboardingChapterTargets(content)) {
+          const path = target.normalize("NFC");
+          if (!notePaths.has(path)) { problems.push(`${relativePath}: 分册目录指向的笔记不存在 [[${target}]]`); continue; }
+          // 类型写错的分册会绕过分册检查，正文还会混进通用 AI 来源，所以从目录这一侧再核对一次。
+          const head = readFileSync(join(VAULT, `${path}.md`), "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
+          const value = (key) => plain(head.match(new RegExp(`^${key}:(.*)$`, "m"))?.[1]);
+          if (value("type") !== "material" || value("material_kind") !== ONBOARDING_CHAPTER_KIND) {
+            problems.push(`${relativePath}: 分册 [[${target}]] 的 frontmatter 要写 type: material 与 material_kind: ${ONBOARDING_CHAPTER_KIND}`);
+          }
+        }
+      }
       for (const issue of [
         ...interviewPrepStructureIssues(content, prepVersion, { date, round: String(frontmatter.round ?? ""), contract, replay, kind: kind ?? "interview" }),
-        ...(kind === "offer" ? [] : companyMotivationIssues(content, prepVersion)),
+        ...(kind === "offer" || onboarding ? [] : companyMotivationIssues(content, prepVersion)),
       ]) {
         problems.push(`${relativePath}: ${issue}`);
       }
       // 旧模板稿到了新契约的面试日期只提醒：要不要升级由本人决定，不能因此拦住整个 vault。
-      const reminder = replay || kind === "offer" ? null : prepContractReminder(content, prepVersion, { date, contract });
+      const reminder = replay || kind === "offer" || onboarding ? null : prepContractReminder(content, prepVersion, { date, contract });
       if (reminder) warnings.push(`${relativePath}: ${reminder}`);
     }
     if (/{{[^}]+}}/.test(content)) {

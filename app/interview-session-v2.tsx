@@ -339,7 +339,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
         {(selectedSeries?.rounds.length ?? 0) > 1 && <label>{t("轮次")}<select aria-label={t("切换当前公司的面试轮次")} value={roundPath} onChange={(event) => {
           const next = selectedSeries?.rounds.find((candidate) => candidate.note.path === event.target.value);
           if (next) select(next);
-        }}>{selectedSeries?.rounds.map((item) => <option key={item.note.path} value={item.note.path}>{item.round} · {item.date || menu("未定")}</option>)}</select></label>}
+        }}>{selectedSeries?.rounds.map((item) => <option key={item.note.path} value={item.note.path}>{item.prepKind === "onboarding" ? item.round : `${item.round} · ${item.date || menu("未定")}`}</option>)}</select></label>}
         {companyAction}
       </div>
       {doc.replayOf && <p className="v2-replay-note">{t("对照样稿：按 {date} 以前能拿到的信息重写，不是当时的准备稿；文末「对照」一节写当时实际发生了什么。", { date: doc.replayAsOf || doc.date })}</p>}

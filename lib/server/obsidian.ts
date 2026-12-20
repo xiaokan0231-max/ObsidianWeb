@@ -132,6 +132,20 @@ export async function readInterviewAudio(clip: string) {
   return response.arrayBuffer();
 }
 
+const ILLUSTRATION_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+
+/**
+ * 入职分册的配图，存成私有附件（官网一改版原地址就失效）。文件名固定为来源地址的哈希，
+ * 目录和扩展名都不由请求决定；不收 svg，它能带脚本。发布快照不包含附件。
+ */
+export async function readIllustration(name: string) {
+  const extension = name.match(/^[a-f0-9]{24}\.(png|jpg|gif|webp)$/)?.[1];
+  if (usesPublishedVault() || !extension) return null;
+  const type = ILLUSTRATION_TYPES[extension];
+  const response = await request(`/vault/${encodeURIComponent(`20_求職/_入职图/${name}`)}`, { headers: headers(type) });
+  return { bytes: await response.arrayBuffer(), type };
+}
+
 /**
  * 全库 mtime 一次拿齐（POST /search/ + JsonLogic，实测 320 文件 12ms）。
  * 这是缓存层的变更信号；插件不支持该端点时返回 null，缓存层自己退回全量爬取。

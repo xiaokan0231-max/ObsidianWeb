@@ -184,7 +184,9 @@ function graphLayer(note: Note): KnowledgeGraphNode["layer"] {
 export function extractWikiLinks(content: string): WikiLink[] {
   const body = stripNonLinkRegions(content);
   return Array.from(
-    body.matchAll(/(!)?\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g),
+    // 表格里的别名要写成 `\|`：只有紧挨着竖线的反斜杠是转义，不属于笔记名；
+    // 别处的反斜杠照旧算进名字，这样写坏的链接仍会被体检报出来。
+    body.matchAll(/(!)?\[\[((?:[^\]|#\\]|\\(?!\|))+)(?:#((?:[^\]|\\]|\\(?!\|))+))?(?:\\?\|([^\]]+))?\]\]/g),
     (match) => ({
       raw: match[0],
       embed: Boolean(match[1]),
@@ -471,6 +473,10 @@ export function buildKnowledgeGraph(notes: Note[]): KnowledgeGraph {
     }
     for (const value of relationValues(note.frontmatter.related, true)) {
       addNoteRelation(note, value, "related_to", "related");
+    }
+    // 入职分册属于哪份入职准备：不记这条，十几册在图谱里都是孤点，写错目标也没人报。
+    for (const value of relationValues(note.frontmatter.onboarding_of)) {
+      addNoteRelation(note, value, "related_to", "onboarding_of");
     }
     // 本文にリンクを持たない規範ノート（例：信息源与证据规则）が、
     // 何を規約しているかを自分で宣言できるようにする。

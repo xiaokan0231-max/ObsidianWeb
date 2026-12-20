@@ -54,6 +54,7 @@ import InterviewHistory from "./interview-history";
 import type { InterviewHistoryEntry } from "@/lib/interview-history";
 import InterviewSessionV2 from "./interview-session-v2";
 import OfferSession from "./offer-session";
+import OnboardingSession from "./onboarding-session";
 import { buildCompanyOverviews, resolveCompanyOverviewFrom, type CompanyOverview } from "@/lib/company-overview";
 import CompanyOverviewContent from "./company-overview";
 import { prepOpeningSources } from "@/lib/interview-prep-v2";
@@ -1277,7 +1278,7 @@ function InterviewSession({
   }} />{remoteRounds.length > 1 && <select aria-label={menu("面试轮次")} value={selected?.note.path ?? ""} onChange={(event) => {
     const target = remoteRounds.find((item) => item.path === event.target.value);
     if (target) selectRemote(target.pickerId, target.path);
-  }}>{!selected && <option value="">{menu("本场尚无准备稿")}</option>}{remoteRounds.map((item) => <option key={item.path} value={item.path}>{item.date || menu("未定")} · {item.round}</option>)}</select>}</>;
+  }}>{!selected && <option value="">{menu("本场尚无准备稿")}</option>}{remoteRounds.map((item) => <option key={item.path} value={item.path}>{item.prepKind === "onboarding" ? item.round : `${item.date || menu("未定")} · ${item.round}`}</option>)}</select>}</>;
   function selectedSeriesKey() { const item = selected ? interviewPrepSeriesForDoc(series, selected) : null; return item ? `series:${item.key}` : ""; }
   const historicalCompany = !!selected && ["past", "completed", "cancelled"].includes(interviewPrepTemporalStatus(selected, today));
   const companyContent = <CompanyOverviewContent context={context} historical={historicalCompany} onOpenWiki={onOpenWiki} />;
@@ -1389,6 +1390,10 @@ function InterviewSession({
       ? { ...asset, note: localized.source } : asset);
     const openWiki = (target: string, section?: string) => onOpenWiki(localized && target.replace(/\.md$/, "") === shown.note.path.replace(/\.md$/, "")
       ? localized.source : target, section);
+    if (shown.prepKind === "onboarding") {
+      return <OnboardingSession key={shown.note.path} doc={shown} today={today} onOpen={onOpen} onOpenWiki={openWiki} onOpenCard={onOpenCard}
+        contextPicker={contextPicker} companyAction={companyAction} historyLinks={historyLinks} />;
+    }
     // offer 面谈不是「对方问、我答」，不套面试页的故事／评价／原稿三栏，另用一页。
     if (shown.prepKind === "offer") {
       return <OfferSession key={shown.note.path} doc={shown} series={series} selectedSeries={selectedSeries} today={today}

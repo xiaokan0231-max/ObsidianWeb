@@ -230,6 +230,7 @@ test("prep_kind：省略与 interview 是普通面试稿，offer 另成一类，
   assert.equal(interviewPrepKind(undefined), "interview");
   assert.equal(interviewPrepKind("interview"), "interview");
   assert.equal(interviewPrepKind("offer"), "offer");
+  assert.equal(interviewPrepKind("onboarding"), "onboarding");
   assert.equal(interviewPrepKind("negotiation"), null);
 });
 

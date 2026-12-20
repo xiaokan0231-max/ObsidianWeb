@@ -97,6 +97,11 @@ function latestPrepDate(docs: InterviewPrepDoc[]) {
   return docs.reduce((latest, doc) => (/^\d{4}-\d{2}-\d{2}$/.test(doc.date) && doc.date > latest ? doc.date : latest), "");
 }
 
+/** 入职准备挂在同一个案件下，但不是一场会面，不算一轮。 */
+function meetingRounds(docs: InterviewPrepDoc[]) {
+  return docs.filter((doc) => doc.prepKind !== "onboarding").length;
+}
+
 function haystack(parts: string[]) {
   return normalize(parts.filter(Boolean).join(" "));
 }
@@ -110,7 +115,7 @@ function contextItem(context: CompanyOverview, rounds: InterviewPrepDoc[], today
     company: context.company,
     title: context.title,
     assessed: Boolean(context.assessment),
-    rounds: rounds.length,
+    rounds: meetingRounds(rounds),
     updatedOn,
   };
   if (context.kind === "meeting") {
@@ -146,7 +151,7 @@ function seriesItem(series: InterviewPrepSeries, today: string): { item: Context
   const title = series.caseLink || series.meetingLink || "历史准备";
   const item: ContextPickerItem = {
     id: `series:${series.key}`, kind: "series", company: series.company, title, status: "", detail: "", tone: "neutral",
-    assessed: false, eventAt, rounds: series.rounds.length, updatedOn: latestPrepDate(series.rounds),
+    assessed: false, eventAt, rounds: meetingRounds(series.rounds), updatedOn: latestPrepDate(series.rounds),
     haystack: haystack([series.company, title, "历史准备稿", ...series.rounds.map((doc) => doc.round)]),
   };
   return { item, group: eventAt ? "upcoming" : "legacy" };

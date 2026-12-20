@@ -317,7 +317,8 @@ export function noteFolder(path: string) {
   return folders.length ? folders.join(" / ") : "Vault 根目录";
 }
 
-const WIKILINK = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
+// 表格里的别名写成 `\|`，只有紧挨着竖线的反斜杠是转义；与 lib/knowledge-graph.ts 的抽取规则保持一致。
+const WIKILINK = /\[\[((?:[^\]|#\\]|\\(?!\|))+)(?:#(?:[^\]|\\]|\\(?!\|))+)?(?:\\?\|[^\]]+)?\]\]/g;
 
 export function extractLinks(content: string) {
   // 本文からは「リンクと見なさない領域」（コードフェンス・HTML コメント・行内コード）を落とす
@@ -760,9 +761,9 @@ export function buildCalendarEvents(notes: Note[], now = new Date()): CalendarEv
     const start = earliestCalendarCandidate(note.frontmatter.next_event_candidates);
     const context = contexts.get(note.path);
     if (!start || !context || context.invalid) continue;
-    // 尚未确定日期的准备稿只能按明确案件归属打开，不能拿候选日期匹配旧稿。
+    // 尚未确定日期的准备稿只能按明确案件归属打开，不能拿候选日期匹配旧稿。入职准备也没有日期，但它不是会面。
     const preps = notes.filter((item) => {
-      if (getType(item) !== "interview-prep" || !["", "未定", "待定"].includes(getString(item.frontmatter.date).trim()) ||
+      if (getType(item) !== "interview-prep" || getString(item.frontmatter.prep_kind) === "onboarding" || !["", "未定", "待定"].includes(getString(item.frontmatter.date).trim()) ||
         !["", "preparing"].includes(getString(item.frontmatter.session_status ?? item.frontmatter.schedule_status))) return false;
       const prepContext = contexts.get(item.path);
       return prepContext && !prepContext.invalid && prepContext.ownerKind === "case" && prepContext.owner === context.owner;

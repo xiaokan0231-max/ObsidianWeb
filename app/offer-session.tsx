@@ -174,7 +174,7 @@ export default function OfferSession({
         {(selectedSeries?.rounds.length ?? 0) > 1 && <label>{t("轮次")}<select aria-label={t("切换当前公司的面试轮次")} value={doc.note.path} onChange={(event) => {
           const next = selectedSeries?.rounds.find((candidate) => candidate.note.path === event.target.value);
           if (next) onSelect(next);
-        }}>{selectedSeries?.rounds.map((item) => <option key={item.note.path} value={item.note.path}>{item.round} · {item.date || t("未定")}</option>)}</select></label>}
+        }}>{selectedSeries?.rounds.map((item) => <option key={item.note.path} value={item.note.path}>{item.prepKind === "onboarding" ? item.round : `${item.round} · ${item.date || t("未定")}`}</option>)}</select></label>}
         {companyAction}
       </div>
       <div className="v2-logistics offer-logistics"><time>{view.dateTime || t("日程待定")}</time>

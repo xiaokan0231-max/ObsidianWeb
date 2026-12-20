@@ -176,6 +176,8 @@ export function selectRelevantInterviewPrepDoc(
   if (preparing.length > 0) {
     return [...preparing].sort(
       (left, right) =>
+        // 入职准备会一直停在「准备中」，不能压过别家日程未定的面试稿；只剩它时才作默认页。
+        Number(left.prepKind === "onboarding") - Number(right.prepKind === "onboarding") ||
         compareOrder(right, left) ||
         right.note.path.localeCompare(left.note.path),
     )[0];

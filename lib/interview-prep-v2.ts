@@ -222,6 +222,8 @@ function linksToSection(nodes: PrepInline[]): boolean {
  */
 export function prepV2StageSections(doc: InterviewPrepDoc): PrepStageSection[] {
   if (doc.prepKind === "offer") return prepOfferStageSections(doc);
+  // 入职准备没有要说出口的现场台词，不生成临场卡。
+  if (doc.prepKind === "onboarding") return [];
   const backup = getPrepV2Section(doc.sections, "backup");
   let rest = backup?.blocks ?? [];
   const fixed = new Map<string, PrepBlock[]>();

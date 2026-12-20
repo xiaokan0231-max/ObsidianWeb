@@ -52,6 +52,11 @@ test("书类通过的候选可打开同案未定稿，正文、TODO 和同公司
   ]);
   const [ambiguous] = buildCalendarEvents([caseA, preparing, prep({}, "测试/另一准备稿.md")], now);
   assert.equal(ambiguous.prepPath, "");
+  // 入职准备同样没有日期，但它不是会面：不能当成本场准备稿，也不能让真正的准备稿变成「有歧义」。
+  const onboarding = prep({ prep_kind: "onboarding", date: undefined, round: "入社準備" }, "测试/入社準備.md");
+  assert.equal(buildCalendarEvents([caseA, onboarding], now)[0].prepPath, "");
+  const [kept] = buildCalendarEvents([caseA, preparing, onboarding], now);
+  assert.deepEqual([kept.prepPath, kept.label], [preparing.path, buildCalendarEvents([caseA, preparing], now)[0].label]);
 });
 
 test("真实确认取代本轮候选，过去的其他轮次保留", () => {

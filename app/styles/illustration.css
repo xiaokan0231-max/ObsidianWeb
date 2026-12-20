@@ -1,0 +1,12 @@
+/* 正文附件图与放大层。图按原始尺寸放，不拉伸：旧系统画面本来就小。 */
+.illustration { position: relative; display: inline-block; max-width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: zoom-in; overflow: hidden; }
+.illustration img { display: block; max-width: 100%; max-height: 460px; width: auto; height: auto; }
+.illustration > span { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 4px; background: var(--surface-raised-solid); color: var(--muted); font-size: 12px; opacity: 0; }
+.illustration:is(:hover, :focus-visible) > span { opacity: 1; }
+.illustration-missing { display: block; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); font-size: 13px; }
+/* 全局重置把 dialog 的 margin 清成 0，弹层会贴在左上角压住顶栏；补回浏览器默认的居中。 */
+.illustration-dialog { margin: auto; width: fit-content; max-width: 94vw; max-height: 92dvh; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised-solid); color: var(--ink); }
+.illustration-dialog::backdrop { background: rgb(0 0 0 / .6); }
+.illustration-dialog > div { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 12px; font-size: 14px; line-height: 1.6; }
+.illustration-dialog button { flex-shrink: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: inherit; cursor: pointer; }
+.illustration-dialog img { display: block; max-width: 100%; max-height: calc(92dvh - 90px); margin: 0 auto; }
