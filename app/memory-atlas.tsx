@@ -114,6 +114,7 @@ const VIEW_MODULES = {
   topics: createPreloadable(() => import("./language-expression-courses")),
   reading: createPreloadable(() => import("./reading-view")),
   graduate: createPreloadable(() => import("./graduate-view")),
+  housing: createPreloadable(() => import("./housing-view")),
   analytics: createPreloadable(() => import("./jobs-analytics")),
   jobs: createPreloadable(() => import("./jobs-view")),
   graph: createPreloadable(() => import("./graph-view")),
@@ -130,6 +131,7 @@ const JapaneseTraining = lazy(VIEW_MODULES.language.load);
 const LanguageExpressionCourses = lazy(VIEW_MODULES.topics.load);
 const ReadingView = lazy(VIEW_MODULES.reading.load);
 const GraduateView = lazy(VIEW_MODULES.graduate.load);
+const HousingView = lazy(VIEW_MODULES.housing.load);
 const JobsAnalytics = lazy(VIEW_MODULES.analytics.load);
 const JobsView = lazy(VIEW_MODULES.jobs.load);
 const GraphView = lazy(VIEW_MODULES.graph.load);
@@ -144,10 +146,9 @@ const SceneNoteReader = lazy(() => import("./scene-note-reader"));
 const InterviewSharedAsset = lazy(() => import("./interview-shared-asset"));
 
 /**
- * 只从 D1 查询索引读目录、正文按需读取的页面：不加载整库 scope，刷新时推进 indexSeed 让页面重读同一接口。
- * 大学院专区也在这里——候选表是索引投影，整库正文进来只会拖慢首屏。
+ * 自己读取目录或指定笔记的页面不加载整库 scope，刷新时推进 indexSeed 让页面重读。
  */
-const INDEX_ONLY_VIEWS: ReadonlySet<AppView> = new Set<AppView>(["library", "reading", "graduate"]);
+const INDEX_ONLY_VIEWS: ReadonlySet<AppView> = new Set<AppView>(["library", "reading", "graduate", "housing"]);
 
 /** 日历是外壳的静态依赖，不在表里；其余页面按需预取，失败留给页面自己的错误边界。 */
 function viewModule(view: AppView) {
@@ -179,6 +180,7 @@ function NavigationIcon({ name }: { name: NavIconName }) {
       {name === "actions" && <><rect x="4" y="5.5" width="16" height="15" rx="2" /><path d="M8 3.5v4M16 3.5v4M4 10.5h16M8 14h2M14 14h2M8 17h2" /></>}
       {name === "career" && <><path d="M4 8.5h16v10.8H4z" /><path d="M8.5 8.5V5.7h7v2.8M4 12.5c4.8 2 11.2 2 16 0M10.5 13.3h3" /></>}
       {name === "graduate" && <><path d="M3.5 9.5 12 4.5l8.5 5" /><path d="M5.5 10.5v7M9.8 10.5v7M14.2 10.5v7M18.5 10.5v7M3.5 20h17" /></>}
+      {name === "housing" && <path d="M2.5 11 12 3l9.5 8M5 9v11h5v-6h4v6h5V9" />}
       {name === "interview" && <><path d="M4 5.5h16v11H9l-5 3.2z" /><path d="M8 9.5h8M8 12.5h5" /></>}
       {name === "training" && <><path d="m3.5 7 8.5-3 8.5 3-8.5 3z" /><path d="M6.2 8.2v5.6c3.6 2.8 8 2.8 11.6 0V8.2M20.5 7v7" /></>}
       {name === "resources" && <><path d="M5 4.5h12a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z" /><path d="M7 4.5v15.5M10 8h6M10 11.5h6M10 15h4" /></>}
@@ -726,7 +728,7 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
   // 直前の取得から60秒未満なら何もしないので、Cmd+Tab のたびに画面を揺らさない。
   useEffect(() => {
     const refreshOnFocus = () => {
-      if (view === "calendar" || document.visibilityState !== "visible" || loading) return;
+      if (view === "calendar" || view === "housing" || document.visibilityState !== "visible" || loading) return;
       if (fetchedAt && Date.now() - fetchedAt < 60_000) return;
       void loadVault({ scope: vaultScopeForView(view) });
     };
@@ -1471,7 +1473,7 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
   useEffect(() => {
     document.title = `${activeSecondaryLabel || activeNavigation.label} · ${branding.name}`;
   }, [activeNavigation.label, activeSecondaryLabel, branding.name]);
-  // 左栏只展开当前分区的子项，顶层始终只有 7 个目标。
+  // 左栏只展开当前分区的子项。
   const railSecondary = secondaryPlacement === "rail" ? secondaryNavigation : [];
   const mobilePrimaryNavigation = navigation.filter((item) =>
     MOBILE_PRIMARY_NAV_IDS.has(item.id),
@@ -1788,6 +1790,7 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
               )}
               {view === "reading" && <ReadingView revision={indexSeed} onOpenSource={openNotePath} />}
               {view === "graduate" && <GraduateView revision={indexSeed} onOpenSource={openNotePath} onOpenWiki={openWikiLink} />}
+              {view === "housing" && <HousingView revision={indexSeed} />}
               {view === "jobs" && (
                 <JobsView
                   loading={!scopeReady && !error}

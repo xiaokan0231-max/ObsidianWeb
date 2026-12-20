@@ -64,7 +64,7 @@ test("高频日历与面试优先，事项并入最近进展而不增加入口",
   assert.deepEqual((SECONDARY_NAVIGATION[calendar.id] ?? []).map(item => item.id), ["calendar", "selection", "activity"]);
   assert.equal(PAGE_COMMANDS.some(command => command.view === "actions"), false);
   assert.equal(navigationView("actions"), "activity");
-  assert.deepEqual(NAVIGATION.map(item => item.id), ["actions", "interview", "training", "career", "graduate", "resources", "settings"]);
+  assert.deepEqual(NAVIGATION.map(item => item.id), ["actions", "interview", "training", "career", "graduate", "housing", "resources", "settings"]);
   assert.deepEqual(SECONDARY_NAVIGATION.interview.map(item => item.id), ["session", "review", "insights", "practice", "prep"]);
   assert.equal(SECONDARY_NAVIGATION.interview[0].label, "面试准备");
   assert.ok(PAGE_COMMANDS.some(command => command.view === "activity" && command.label === "最近进展"));

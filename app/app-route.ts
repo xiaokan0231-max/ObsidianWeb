@@ -12,6 +12,7 @@ export type AppView =
   | "jobs"
   | "analytics"
   | "graduate"
+  | "housing"
   | "graph"
   | "calendar"
   | "selection"
@@ -25,6 +26,7 @@ const VIEW_PATHS: Record<AppView, string> = {
   analytics: "/progress",
   jobs: "/jobs",
   graduate: "/graduate",
+  housing: "/housing",
   calendar: "/calendar",
   selection: "/calendar/selection",
   actions: "/actions",

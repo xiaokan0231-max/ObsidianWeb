@@ -1,0 +1,71 @@
+import type { Rental, SortKey } from "../lib/housing.ts";
+import type { UiLocale } from "../lib/ui-locale.ts";
+
+type Format = "yen" | "minutes" | "trip" | "area" | "months" | "long" | "url";
+const fields = {
+  rank: ["顺序", "順番", 68], name: ["房源 / 车站", "物件 / 駅", 244],
+  priority: ["推荐", "優先度", 102], merit: ["主要取舍", "特徴", 209, "long"], verify: ["先确认什么", "要確認", 248, "long"],
+  url: ["房源网址", "募集ページ", 320, "url"],
+  fixed: ["固定月费", "月額固定費", 110, "yen"], monthly: ["含网月付", "回線込み", 110, "yen"],
+  average: ["两年折月", "月平均", 110, "yen"], upfront: ["签约现金", "初期費用", 121, "yen"],
+  total: ["两年总成本", "2年総額", 130, "yen"], areaCost: ["每㎡月费", "月額 / ㎡", 113, "yen"],
+  rent: ["房租", "家賃", 100, "yen"], management: ["管理费", "管理費", 99, "yen"],
+  surcharge: ["固定附加费", "月額諸費用", 123, "yen"], internet: ["每月网费", "ネット月額", 114, "yen"],
+  annualNet: ["一年网费", "ネット年額", 112, "yen"], depositMonths: ["押金月数", "敷金月数", 112, "months"],
+  keyMonths: ["礼金月数", "礼金月数", 112, "months"], deposit: ["押金", "敷金", 99, "yen"],
+  keyMoney: ["礼金", "礼金", 99, "yen"], guarantee: ["首年保证费", "初回保証料", 122, "yen"],
+  renewal: ["次年保证费", "次年度保証料", 133, "yen"], insurance: ["保险", "保険", 103, "yen"],
+  broker: ["中介费", "仲介手数料", 120, "yen"], signing: ["签约杂费", "契約諸費用", 116, "yen"],
+  cleaning: ["另计退房费", "退去時費用", 124, "yen"],
+  work: ["到公司", "勤務先まで", 115, "trip"], friend: ["到朋友家", "友人宅まで", 115, "trip"],
+  longest: ["较远一程", "長い方", 114, "minutes"], station: ["车站与步行", "最寄り駅", 190],
+  walk: ["到最近站", "駅徒歩", 112, "minutes"], address: ["地址", "所在地", 232],
+  area: ["面积", "面積", 98, "area"], floor: ["楼层", "階", 86], layout: ["户型", "間取り", 161],
+  year: ["建年", "築年", 88], structure: ["结构", "構造", 92], facing: ["朝向", "向き", 90],
+  bath: ["浴厕", "風呂・トイレ", 106], desk: ["宽桌摆放", "机の配置", 260, "long"],
+  network: ["网络条件", "ネット環境", 184], networkTerms: ["网费依据", "回線料金", 132],
+  trash: ["24h 可燃垃圾", "24時間ゴミ出し", 165], elevator: ["电梯", "エレベーター", 126],
+  bicycle: ["自行车位", "駐輪場", 159], road: ["主干道", "幹線道路", 160],
+  entry: ["入住时间", "入居時期", 183], foreign: ["外国籍", "外国籍", 173],
+  student: ["留学生申请", "留学生", 166], smoke: ["吸烟限制", "喫煙", 146],
+  visitor: ["访客限制", "訪問者", 158], contract: ["租约", "契約", 175], penalty: ["提前退租", "短期解約", 216],
+  roomNotes: ["居住与桌位", "居室と設備", 386, "long"], feeNotes: ["签约与退房", "契約と退去", 420, "long"],
+  travelNotes: ["出行与入住", "移動と入居", 360, "long"],
+} satisfies Record<SortKey, [string, string, number, Format?]>;
+
+export const sections = {
+  overview: ["fixed", "monthly", "area", "work", "friend", "priority", "merit"],
+  cost: ["fixed", "monthly", "upfront", "average", "total", "areaCost", "rent", "management", "surcharge", "internet",
+    "annualNet", "deposit", "keyMoney", "depositMonths", "keyMonths", "broker", "guarantee", "insurance", "signing", "cleaning", "renewal", "feeNotes"],
+  commute: ["work", "friend", "longest", "walk", "station", "road", "bicycle", "address", "travelNotes"],
+  living: ["area", "layout", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
+  apply: ["entry", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
+  all: ["url", "priority", "merit", "verify"],
+} satisfies Record<string, SortKey[]>;
+
+export type RentalView = keyof typeof sections;
+export const details: RentalView[] = ["cost", "commute", "living", "apply"];
+export const allColumns: SortKey[] = [...new Set<SortKey>([...sections.all, ...sections.overview, ...details.flatMap(k => sections[k])])];
+export const groupLabels = {
+  overview: ["综合", "概要"], cost: ["费用", "費用"], commute: ["通勤", "アクセス"],
+  living: ["居住", "住み心地"], apply: ["申请", "入居条件"], all: ["全部明细", "全項目"],
+};
+export function fieldLabel(key: SortKey, locale: UiLocale) {
+  return fields[key][locale === "ja" ? 1 : 0];
+}
+export function fieldWidth(key: SortKey) { return fields[key][2]; }
+export function fieldFormat(key: SortKey) { return fields[key][3]; }
+
+const number = new Intl.NumberFormat("ja-JP");
+export const yen = (value: number) => "¥" + number.format(value);
+export function formatRental(row: Rental, key: SortKey, locale: UiLocale) {
+  const value = row[key];
+  const format = fieldFormat(key);
+  if (typeof value === "object") return value.mode + " " + value.min + "–" + value.max + " 分";
+  if (format === "yen" && typeof value === "number") return yen(value);
+  if (format === "area") return value + " ㎡";
+  if (format === "minutes") return value + " 分";
+  if (format === "months") return value + (locale === "ja" ? " か月" : " 个月");
+  if (key === "floor" && typeof value === "number") return value + (locale === "ja" ? " 階" : " 楼");
+  return String(value);
+}

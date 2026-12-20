@@ -1,0 +1,136 @@
+/* 列多时只滚动表格，源链接、房号和表头始终与数字同行。 */
+.rent-board {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--chrome-top) - var(--workspace-gutter-start) - var(--workspace-gutter-end));
+  min-height: 490px;
+  min-width: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  --rent-tint: color-mix(in oklab, var(--green) 9%, var(--surface-raised-solid));
+  --rent-muted: var(--text-secondary);
+}
+.rent-board :is(button, input, select, a):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.rent-board :is(button, select, label), .rent-status button { cursor: pointer; }
+.rent-board button:disabled { cursor: default; opacity: .56; }
+.rent-board button, .rent-status button { color: inherit; border: 0; background: none; font: inherit; }
+.rent-board :is(input, select) { font: inherit; color: inherit; }
+.rent-board input[type="checkbox"] { accent-color: var(--green); width: 15px; height: 15px; cursor: pointer; flex-shrink: 0; }
+.rent-board input[type="checkbox"]:disabled { cursor: not-allowed; }
+.rent-head, .rent-head > div, .rent-tools, .rent-tabs, .rent-filters, .rent-modes, .rent-modes > div, .rent-filters label,
+.rent-dialog header, .rent-dialog header label, .rent-quote, .rent-status, .rent-foot, .rent-setup, .rent-search {
+  display: flex; align-items: center; gap: 10px;
+}
+.rent-head, .rent-tools, .rent-filters, .rent-modes { flex-wrap: wrap; }
+.rent-head { justify-content: space-between; margin: 3px 0 15px; }
+.rent-head h1 { font-size: 1.65rem; font-weight: 660; letter-spacing: .015em; line-height: 1.35; margin: 0 6px 0 0; }
+.rent-head > div:first-child > span { color: var(--muted); font-size: .8125rem; }
+.rent-head > div:first-child > span + span { border-left: 1px solid var(--line-strong); padding-left: 10px; }
+.rent-actions button, .rent-assumptions button, .rent-quote button, .rent-status button, .rent-empty button {
+  padding: 7px 13px; border: 1px solid var(--line-strong); background: var(--surface); font-size: .875rem; font-weight: 550; border-radius: 7px;
+}
+.rent-board .rent-primary { background: var(--green); border-color: var(--green); color: var(--on-fill); min-width: 124px; font-weight: 600; }
+.rent-board .rent-primary:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--muted); opacity: 1; }
+.rent-board .rent-primary:enabled:hover { filter: brightness(1.12); }
+.rent-setup:hover, .rent-dialog button:not(.rent-primary):hover, .rent-status button:hover, .rent-empty button:hover { background: var(--rent-tint, var(--surface-sunken)); }
+.rent-tools { justify-content: space-between; padding: 12px 14px 10px; border: 1px solid var(--line); border-radius: 10px 10px 0 0; border-bottom: 0; background: var(--surface); }
+.rent-tabs { gap: 4px; }
+.rent-tabs button { padding: 6px 12px; border-radius: 6px; color: var(--text-secondary); white-space: nowrap; font-size: .9375rem; }
+.rent-tabs button span { font-size: .8125rem; margin-left: 3px; }
+.rent-tabs button:hover, .rent-modes button:hover { color: var(--green); }
+.rent-tabs button[aria-pressed="true"] { font-weight: 620; color: var(--on-fill); background: var(--green); }
+.rent-search { gap: 7px; padding: 6px 11px; color: var(--muted); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
+.rent-search:focus-within { border-color: var(--green); }
+.rent-search input[type="search"] { outline: none; border: none; width: clamp(165px, 16vw, 275px); color: var(--ink); }
+.rent-search input::placeholder { color: var(--muted); }
+.rent-filters { background: var(--surface); border: 1px solid var(--line); border-top: none; padding: 2px 14px 13px; gap: 8px 13px; border-radius: 0 0 10px 10px; font-size: .84375rem; color: var(--text-secondary); }
+.rent-filters select { background: var(--surface-raised-solid); border: 1px solid var(--line); padding: 6px; border-radius: 6px; height: 34px; }
+.rent-filters label, .rent-dialog header label { white-space: nowrap; gap: 6px; }
+.rent-board .rent-reset { color: var(--green); font-weight: 550; background: transparent; padding: 4px; border: 0; }
+.rent-filters .rent-reset { margin-left: auto; }
+.rent-reset:hover, .rent-table a:hover, .rent-dialog a:hover, .rent-detail:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rent-modes { margin: 10px 3px 6px; gap: 12px; color: var(--muted); font-size: .8125rem; }
+.rent-modes > div { margin-right: auto; gap: 18px; }
+.rent-modes > div button { padding: 6px 1px; border-bottom: 2px solid transparent; font-size: .92rem; color: var(--text-secondary); }
+.rent-modes > div button[aria-pressed="true"] { color: var(--green); font-weight: 650; border-color: currentColor; }
+.rent-modes .rent-sort-label { min-width: 58px; text-align: right; color: var(--green); }
+.rent-list-scroll, .rent-compare-scroll {
+  min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; background: var(--surface-raised-solid);
+}
+.rent-list-scroll { flex: 1; border: 1px solid var(--line); border-radius: 9px; }
+.rent-table, .rent-compare { width: 100%; border-spacing: 0; border-collapse: separate; table-layout: fixed; text-align: left; line-height: 1.5; font-size: .875rem; }
+.rent-table :is(th, td), .rent-compare :is(th, td) {
+  text-align: left; padding: 10px 11px; vertical-align: middle; background: var(--row-tone, var(--surface-raised-solid));
+  font-weight: 400; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere;
+}
+.rent-table tbody tr { cursor: pointer; }
+.rent-table tbody tr:hover, .rent-compare tbody tr:hover { --row-tone: color-mix(in oklab, var(--green) 5%, var(--surface-raised-solid)); }
+.rent-table tbody tr[data-selected="true"] { --row-tone: var(--rent-tint); }
+.rent-table :is(th, td):first-child { position: sticky; left: 0; z-index: 2; text-align: center; padding: 4px 0; }
+.rent-table [data-field="rank"] { position: sticky; left: 43px; z-index: 2; padding: 6px 3px; color: var(--muted); text-align: center; white-space: nowrap; }
+.rent-table [data-field="name"] { position: sticky; left: 111px; z-index: 2; padding-left: 10px; padding-right: 13px; border-right: 1px solid var(--line); }
+.rent-table[data-view="overview"] :is(th,td):nth-child(n+3) { padding-inline: 8px; }
+.rent-warning { font-weight: 500; color: var(--danger-strong); }
+.rent-table thead th, .rent-compare thead th { background: var(--rent-tint); position: sticky; top: 0; z-index: 4; font-size: .8125rem; color: var(--text-secondary); border-bottom: 1px solid var(--line); font-weight: 600; }
+.rent-table thead th:is(:first-child, [data-field="rank"], [data-field="name"]) { z-index: 5; }
+.rent-table thead th { padding: 0 11px; height: 40px; }
+.rent-table thead th[aria-sort]:not([aria-sort="none"]) { color: var(--green); }
+.rent-table thead button { width: 100%; display: flex; gap: 5px; align-items: center; white-space: nowrap; min-height: 32px; }
+.rent-table thead button:hover { color: var(--interactive); }
+.rent-table thead svg { fill: currentColor; flex: none; }
+.rent-table thead [data-field="rank"] button { justify-content: center; }
+.rent-table tbody th > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.rent-table tbody th > div:first-child > a { color: var(--ink); font-weight: 650; font-size: .90625rem; }
+.rent-table tbody th > div + div { color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.rent-table .rent-detail, .rent-table .rent-source { white-space: nowrap; font-size: .79rem; color: var(--green); font-weight: 550; }
+.rent-table .rent-source, .rent-table .rent-url, .rent-dialog a { color: var(--info); }
+.rent-table .rent-star { padding: 3px; display: inline-flex; vertical-align: middle; align-items: center; margin-left: 3px; }
+.rent-star svg { stroke: var(--muted); stroke-linejoin: round; stroke-width: 1.4; fill: none; }
+.rent-star:hover svg, .rent-star[aria-pressed="true"] svg { stroke: var(--warning); fill: var(--warning-wash); }
+.rent-star[aria-pressed="true"] svg { fill: var(--warning); }
+.rent-table [data-format="yen"], .rent-table [data-format="area"] { text-align: right; white-space: nowrap; }
+.rent-table [data-format="yen"] button, .rent-table [data-format="area"] button { justify-content: flex-end; }
+.rent-table strong { font-weight: 620; }
+.rent-table [data-field="monthly"] strong, .rent-trip[data-near="true"] { color: var(--green); }
+.rent-table strong[data-over="true"] { color: var(--danger-strong); }
+.rent-trip { white-space: nowrap; font-weight: 560; }
+.rent-trip small { font-size: .78rem; }
+.rent-trip span { display: block; color: var(--muted); font-size: .78rem; font-weight: 400; }
+.rent-table [data-format="long"] { color: var(--text-secondary); font-size: .84375rem; }
+.rent-priority { color: var(--green); background: var(--success-wash); border: 1px solid var(--success-line); border-radius: 5px; padding: 3px 6px; font-size: .8rem; white-space: nowrap; }
+.rent-priority[data-status="hold"], .rent-priority[data-over="true"] { color: var(--warning-strong); background: var(--warning-wash); border-color: var(--warning-line); }
+.rent-priority[data-status="excluded"] { color: var(--danger-strong); background: var(--danger-wash); border-color: var(--danger-line); }
+.rent-foot { justify-content: space-between; padding: 10px 46px 0 0; font-size: .78rem; color: var(--muted); }
+/* 把交流入口收在页脚，避免挡住最后一套的详情。 */
+body:has(.rent-board) .feedback-floating { bottom: 7px; right: 14px; }
+body:has(.rent-board) .feedback-floating .feedback-entry { width: 32px; height: 32px; min-height: 32px; padding: 5px; border-radius: 50%; }
+body:has(.rent-board) .feedback-floating .feedback-entry > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rent-status, .rent-empty { padding: 32px 14px; justify-content: center; height: 100%; color: var(--text-secondary); }
+.rent-empty { display: grid; align-content: center; justify-items: center; gap: 16px; }
+
+.rent-dialog {
+  padding: 0; margin: auto; width: min(1380px, 94vw); max-height: 90dvh; border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: var(--shadow); background: var(--surface-raised-solid); color: var(--ink);
+}
+.rent-dialog::backdrop { background: color-mix(in oklab, var(--shade) 39%, transparent); }
+.rent-dialog[data-compact="true"] { width: min(750px, 91vw); }
+.rent-dialog > div { display: flex; flex-direction: column; max-height: 89dvh; }
+.rent-dialog header { border-bottom: 1px solid var(--line); padding: 12px 18px; background: var(--surface); }
+.rent-dialog h2 { font-weight: 650; margin: 0 auto 0 0; font-size: 1.125rem; }
+.rent-dialog .rent-close { font-size: 1.5rem; line-height: 1.3; width: 34px; border-radius: 5px; }
+.rent-compare :is(th, td) { padding: 10px 17px; border-right: 1px solid var(--line-soft); vertical-align: top; line-height: 1.65; }
+.rent-compare th:first-child { position: sticky; left: 0; width: 145px; z-index: 1; color: var(--text-secondary); font-size: .84rem; background: var(--surface); }
+.rent-compare thead th:first-child { z-index: 6; background: var(--rent-tint); }
+.rent-compare thead th strong { display: block; color: var(--ink); font-size: .9375rem; margin-bottom: 3px; }
+.rent-compare thead a + a { margin-left: 16px; }
+.rent-compare .rent-group th { padding-block: 7px; color: var(--green); font-weight: 650; background: var(--rent-tint); }
+.rent-compare .rent-best { color: var(--success); background: var(--success-wash); font-weight: 650; }
+.rent-url, .rent-evidence { display: block; font-size: .8125rem; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 2px; }
+.rent-assumptions { padding: 19px 22px; overflow: auto; }
+.rent-assumptions > div { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 17px; }
+.rent-assumptions label { display: grid; gap: 5px; color: var(--text-secondary); }
+.rent-assumptions input, .rent-quote input { color: var(--ink); border: 1px solid var(--line-strong); border-radius: 6px; padding: 7px 11px; background: var(--surface); }
+.rent-assumptions p, .rent-quote + small { font-size: .83rem; line-height: 1.7; color: var(--muted); margin-bottom: 6px; }
+.rent-assumptions footer { display: flex; justify-content: space-between; padding-top: 14px; }
+.rent-quote input { width: 115px; }
+.rent-quote button { padding: 6px 11px; }
