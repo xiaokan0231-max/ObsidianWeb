@@ -29,6 +29,7 @@ import {
   interviewPrepSeriesForDoc,
   interviewPrepTemporalStatus,
   mergePrepExternalLinks,
+  meetingPrepRounds,
   prepDocsThroughRound,
   selectRelevantInterviewPrepDoc,
 } from "@/lib/interview-prep-index";
@@ -54,7 +55,7 @@ import InterviewHistory from "./interview-history";
 import type { InterviewHistoryEntry } from "@/lib/interview-history";
 import InterviewSessionV2 from "./interview-session-v2";
 import OfferSession from "./offer-session";
-import OnboardingSession from "./onboarding-session";
+import OnboardingSession, { OnboardingMoved } from "./onboarding-session";
 import { buildCompanyOverviews, resolveCompanyOverviewFrom, type CompanyOverview } from "@/lib/company-overview";
 import CompanyOverviewContent from "./company-overview";
 import { prepOpeningSources } from "@/lib/interview-prep-v2";
@@ -1143,6 +1144,7 @@ function InterviewSession({
   onContextChange,
   onSelectionChange,
   onOpenInsights,
+  onOpenOnboarding,
   catalog,
   remoteDigest,
   chatRevision,
@@ -1169,6 +1171,8 @@ function InterviewSession({
   onContextChange?: (company: string, contextPath: string, prepPath: string) => void;
   onSelectionChange?: (company: string, prepPath: string) => void;
   onOpenInsights?: (contextPath?: string) => void;
+  /** 入职准备在自己的一级页；给了它，落到入职准备的旧链接只显示指路卡。 */
+  onOpenOnboarding?: (path: string) => void;
   catalog?: InterviewCatalog | null;
   remoteDigest?: InterviewTrends | null;
   chatRevision?: string;
@@ -1268,17 +1272,20 @@ function InterviewSession({
   };
   const remotePickerId = context ? `context:${context.note.path}` : catalog?.preps.find((item) => item.path === selected?.note.path)?.pickerId;
   // 目录按日期提供摘要；轮次按接触顺序显示，避免「未定」按字符串排到第一轮前面。
-  const remoteRounds = catalog?.preps.filter((item) => item.pickerId === remotePickerId)
-    .sort((left, right) => (left.sessionSequence ?? left.sessionOrder ?? 0) - (right.sessionSequence ?? right.sessionOrder ?? 0)) ?? [];
+  const remoteRounds = meetingPrepRounds(catalog?.preps.filter((item) => item.pickerId === remotePickerId) ?? [])
+    .sort((left, right) => (left.sessionSequence ?? left.sessionOrder ?? 0) - (right.sessionSequence ?? right.sessionOrder ?? 0));
+  // 旧链接停在入职准备上时，它不在轮次里：给它留一个不可选的占位，否则浏览器把第一轮显示成已选、再点它也不触发切换。
+  // 只剩一场会面时下拉也要出来，指路卡上才能去那场面试。
+  const selectedInRounds = !!selected && remoteRounds.some((item) => item.path === selected.note.path);
   const contextPicker = <><ContextPicker groups={pickerGroups} today={today} selectedId={context ? `context:${context.note.path}` : selectedSeriesKey()}
     loadGroups={catalog?.revision ? () => loadInterviewPickerGroups(catalog.revision!) : undefined} optionsKey={catalog?.revision} totalCount={catalog?.pickerTotal} onSelect={(value) => {
     if (catalog) { selectRemote(value); return; }
     if (value.startsWith("context:")) { const next = contexts.find((item) => item.note.path === value.slice(8)); if (next) selectContext(next); }
     else { const item = series.find((item) => `series:${item.key}` === value); const next = item && selectRelevantInterviewPrepDoc(item.rounds, today); if (next) selectDoc(next); }
-  }} />{remoteRounds.length > 1 && <select aria-label={menu("面试轮次")} value={selected?.note.path ?? ""} onChange={(event) => {
+  }} />{(remoteRounds.length > 1 || (remoteRounds.length > 0 && selected && !selectedInRounds)) && <select aria-label={menu("面试轮次")} value={selected?.note.path ?? ""} onChange={(event) => {
     const target = remoteRounds.find((item) => item.path === event.target.value);
     if (target) selectRemote(target.pickerId, target.path);
-  }}>{!selected && <option value="">{menu("本场尚无准备稿")}</option>}{remoteRounds.map((item) => <option key={item.path} value={item.path}>{item.prepKind === "onboarding" ? item.round : `${item.date || menu("未定")} · ${item.round}`}</option>)}</select>}</>;
+  }}>{!selected && <option value="">{menu("本场尚无准备稿")}</option>}{selected && !selectedInRounds && <option value={selected.note.path} disabled>{selected.round}</option>}{remoteRounds.map((item) => <option key={item.path} value={item.path}>{`${item.date || menu("未定")} · ${item.round}`}</option>)}</select>}</>;
   function selectedSeriesKey() { const item = selected ? interviewPrepSeriesForDoc(series, selected) : null; return item ? `series:${item.key}` : ""; }
   const historicalCompany = !!selected && ["past", "completed", "cancelled"].includes(interviewPrepTemporalStatus(selected, today));
   const companyContent = <CompanyOverviewContent context={context} historical={historicalCompany} onOpenWiki={onOpenWiki} />;
@@ -1391,6 +1398,7 @@ function InterviewSession({
     const openWiki = (target: string, section?: string) => onOpenWiki(localized && target.replace(/\.md$/, "") === shown.note.path.replace(/\.md$/, "")
       ? localized.source : target, section);
     if (shown.prepKind === "onboarding") {
+      if (onOpenOnboarding) return <OnboardingMoved key={shown.note.path} doc={shown} contextPicker={contextPicker} onOpen={() => onOpenOnboarding(shown.note.path)} />;
       return <OnboardingSession key={shown.note.path} doc={shown} today={today} onOpen={onOpen} onOpenWiki={openWiki} onOpenCard={onOpenCard}
         contextPicker={contextPicker} companyAction={companyAction} historyLinks={historyLinks} />;
     }

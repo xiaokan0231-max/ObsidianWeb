@@ -5,7 +5,7 @@ import { useInterviewMenu } from "./interview-menu-copy";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { PREP_V2_REPLAY_COMPARISON_TITLE, PREP_V2_SECTIONS, getPrepV2Section, prepInlineText, type InterviewPrepDoc, type PrepExternalLink } from "@/lib/interview-prep-doc";
 import { prepOpeningSources, prepSourceHost, prepV2BlockLinks, prepV2Overview, prepV2StageSections } from "@/lib/interview-prep-v2";
-import { selectRelevantInterviewPrepDoc, type InterviewPrepSeries } from "@/lib/interview-prep-index";
+import { meetingPrepRounds, selectRelevantInterviewPrepDoc, type InterviewPrepSeries } from "@/lib/interview-prep-index";
 import { companyMotivationAssetTarget, type SharedAssetTarget } from "@/lib/interview-shared-assets";
 import { salaryLabel, toJobCard } from "@/lib/jobs";
 import { noteBasename, type Note } from "@/lib/notes";
@@ -188,6 +188,7 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
   const advertisedSalary = jobCard && (jobCard.salary.min !== null || jobCard.salaryText.trim()) ? salaryLabel(jobCard) : "";
   // 对照样稿文末的对照节写的是面试后才知道的事，放在面谈纵览最上面，不混进按面试前信息写的五章。
   const comparison = doc.replayOf ? doc.sections.find((item) => item.title === PREP_V2_REPLAY_COMPARISON_TITLE) ?? null : null;
+  const meetingRounds = meetingPrepRounds(selectedSeries?.rounds ?? []);
   // 对照样稿不在轮次列表里，下拉仍停在它所对照的那一轮。
   const roundPath = (doc.replayOf && selectedSeries?.rounds.find((item) =>
     [noteBasename(item.note.path), item.note.path.replace(/\.md$/, "")].includes(doc.replayOf))?.note.path) || doc.note.path;
@@ -335,11 +336,11 @@ export default function InterviewSessionV2({ doc, series, selectedSeries, source
           const item = series.find((candidate) => candidate.key === event.target.value);
           const next = item && selectRelevantInterviewPrepDoc(item.rounds, today);
           if (next) select(next);
-        }}>{series.map((item) => <option key={item.key} value={item.key}>{item.company}{series.filter((other) => other.company === item.company).length > 1 ? `｜${item.caseLink || item.meetingLink}` : ""}（{item.rounds.length}{t("轮")}）</option>)}</select></label>}
-        {(selectedSeries?.rounds.length ?? 0) > 1 && <label>{t("轮次")}<select aria-label={t("切换当前公司的面试轮次")} value={roundPath} onChange={(event) => {
-          const next = selectedSeries?.rounds.find((candidate) => candidate.note.path === event.target.value);
+        }}>{series.map((item) => <option key={item.key} value={item.key}>{item.company}{series.filter((other) => other.company === item.company).length > 1 ? `｜${item.caseLink || item.meetingLink}` : ""}（{meetingPrepRounds(item.rounds).length}{t("轮")}）</option>)}</select></label>}
+        {meetingRounds.length > 1 && <label>{t("轮次")}<select aria-label={t("切换当前公司的面试轮次")} value={roundPath} onChange={(event) => {
+          const next = meetingRounds.find((candidate) => candidate.note.path === event.target.value);
           if (next) select(next);
-        }}>{selectedSeries?.rounds.map((item) => <option key={item.note.path} value={item.note.path}>{item.prepKind === "onboarding" ? item.round : `${item.round} · ${item.date || menu("未定")}`}</option>)}</select></label>}
+        }}>{meetingRounds.map((item) => <option key={item.note.path} value={item.note.path}>{`${item.round} · ${item.date || menu("未定")}`}</option>)}</select></label>}
         {companyAction}
       </div>
       {doc.replayOf && <p className="v2-replay-note">{t("对照样稿：按 {date} 以前能拿到的信息重写，不是当时的准备稿；文末「对照」一节写当时实际发生了什么。", { date: doc.replayAsOf || doc.date })}</p>}

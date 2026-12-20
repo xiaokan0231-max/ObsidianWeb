@@ -1,4 +1,4 @@
-import { INTERVIEW_RECORDS, interviewBlockKey, type InterviewCatalog, type InterviewContext, type InterviewCompanyProjection, type InterviewReviewProjection } from "../interview-read-model.ts";
+import { INTERVIEW_RECORDS, interviewBlockKey, type InterviewCatalog, type InterviewContext, type InterviewCompanyProjection, type InterviewReviewProjection, type OnboardingCatalogItem } from "../interview-read-model.ts";
 import { resolveIndexedInterviewTarget } from "../interview-read-model-target.ts";
 import type { CalendarInterviewTarget } from "../calendar-interview.ts";
 import type { CalendarSnapshot } from "../calendar-snapshot.ts";
@@ -80,6 +80,14 @@ export async function interviewQuery(model: RecordReader, revision: string, requ
         : view === "insights" ? { ...base, pickerGroups: [], preps: [], reviews: [], comparisons: source.comparisons.filter((item, index) => index < 24 || visibleComparisons.has(item.path)) }
           : view === "prep" || view === "practice" ? { ...base, pickerGroups: [], preps: [], reviews: [], comparisons: [] } : base;
     return { revision, catalog };
+  }
+  if (type === "onboarding") {
+    const source = (await readInterviewRecord<InterviewCatalog>(model, revision, INTERVIEW_RECORDS.catalog, "root"))!;
+    // 新改过的那份排在前面：同时有几家的入职准备时，默认打开正在写的那一家。
+    const items: OnboardingCatalogItem[] = source.preps.filter((item) => item.prepKind === "onboarding")
+      .map(({ path, title, company, round, mtime }) => ({ path, title, company, round, mtime }))
+      .sort((left, right) => right.mtime - left.mtime || left.path.localeCompare(right.path));
+    return { revision, items };
   }
   if (type === "context") {
     if (!path) return null;

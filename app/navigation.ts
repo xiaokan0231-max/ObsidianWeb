@@ -15,6 +15,7 @@ export type PrimaryNavId =
   | "graduate"
   | "housing"
   | "interview"
+  | "onboarding"
   | "training"
   | "resources"
   | "settings";
@@ -90,6 +91,15 @@ export const NAVIGATION: PrimaryNavigationItem[] = [
     target: "housing",
     views: ["housing"],
   },
+  // 拿到内定之后的事：既不是选考也不是面试，单独一项，免得藏在面试作战的轮次下拉里找不到。
+  {
+    id: "onboarding",
+    label: "入职",
+    mobileLabel: "入职",
+    glyph: "onboarding",
+    target: "onboarding",
+    views: ["onboarding"],
+  },
   {
     id: "resources",
     label: "资料库",
@@ -144,6 +154,7 @@ const JAPANESE_PRIMARY_LABELS: Record<PrimaryNavId, { label: string; mobileLabel
   graduate: { label: "大学院・編入", mobileLabel: "進学" },
   housing: { label: "部屋探し", mobileLabel: "部屋探し" },
   interview: { label: "面接対策", mobileLabel: "面接" },
+  onboarding: { label: "入社準備", mobileLabel: "入社" },
   training: { label: "トレーニング", mobileLabel: "練習" },
   resources: { label: "資料ライブラリ", mobileLabel: "資料" },
   settings: { label: "設定", mobileLabel: "設定" },
@@ -157,6 +168,7 @@ const JAPANESE_SECONDARY_LABELS: Record<Exclude<AppView, "calendar">, string> = 
   analytics: "選考・分析",
   graduate: "大学院・編入",
   housing: "部屋探し",
+  onboarding: "入社準備",
   session: "面接準備",
   prep: "基本の準備",
   review: "面接の振り返り",
@@ -232,6 +244,7 @@ const PAGE_COMMAND_HINTS: Record<AppView, { description: string; keywords: strin
   selection: { description: "查看在推进的公司、当前阶段与下一步", keywords: "选考 进展 流程 书类 面试 内定 公司 hiring selection pipeline 選考 進捗" },
   jobs: { description: "判断下一项応募", keywords: "岗位 机会 求职 応募 求人 就職 就活 job" },
   housing: { description: "对比租房费用、通勤和入住条件，查看房源原页", keywords: "找房 租房 房源 房租 搬家 通勤 賃貸 部屋探し 物件 housing rent itandi" },
+  onboarding: { description: "入职前读懂公司、产品、客户和常用词，带待问清单和可打印的一页纸", keywords: "入职 入社 入社準備 上班 第一天 新人 公司 产品 客户 词库 分册 待问 一页纸 onboarding first day" },
   analytics: { description: "选考进度、渠道与到达率", keywords: "选考 分析 进度 统计 漏斗 渠道 pipeline analytics progress 選考 応募状況" },
   graduate: { description: "候选学校的修士与编入路线、招生期限和费用", keywords: "大学院 研究生 读研 修士 硕士 编入 插班 本科 候选学校 出愿 招生 期限 学费 备考 小论文 graduate school master transfer admission 進学 院試 編入 出願 学費 小論文" },
   session: { description: "当前这场面试的准备稿与话术", keywords: "本场 面试 当日 准备稿 session interview 面接 本番 志望動機 逆質問" },
@@ -257,6 +270,7 @@ const JAPANESE_COMMAND_DESCRIPTIONS: Record<AppView, string> = {
   analytics: "選考の進捗・応募経路・通過率",
   graduate: "候補校の修士・編入ルートと出願期限・学費",
   housing: "家賃・移動時間・入居条件を比べて募集ページを開く",
+  onboarding: "入社前に会社・製品・顧客・用語を把握し、質問リストと一枚メモを見る",
   session: "今回の面接の準備メモ・回答例",
   prep: "共通の回答集・標準回答",
   review: "面接の振り返り・未確認のコメント",

@@ -9,6 +9,7 @@ import { scanReadingHeadings } from "@/lib/reading-document";
 import type { Note } from "@/lib/notes";
 import { OPEN_NOTE_LABEL } from "@/lib/ui-labels";
 import { menuLabel } from "@/lib/ui-menu-labels";
+import type { UiLocale } from "@/lib/ui-locale";
 import { Blocks, Inlines } from "./prep-doc-render";
 import { prepCountdown } from "./interview-session-v2";
 import MarkdownDocument from "./markdown-document";
@@ -30,9 +31,24 @@ const COPY_JA: Record<string, string> = {
   "这几张表的表头对不上，内容没有显示：": "次の表は見出しが一致しないため表示していません：",
   "入社前": "入社前", "初日": "初日", "初週": "最初の週", "1on1": "1on1",
   "案件记录": "応募記録",
+  "入职准备已单独放进左栏「入职」。": "入社準備は左の「入社準備」に移しました。", "在「入职」里打开": "「入社準備」で開く",
+  "正在读取入职准备…": "入社準備を読み込んでいます…", "入职准备读取失败": "入社準備を読み込めませんでした",
+  "还没有入职准备": "入社準備はまだありません",
+  "拿到内定、决定入职后写一份入职准备稿，这里就会出现。入职准备只保存在本机资料里，线上版不显示。": "内定後に入社準備ノートを作ると、ここに表示されます。入社準備はこのパソコンの資料だけにあり、公開版には表示されません。",
+  "这份笔记认不出是入职准备稿，请打开原笔记检查格式。": "入社準備ノートとして読み取れませんでした。元のノートの形式を確認してください。",
+  "资料索引没有更新成功，先显示上一版。": "資料の索引を更新できなかったため、前の版を表示しています。",
+  "资料索引正在更新，先显示上一版。": "資料の索引を更新中です。前の版を表示しています。",
+  "切换入职准备": "入社準備を切り替える",
+  "正文没有更新成功，先显示上一版。": "本文を更新できなかったため、前の版を表示しています。",
 };
 
 type Translate = (label: string, values?: Record<string, string | number>) => string;
+
+/** 入职一级页和面试作战里的指路卡共用这一份文言。 */
+export function onboardingCopy(locale: UiLocale): Translate {
+  return (label, values = {}) => (locale === "ja" ? COPY_JA[label] ?? menuLabel(label, locale) : label)
+    .replace(/\{(\w+)\}/g, (match, name: string) => String(values[name] ?? match));
+}
 type ChapterState = { path: string; note: Note | null; error: boolean };
 type ChapterCache = Map<string, Note>;
 /** 每次点击都新建对象：重复点同一个小节链接也要再跳一次。 */
@@ -142,7 +158,7 @@ function AskList({ asks, refs, t }: { asks: OnboardingAsk[]; refs: Refs; t: Tran
   </li>)}</ol>;
 }
 
-type Refs = { onOpenWiki: (target: string, section?: string) => void; onOpenCard: (id: string) => void };
+type Refs = { onOpenWiki: (target: string, section?: string) => void; onOpenCard?: (id: string) => void };
 
 /**
  * 入职准备：选考结束、开工之前用公开资料了解公司。前几场的页面回答「怎么答」，这里回答「他们在做什么、我落在哪一环」，
@@ -153,14 +169,14 @@ export default function OnboardingSession({ doc, today, onOpen, onOpenWiki, onOp
   today: string;
   onOpen: (note: Note) => void;
   onOpenWiki: (target: string, section?: string) => void;
-  onOpenCard: (id: string) => void;
+  /** 只有面试作战里给：回答卡浮层要靠面试目录的资料版本，一级页没有它，就按普通双链打开原笔记的那一节。 */
+  onOpenCard?: (id: string) => void;
   contextPicker: ReactNode;
   companyAction: ReactNode;
   historyLinks?: ReactNode;
 }) {
   const { locale } = useUiLocale();
-  const t: Translate = (label, values = {}) => (locale === "ja" ? COPY_JA[label] ?? menuLabel(label, locale) : label)
-    .replace(/\{(\w+)\}/g, (match, name: string) => String(values[name] ?? match));
+  const t = onboardingCopy(locale);
   const view = useMemo(() => prepOnboardingView(doc), [doc]);
   const chapters = useMemo(() => view.chapterGroups.flatMap((group) => group.chapters), [view]);
   const [page, setPage] = useUrlState("onboarding", "home", textCodec);
@@ -281,5 +297,26 @@ export default function OnboardingSession({ doc, today, onOpen, onOpenWiki, onOp
         {shown === "sources" && <section className="v2-body"><h2>{t("资料与口径")}</h2><Blocks blocks={view.resources} refs={refs} idPrefix="onboarding-sources" /></section>}
       </main>}
     </div>
+  </div>;
+}
+
+/**
+ * 面试作战里的旧链接、书签落到入职准备时显示这张指路卡。入职准备有自己的一级页，
+ * 这里不再放第二份：两处都能读的话，看到的是哪一份、在哪一页改过地址，都说不清。
+ * 公司选择器留着，从这里也能直接换到别家的面试准备。
+ */
+export function OnboardingMoved({ doc, contextPicker, onOpen }: { doc: InterviewPrepDoc; contextPicker: ReactNode; onOpen: () => void }) {
+  const { locale } = useUiLocale();
+  const t = onboardingCopy(locale);
+  return <div className="session-v2 session-v2--compact onboarding-session">
+    <header className="v2-header">
+      <div className="v2-heading">
+        <p className="v2-kicker">{t("入职准备")}</p>
+        <h1>{doc.company || doc.title}</h1>
+      </div>
+      <div className="v2-switches">{contextPicker}</div>
+    </header>
+    <p className="onboarding-moved" role="status">{t("入职准备已单独放进左栏「入职」。")}
+      <button type="button" onClick={onOpen}>{t("在「入职」里打开")}<span aria-hidden="true"> →</span></button></p>
   </div>;
 }

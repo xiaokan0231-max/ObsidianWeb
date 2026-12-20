@@ -43,6 +43,9 @@ export type InterviewPrepSummary = InterviewSourceRef & {
   /** 入职准备不是会面，选择器不给它标「未定」。旧资料版本可能没有。 */
   prepKind?: PrepKind;
 };
+/** 入职一级页的名单：只列入职准备稿。正文另按路径和同一资料版本读取，不跟着面试目录的公司对比与复盘清单走。 */
+export type OnboardingCatalogItem = Pick<InterviewPrepSummary, "path" | "title" | "company" | "round" | "mtime">;
+export type OnboardingCatalogPage = { revision: string; items: OnboardingCatalogItem[]; syncState?: "ready" | "building" | "failed" };
 export type InterviewReviewSummary = InterviewSourceRef & {
   result?: string; score: ReturnType<typeof reviewDisplayScore>; insight: string;
   stats: Omit<ReviewStats, "patterns">; annotations: number; openAnnotations: number;

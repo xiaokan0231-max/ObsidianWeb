@@ -12,6 +12,11 @@ export type InterviewPrepSeries = {
   rounds: InterviewPrepDoc[];
 };
 
+/** 面试作战的轮次只列会面：入职准备没有见面，又有自己的一级页。 */
+export function meetingPrepRounds<T extends { prepKind?: InterviewPrepDoc["prepKind"] }>(rounds: readonly T[]): T[] {
+  return rounds.filter((item) => item.prepKind !== "onboarding");
+}
+
 export type InterviewPrepTemporalStatus =
   | InterviewPrepSessionStatus
   | "upcoming"
@@ -148,6 +153,9 @@ export function selectRelevantInterviewPrepDoc(
   docs: InterviewPrepDoc[],
   today: string,
 ): InterviewPrepDoc | null {
+  // 入职准备一直停在「准备中」，又有自己的一级页：同一系列还有会面时，连已结束的面试也排在它前面。
+  const meetings = meetingPrepRounds(docs);
+  if (meetings.length > 0 && meetings.length < docs.length) return selectRelevantInterviewPrepDoc(meetings, today);
   const mixed = hasMixedPrepVersions(docs);
   const rank = new Map(orderedRounds(docs).map((doc, index) => [doc.note.path, index]));
   const compareOrder = (left: InterviewPrepDoc, right: InterviewPrepDoc) => mixed
@@ -176,8 +184,6 @@ export function selectRelevantInterviewPrepDoc(
   if (preparing.length > 0) {
     return [...preparing].sort(
       (left, right) =>
-        // 入职准备会一直停在「准备中」，不能压过别家日程未定的面试稿；只剩它时才作默认页。
-        Number(left.prepKind === "onboarding") - Number(right.prepKind === "onboarding") ||
         compareOrder(right, left) ||
         right.note.path.localeCompare(left.note.path),
     )[0];

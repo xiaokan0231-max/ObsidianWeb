@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { prepInlineText, type InterviewPrepDoc, type PrepBlock } from "@/lib/interview-prep-doc";
 import { prepOfferView } from "@/lib/interview-prep-offer";
 import { prepV2StageSections } from "@/lib/interview-prep-v2";
-import { selectRelevantInterviewPrepDoc, type InterviewPrepSeries } from "@/lib/interview-prep-index";
+import { meetingPrepRounds, selectRelevantInterviewPrepDoc, type InterviewPrepSeries } from "@/lib/interview-prep-index";
 import type { Note } from "@/lib/notes";
 import { OPEN_NOTE_LABEL } from "@/lib/ui-labels";
 import { menuLabel } from "@/lib/ui-menu-labels";
@@ -99,6 +99,7 @@ export default function OfferSession({
     (locale === "ja" ? OFFER_COPY_JA[label] ?? menuLabel(label, locale) : label)
       .replace(/\{(\w+)\}/g, (match, name: string) => String(values[name] ?? match));
   const view = useMemo(() => prepOfferView(doc), [doc]);
+  const meetingRounds = meetingPrepRounds(selectedSeries?.rounds ?? []);
   const stageSections = useMemo(() => prepV2StageSections(doc), [doc]);
   const refs = { onOpenWiki, onOpenCard };
   const [pendingOnly, setPendingOnly] = useState(false);
@@ -170,11 +171,11 @@ export default function OfferSession({
           const item = series.find((candidate) => candidate.key === event.target.value);
           const next = item && selectRelevantInterviewPrepDoc(item.rounds, today);
           if (next) onSelect(next);
-        }}>{series.map((item) => <option key={item.key} value={item.key}>{item.company}（{item.rounds.length}{t("轮")}）</option>)}</select></label>}
-        {(selectedSeries?.rounds.length ?? 0) > 1 && <label>{t("轮次")}<select aria-label={t("切换当前公司的面试轮次")} value={doc.note.path} onChange={(event) => {
-          const next = selectedSeries?.rounds.find((candidate) => candidate.note.path === event.target.value);
+        }}>{series.map((item) => <option key={item.key} value={item.key}>{item.company}（{meetingPrepRounds(item.rounds).length}{t("轮")}）</option>)}</select></label>}
+        {meetingRounds.length > 1 && <label>{t("轮次")}<select aria-label={t("切换当前公司的面试轮次")} value={doc.note.path} onChange={(event) => {
+          const next = meetingRounds.find((candidate) => candidate.note.path === event.target.value);
           if (next) onSelect(next);
-        }}>{selectedSeries?.rounds.map((item) => <option key={item.note.path} value={item.note.path}>{item.prepKind === "onboarding" ? item.round : `${item.round} · ${item.date || t("未定")}`}</option>)}</select></label>}
+        }}>{meetingRounds.map((item) => <option key={item.note.path} value={item.note.path}>{`${item.round} · ${item.date || t("未定")}`}</option>)}</select></label>}
         {companyAction}
       </div>
       <div className="v2-logistics offer-logistics"><time>{view.dateTime || t("日程待定")}</time>

@@ -7,7 +7,11 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseInterviewPrepDoc } from "../lib/interview-prep-doc.ts";
-import { selectRelevantInterviewPrepDoc } from "../lib/interview-prep-index.ts";
+import { meetingPrepRounds, selectRelevantInterviewPrepDoc } from "../lib/interview-prep-index.ts";
+import { buildInterviewReadModelRecords } from "../lib/interview-read-model.ts";
+import { interviewQuery } from "../lib/server/interview-read-model.ts";
+import { appViewFromPathname, appViewHref } from "../app/app-route.ts";
+import { getNavigation, getPageCommands, NAVIGATION } from "../app/navigation.ts";
 import { prepOnboardingView } from "../lib/interview-prep-onboarding.ts";
 import { prepV2StageSections } from "../lib/interview-prep-v2.ts";
 import { interviewPrepStructureIssues, onboardingChapterIssues, onboardingChapterTargets, onboardingFrontmatterIssues } from "../lib/interview-prep-validation.mjs";
@@ -206,6 +210,10 @@ test("入职准备一直停在准备中，也不会压过别家日程未定的�
   const pending = parseInterviewPrepDoc(note("# 一次面接\n\n## 纵览与建议\n\n- 准备。\n", { prep_kind: undefined, prep_contract: undefined, company: "株式会社サンプル", round: "一次面接", session_id: "sample-s01", session_order: 1, case: "[[Sample_case]]" }, "20_求職/Sample/面接準備.md"), []);
   assert.equal(selectRelevantInterviewPrepDoc([onboarding, pending], "2026-12-10")?.note.path, pending.note.path);
   assert.equal(selectRelevantInterviewPrepDoc([onboarding], "2026-12-10")?.note.path, onboarding.note.path);
+  // 入职准备有自己的一级页：同一家只剩已结束的面试时，面试作战也打开那场面试，不打开入职准备。
+  const past = parseInterviewPrepDoc(note("# 最终面接\n\n## 纵览与建议\n\n- 准备。\n", { prep_kind: undefined, prep_contract: undefined, round: "最終面接", session_id: "test-s02", session_order: 2, date: "2026-11-20", session_status: "completed" }, "20_求職/Test/最終面接.md"), []);
+  assert.equal(selectRelevantInterviewPrepDoc([onboarding, past], "2026-12-10")?.note.path, past.note.path);
+  assert.deepEqual(meetingPrepRounds([onboarding, past, pending]).map((doc) => doc.note.path), [past.note.path, pending.note.path]);
 });
 
 test("注音只拆纯假名括号；附件图换成本机地址，其他相对路径仍是文字", () => {
@@ -265,7 +273,7 @@ test("首屏给出现在读、办、问与全部分册；地址里的页面直�
   assert.match(render("?onboarding=gone"), /现在读/);
 });
 
-test("别的场次页面上，轮次下拉里的入职准备不写「未定」", async () => {
+test("面试作战的轮次下拉只列会面，入职准备不在里面", async () => {
   const doc = (round, frontmatter) => parseInterviewPrepDoc({ ...note("# テスト\n"), path: `20_求職/Test/${round}.md`,
     frontmatter: { type: "interview-prep", prep_version: 2, company: "株式会社テスト", case_id: "test-case", round, ...frontmatter } }, []);
   const rounds = [doc("一次面接", { session_order: 1, date: "2026-12-01" }), doc("条件面談", { session_order: 2, prep_kind: "offer" }), doc("入社準備", { session_order: 3, prep_kind: "onboarding" })];
@@ -274,7 +282,8 @@ test("别的场次页面上，轮次下拉里的入职准备不写「未定」",
   for (const [file, shown] of [["app/interview-session-v2.tsx", rounds[0]], ["app/offer-session.tsx", rounds[1]]]) {
     const { default: Session } = await loadAppModule(file, { globals: { window: { location: { search: "", pathname: "/interview" } } } });
     const html = renderToStaticMarkup(createElement(Session, { ...props, doc: shown }));
-    assert.deepEqual([...html.matchAll(/<option value="20_[^>]*>([^<]*)<\/option>/g)].map((match) => match[1]), ["一次面接 · 2026-12-01", "条件面談 · 未定", "入社準備"], file);
+    assert.deepEqual([...html.matchAll(/<option value="20_[^>]*>([^<]*)<\/option>/g)].map((match) => match[1]), ["一次面接 · 2026-12-01", "条件面談 · 未定"], file);
+    assert.match(html, /株式会社テスト（2/, file);
   }
 });
 
@@ -327,4 +336,79 @@ test("入职准备 skill 的两份模板填好占位后能过校验，并通过 
   assert.deepEqual(issues(main.replaceAll("{{YYYY-MM-DD}}", "2026-12-20").replace(/\{\{[^}]*\}\}/g, "テスト")), []);
   const filled = chapter.replaceAll("{{24位哈希}}", IMAGE.split(".")[0]).replaceAll("{{https 直链}}", "https://example.com/").replace(/\{\{[^}]*\}\}/g, "テスト");
   assert.deepEqual(onboardingChapterIssues(chapterFrontmatter, filled), []);
+});
+
+test("入职准备有自己的一级菜单：名单只列入职准备，新改的在前", async () => {
+  const item = NAVIGATION.find((entry) => entry.id === "onboarding");
+  assert.deepEqual(item.views, ["onboarding"]);
+  assert.equal(appViewFromPathname(appViewHref(item.target)), "onboarding");
+  assert.equal(getNavigation("ja").find((entry) => entry.id === "onboarding").label, "入社準備");
+  assert.ok(getPageCommands("zh-CN").some((command) => command.view === "onboarding" && command.label === "入职" && command.keywords.includes("入社準備")));
+
+  const older = { ...note(BODY), stat: { ctime: 1, mtime: 1, size: 1 } };
+  const newer = { ...note(BODY, { company: "株式会社サンプル", session_id: "sample-s04", case: "[[Sample_case]]" }, "20_求職/Sample/入職準備.md"), stat: { ctime: 1, mtime: 9, size: 1 } };
+  const meeting = note("# 一次面接\n\n## 纵览与建议\n\n- 准备。\n", { prep_kind: undefined, prep_contract: undefined, round: "一次面接", session_id: "test-s01", session_order: 1, date: "2026-11-01" }, "20_求職/Test/一次面接.md");
+  const records = buildInterviewReadModelRecords([older, meeting, newer], { today: "2026-12-10" });
+  const index = new Map(records.map((record) => [`${record.kind}\u0000${record.key}`, record.value]));
+  const model = { async readRecord(version, kind, key) { return version === "r1" ? index.get(`${kind}\u0000${key}`) ?? null : null; } };
+  const page = await interviewQuery(model, "r1", new URL("http://localhost/api/interview/onboarding"));
+  assert.equal(page.revision, "r1");
+  assert.deepEqual(page.items.map((entry) => [entry.path, entry.company, entry.round]), [
+    [newer.path, "株式会社サンプル", "入社準備"], [older.path, "株式会社テスト", "入社準備"],
+  ]);
+  assert.deepEqual(Object.keys(page.items[0]).sort(), ["company", "mtime", "path", "round", "title"]);
+});
+
+test("一级页先显示读取中；面试作战的旧链接落到入职准备时只给指路卡", async () => {
+  const window = { location: { search: "", pathname: "/onboarding" } };
+  const { default: OnboardingView } = await loadAppModule("app/onboarding-view.tsx", { globals: { window } });
+  const loading = renderToStaticMarkup(createElement(OnboardingView, { today: "2026-12-10", onOpenSource() {}, onOpenWiki() {} }));
+  assert.match(loading, /role="status"[^>]*>正在读取入职准备…/);
+  const { OnboardingMoved } = await loadAppModule("app/onboarding-session.tsx", { globals: { window } });
+  const moved = renderToStaticMarkup(createElement(OnboardingMoved, { doc: parseInterviewPrepDoc(note(BODY), []), contextPicker: createElement("select", { "aria-label": "公司" }), onOpen() {} }));
+  assert.match(moved, /<h1>株式会社テスト<\/h1>/);
+  assert.match(moved, /aria-label="公司"/);
+  assert.match(moved, /入职准备已单独放进左栏「入职」。<button type="button">在「入职」里打开/);
+  assert.doesNotMatch(moved, /onboarding-catalog|现在读/);
+});
+
+test("面试作战的旧链接停在入职准备：只给指路卡，轮次下拉留不可选占位，唯一一场会面也能选", async () => {
+  const onboarding = note(BODY);
+  const meeting = note("# 条件面談\n\n## 纵览与建议\n\n- 准备。\n", { prep_kind: undefined, prep_contract: undefined, round: "最終面接", session_id: "test-s02", session_order: 2, date: "2026-11-20" }, "20_求職/Test/最終面接.md");
+  const summary = (item, extra) => ({ kind: "interview-source", path: item.path, title: item.path, type: "interview-prep", company: "株式会社テスト", date: item.frontmatter.date ?? "",
+    round: item.frontmatter.round, mtime: 1, contextPath: null, pickerId: "series:test", sessionStatus: "", sessionOrder: item.frontmatter.session_order, ...extra });
+  const catalog = { kind: "interview-catalog", today: "2026-12-10", revision: "r1", pickerGroups: [], reviews: [], comparisons: [], defaults: {}, libraryPaths: [], practicePaths: [],
+    compareDefaults: [], comparePresets: { upcoming: [], recent: [], openwork: [], jobtalk: [] },
+    preps: [summary(meeting), summary(onboarding, { prepKind: "onboarding" })] };
+  const { default: InterviewSession } = await loadAppModule("app/interview-session.tsx", { globals: { window: { location: { search: "", pathname: "/interview" } } } });
+  const opened = [];
+  const props = { notes: [meeting, onboarding], today: "2026-12-10", initialPath: onboarding.path, catalog, onOpen() {}, onOpenWiki() {}, onOpenCard() {}, onOpenAsset() {} };
+  const moved = renderToStaticMarkup(createElement(InterviewSession, { ...props, onOpenOnboarding: (path) => opened.push(path) }));
+  assert.match(moved, /入职准备已单独放进左栏「入职」/);
+  assert.doesNotMatch(moved, /onboarding-catalog/);
+  const options = [...moved.matchAll(/<option([^>]*)>([^<]*)<\/option>/g)].map((match) => [match[2], /disabled/.test(match[1]), /selected/.test(match[1])]);
+  assert.deepEqual(options, [["入社準備", true, true], ["2026-11-20 · 最終面接", false, false]]);
+  // 没接到一级页的调用方（旧版外壳、测试）仍然看到完整的入职准备。
+  assert.match(renderToStaticMarkup(createElement(InterviewSession, props)), /onboarding-catalog/);
+});
+
+test("一级页不接回答卡浮层：回答库引用按普通双链打开那一节", async () => {
+  const { default: OnboardingSession } = await loadAppModule("app/onboarding-session.tsx", { globals: { window: { location: { search: "", pathname: "/onboarding" } } } });
+  const doc = parseInterviewPrepDoc(note(BODY.replace("1. [[入职分册_01_全体像|先读全体像]]", "1. [[入职分册_01_全体像|先读全体像]]\n2. [[面接標準回答集#p27 自己紹介]]")), []);
+  const render = (extra) => renderToStaticMarkup(createElement(OnboardingSession, { doc, today: "2026-12-10", onOpen() {}, onOpenWiki() {}, contextPicker: null, companyAction: null, ...extra }));
+  assert.match(render({ onOpenCard() {} }), /class="prep-doc-ref card"/, "面试作战里仍是卡片");
+  const plain = render({});
+  assert.doesNotMatch(plain, /prep-doc-ref card/);
+  assert.match(plain, /class="prep-doc-ref"[^>]*>p27 自己紹介|面接標準回答集/);
+});
+
+test("一级页选哪一份：默认那份写进地址；地址里那份不见了，名单最新才换，旧快照时先等", async () => {
+  const { onboardingChoice } = await loadAppModule("app/onboarding-view.tsx", { globals: { window: { location: { search: "", pathname: "/onboarding" } } } });
+  const a = { path: "A.md" }, b = { path: "B.md" };
+  assert.deepEqual(onboardingChoice([a, b], "", true), { item: a, waiting: false, pin: "A.md", dropPage: false });
+  assert.deepEqual(onboardingChoice([b, a], "A.md", true), { item: a, waiting: false, pin: null, dropPage: false }, "刷新后排序变了也留在原来那份");
+  assert.deepEqual(onboardingChoice([a, b], "C.md", true), { item: a, waiting: false, pin: "A.md", dropPage: true }, "真没了才换，并丢掉分册地址");
+  assert.deepEqual(onboardingChoice([a, b], "C.md", false), { item: null, waiting: true, pin: null, dropPage: false }, "旧快照里还没有新写的那份，先等");
+  assert.deepEqual(onboardingChoice([], "", false), { item: null, waiting: false, pin: null, dropPage: false });
+  assert.deepEqual(onboardingChoice([a], "", false), { item: a, waiting: false, pin: "A.md", dropPage: false }, "没指名时旧快照也能先开排第一的");
 });
