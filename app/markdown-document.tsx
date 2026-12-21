@@ -3,9 +3,10 @@
 import { memo, useMemo, type CSSProperties, type MouseEvent, type ReactNode, type HTMLAttributes } from "react";
 import { headingAnchor, readingDocumentLines } from "@/lib/reading-document";
 import { normalizeHeading } from "@/lib/memory-atlas-data";
-import { ILLUSTRATION_ENDPOINT, attachReadings, isAllowedHref, isAttachmentTarget, splitRuby, tokenizeInline, type InlineToken } from "@/lib/markdown-inline";
+import { ILLUSTRATION_ENDPOINT, attachReadings, inlinePlainText, isAllowedHref, isAttachmentTarget, splitRuby, tokenizeInline, type InlineToken } from "@/lib/markdown-inline";
 import { calloutHead, collectFootnotes, fenceLanguage, parseListItem, type Footnotes } from "@/lib/markdown-syntax";
 import { highlightCode } from "@/lib/markdown-code";
+import { tableCells } from "@/lib/markdown-table";
 import { prefersReducedMotion } from "@/lib/motion";
 import type { Note } from "@/lib/notes";
 import type { UiLocale } from "@/lib/ui-locale";
@@ -17,51 +18,18 @@ import { WikiPreviewLink, wikiMissingTitle } from "./wiki-preview";
 /** 見出しに付ける id。行番号ベースなので、目次側と本文側で必ず一致する。 */
 export { headingAnchor } from "@/lib/reading-document";
 
-function tableCells(line: string): string[] {
-  const source = line.trim().replace(/^\|/, "");
-  const cells: string[] = [];
-  let cell = "";
-  let wiki = false;
-  let codeFence = "";
-  let trailingSeparator = false;
-  for (let index = 0; index < source.length; index += 1) {
-    const char = source[index];
-    trailingSeparator = false;
-    // 代码里的反斜杠是原文；只移除保护表格竖线的转义，不能把代码本身压短。
-    if (char === "\\" && (source[index + 1] === "|" || (!codeFence && source[index + 1] === "\\"))) {
-      cell += source[index + 1];
-      index += 1;
-      continue;
-    }
-    if (!wiki && char === "`") {
-      const marker = source.slice(index).match(/^`+/)![0];
-      if (codeFence === marker) codeFence = "";
-      // 未闭合的反引号仍是普通文本，不能把后续列全部吞进一个单元格。
-      else if (!codeFence && [...source.slice(index + marker.length).matchAll(/`+/g)].some((match) => match[0] === marker)) codeFence = marker;
-      cell += marker;
-      index += marker.length - 1;
-      continue;
-    }
-    if (!codeFence && source.slice(index, index + 2) === "[[" && source.indexOf("]]", index + 2) >= 0) wiki = true;
-    if (!codeFence && source.slice(index, index + 2) === "]]") {
-      wiki = false;
-      cell += "]]";
-      index += 1;
-      continue;
-    }
-    if (char === "|" && !wiki && !codeFence) {
-      cells.push(cell);
-      cell = "";
-      trailingSeparator = true;
-    } else cell += char;
-  }
-  // 只去掉真正的末尾边界；空列和转义的竖线都必须保留。
-  if (!trailingSeparator) cells.push(cell);
-  return cells;
-}
-
 type InternalLinkResolver = (href: string) => { href: string; onNavigate: () => void } | null;
 type WikiResolver = (target: string, section?: string) => Note | null;
+
+/** 只渲染 [start, end) 这些行；行号与 readingDocumentLines 相同。 */
+export type MarkdownRange = { start: number; end: number };
+
+/**
+ * 表格接管钩子。line 是表头行号（readingDocumentLines 的行号，和标记扫描对齐），
+ * rows 是 tableCells 切好的原始单元格（未 trim，第一行是表头，分隔行已去掉）。
+ * 返回 null 表示不接管，照原样出表；renderDefault() 每次返回同一个原表节点。
+ */
+export type MarkdownTableRenderer = (table: { line: number; rows: string[][]; renderDefault: () => ReactNode }) => ReactNode | null;
 
 const MARKDOWN_COPY: Record<UiLocale, {
   copy: string;
@@ -70,6 +38,7 @@ const MARKDOWN_COPY: Record<UiLocale, {
   plain: string;
   image: string;
   footnotes: string;
+  footnotesFold: (count: number) => string;
   footnote: (number: number) => string;
   back: string;
   task: { open: string; done: string };
@@ -81,6 +50,7 @@ const MARKDOWN_COPY: Record<UiLocale, {
     plain: "文本",
     image: "图片",
     footnotes: "脚注",
+    footnotesFold: (count) => `本节出处 ${count} 条（编号沿用整册）`,
     footnote: (number) => `脚注 ${number}`,
     back: "返回正文",
     task: { open: "未完成", done: "已完成" },
@@ -92,6 +62,7 @@ const MARKDOWN_COPY: Record<UiLocale, {
     plain: "テキスト",
     image: "画像",
     footnotes: "脚注",
+    footnotesFold: (count) => `この節の出典 ${count} 件`,
     footnote: (number) => `脚注 ${number}`,
     back: "本文に戻る",
     task: { open: "未完了", done: "完了" },
@@ -117,6 +88,8 @@ type InlineContext = {
   resolveWiki?: WikiResolver;
   footnotes: Footnotes;
   ruby?: boolean;
+  /** 表格单元格里把读音放到词下面一行：ruby 会把窄列的字距撑开。 */
+  rubyBelow?: boolean;
   /** 已经输出过的脚注引用：同一脚注被引用多次时，只有第一处是回跳的落点。 */
   referenced: Set<string>;
 };
@@ -145,6 +118,7 @@ function jumpTo(selector: string) {
 
 const footnoteSelector = (id: string) => `[data-footnote="${CSS.escape(id)}"]`;
 const footnoteRefSelector = (id: string) => `[data-footnote-ref="${CSS.escape(id)}"]`;
+const tableSlotSelector = (line: number) => `.md-table-slot[data-reading-anchor="md-${line}"]`;
 
 function FootnoteRef({ id, number, anchor }: { id: string; number: number; anchor: boolean }) {
   const copy = useMarkdownCopy();
@@ -155,15 +129,26 @@ function FootnoteRef({ id, number, anchor }: { id: string; number: number; ancho
   );
 }
 
-function FootnoteBack({ id }: { id: string }) {
+/**
+ * host：这条脚注只在被钩子接管的表里引用过。那张表多半正显示成图，引用处不在页面上；
+ * 找不到引用处时回到那张图，而不是让链接按 href 改地址栏 hash。
+ */
+function FootnoteBack({ id, host }: { id: string; host?: number }) {
   const copy = useMarkdownCopy();
   return <a className="md-footnote-back" href={`#fnref-${encodeURIComponent(id)}`}
-    onClick={(event) => jumpTo(footnoteRefSelector(id))(event)} aria-label={copy.back}>↩</a>;
+    onClick={(event) => jumpTo(host === undefined || event.currentTarget.closest(".markdown-document")?.querySelector(footnoteRefSelector(id))
+      ? footnoteRefSelector(id) : tableSlotSelector(host))(event)} aria-label={copy.back}>↩</a>;
 }
 
 function FootnoteList({ line, children }: { line: number; children: ReactNode }) {
   const copy = useMarkdownCopy();
   return <section className="md-footnotes" data-reading-anchor={`md-${line}`} aria-label={copy.footnotes}><ol>{children}</ol></section>;
+}
+
+// 小节页的出处默认收起：一节只有几段正文，展开的长串出处会比正文还长。点上标时 jumpTo 会先展开它。
+function FootnoteFold({ count, children }: { count: number; children: ReactNode }) {
+  const copy = useMarkdownCopy();
+  return <details className="md-footnotes-fold"><summary>{copy.footnotesFold(count)}</summary>{children}</details>;
 }
 
 function MarkdownImage({ src, alt, width }: { src: string; alt: string; width?: number }) {
@@ -199,13 +184,119 @@ function renderWiki(token: Extract<InlineToken, { type: "wiki" }>, ctx: InlineCo
   return <WikiPreviewLink key={key} note={note} onOpen={open}>{token.label} ↗</WikiPreviewLink>;
 }
 
+type RenderToken = ReturnType<typeof attachReadings>[number] | { type: "ruby"; base: string; reading: string; tail: string };
+
+/*
+ * 读音在下时，md-term 是竖排的盒子：读音比列宽长，盒子就撑满整格，紧跟在后面的字只能落到读音下面，
+ * 「**テスト新聞**（…）社」会拆成「底字 / 读音 / 社」三行。所以把紧跟读音的短词尾并进底字那一行。
+ * 只收 1～4 个汉字・假名、后面是空白・标点或这段文字的结尾：表格里读音后面常直接接中文长说明
+ * （「**検収**（けんしゅう）是交付之后的验收」），整句并进去，读音就被挤到整句下面，离开了那个词。
+ */
+const TERM_TAIL = /^[一-龥々〆ぁ-んァ-ヶー]{1,4}(?=[\s\p{P}\p{S}]|$)/u;
+
+function attachTermTails(tokens: RenderToken[]): RenderToken[] {
+  const result: RenderToken[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    const next = tokens[index + 1];
+    if (token.type !== "ruby" || next?.type !== "text") { result.push(token); continue; }
+    const tail = next.text.match(TERM_TAIL)?.[0];
+    if (!tail) { result.push(token); continue; }
+    result.push({ ...token, tail });
+    const rest = next.text.slice(tail.length);
+    if (rest) result.push({ type: "text", text: rest });
+    index += 1;
+  }
+  return result;
+}
+
+/*
+ * 一格文字大约占几个汉字宽，只用来挑「短列」。半角字符算半个；注音取底字和读音里较宽的一个：
+ * 读音在下时是 .75rem 对表格的 .875rem，行内 ruby 的读音只有底字一半大小、还能伸到两旁。脚注上标几乎不占地方。
+ */
+const READING_SCALE = { below: 12 / 14, inline: 0.5 };
+
+function textWidth(text: string) {
+  let width = 0;
+  for (const char of text) width += char === " " ? 0.3 : char.codePointAt(0)! < 0x2e80 ? 0.55 : 1;
+  return width;
+}
+
+function rubyWidth(base: string, reading: string, ctx: InlineContext) {
+  return Math.max(textWidth(base), textWidth(reading) * (ctx.rubyBelow ? READING_SCALE.below : READING_SCALE.inline));
+}
+
+function inlineWidth(tokens: InlineToken[], ctx: InlineContext): number {
+  const list: RenderToken[] = ctx.ruby ? attachReadings(tokens) : tokens;
+  return list.reduce((sum, token) => {
+    switch (token.type) {
+      case "ruby": return sum + rubyWidth(token.base, token.reading, ctx);
+      case "text": return sum + (ctx.ruby ? splitRuby(token.text) : [token.text])
+        .reduce((part, piece) => part + (typeof piece === "string" ? textWidth(piece) : rubyWidth(piece.base, piece.reading, ctx)), 0);
+      case "code": return sum + textWidth(token.text);
+      case "wiki": case "link": return sum + textWidth(token.label) + 1;
+      case "footnote": return sum + 0.5;
+      case "image": return Infinity;
+      default: return sum + inlineWidth(token.children, ctx);
+    }
+  }, 0);
+}
+
+/**
+ * 阅读表格里哪几列整列不折行：每格都不超过 limit 个汉字宽的列（职务、姓名、读音这类）。
+ * 自动表格布局按各列最长内容的比例分宽度，长说明列会把短列挤成一两个字一行，名字、读音被拆成两截。
+ * 短列加起来也有上限：从最窄的列起依次放进来，总宽超过 4 个 limit 就不再加，免得几列都不折把整张表撑出内容栏。
+ */
+function nowrapColumns(rows: string[][], columnCount: number, limit: number, ctx: InlineContext): boolean[] {
+  const widths = Array.from({ length: columnCount }, (_, column) =>
+    Math.max(0, ...rows.slice(1).map((row) => inlineWidth(tokenizeInline((row[column] ?? "").trim()), ctx))));
+  const result = widths.map(() => false);
+  let total = 0;
+  for (const column of widths.map((_, index) => index).sort((left, right) => widths[left] - widths[right])) {
+    const width = widths[column];
+    if (width === 0 || width > limit || total + width > limit * 4) continue;
+    total += width;
+    result[column] = true;
+  }
+  return result;
+}
+
+/**
+ * 读音在下时，整格只有一个注音词（可带并进来的词尾、后面的脚注）：读音是这一格自己的一行，列宽要放得下它。
+ * 夹在句子里的词另算：读音只在词下面伸出去，不撑宽句子。两种由调用方的样式按 data-term 区分。
+ */
+function loneTerm(text: string, ctx: InlineContext) {
+  if (!ctx.ruby || !ctx.rubyBelow) return false;
+  const rest = attachTermTails(attachReadings(tokenizeInline(text)))
+    .filter((token) => token.type !== "footnote" && !(token.type === "text" && !token.text.trim()));
+  if (rest.length !== 1) return false;
+  const [only] = rest;
+  if (only.type === "ruby") return true;
+  if (only.type !== "text") return false;
+  const parts = splitRuby(only.text).filter((part) => typeof part !== "string" || part.trim());
+  return parts.length === 1 && typeof parts[0] !== "string";
+}
+
 function renderTokens(tokens: InlineToken[], ctx: InlineContext, keyPrefix = ""): ReactNode[] {
-  return (ctx.ruby ? attachReadings(tokens) : tokens).map((token, index) => {
+  const list: RenderToken[] = ctx.ruby ? attachReadings(tokens) : tokens;
+  return (ctx.rubyBelow ? attachTermTails(list) : list).map((token, index) => {
     const key = `${keyPrefix}${index}`;
     switch (token.type) {
-      case "ruby": return <strong key={key}><ruby lang="ja">{token.base}<rt>{token.reading}</rt></ruby></strong>;
+      // lang 放在外层：底字也是日语词，只标读音的话汉字会按中文字形显示。
+      // 带词尾时 b 仍是盒子的第一个直接子元素：样式按「> :first-child」「> b」定底字粗细，
+      // 包一层 span 的话里面的 b 只剩浏览器默认的加粗，和同列不带词尾的底字粗细不一样。
+      // lang 只给底字和读音：词尾可能是日语（社），也可能是中文（为准），照旧按周围的语言排字。
+      // 这一行不折：窄列（1280 宽时首列只有 90px 上下）会把「テスト新聞社」这类名字折成「テスト新聞 / 社」，
+      // 并进来也白并。不折时首列的最小宽度就是整个名字，表格自己从别的列匀出地方。
+      // 不加粗的「漢字（かな）」不并：底字和后文没有粗细之分，词的边界全靠读音盒子的宽度标出来。
+      case "ruby": return ctx.rubyBelow
+        ? "tail" in token
+          ? <span key={key} className="md-term"><b style={{ whiteSpace: "nowrap" }}><span lang="ja">{token.base}</span>{token.tail}</b><small lang="ja">{token.reading}</small></span>
+          : <span key={key} className="md-term" lang="ja"><b>{token.base}</b><small>{token.reading}</small></span>
+        : <strong key={key}><ruby lang="ja">{token.base}<rt>{token.reading}</rt></ruby></strong>;
       case "text": return ctx.ruby ? splitRuby(token.text).map((part, offset) => typeof part === "string" ? part
-        : <ruby key={`${key}-ruby-${offset}`} lang="ja">{part.base}<rt>{part.reading}</rt></ruby>) : token.text;
+        : ctx.rubyBelow ? <span key={`${key}-ruby-${offset}`} className="md-term" lang="ja"><span>{part.base}</span><small>{part.reading}</small></span>
+          : <ruby key={`${key}-ruby-${offset}`} lang="ja">{part.base}<rt>{part.reading}</rt></ruby>) : token.text;
       case "code": return <code key={key}>{token.text}</code>;
       case "wiki": return renderWiki(token, ctx, key);
       case "link": {
@@ -291,14 +382,7 @@ function CodeBlock({ code, language, line }: { code: string; language: string; l
   );
 }
 
-function MarkdownDocument({
-  content,
-  onWikiLink,
-  reading = false,
-  resolveInternalLink,
-  resolveWiki,
-  ruby,
-}: {
+type MarkdownDocumentProps = {
   content: string;
   onWikiLink: (target: string, section?: string) => void;
   reading?: boolean;
@@ -310,11 +394,49 @@ function MarkdownDocument({
   resolveWiki?: WikiResolver;
   /** 把「漢字（かな）」显示成注音。默认关：多数笔记里括号只是补充说明。 */
   ruby?: boolean;
-}) {
+  /**
+   * 分页阅读只出一页：脚注编号仍按全文算，和全文模式对得上；文末只列本页引用到的脚注。
+   * 起点不在第一行时，区间里的 H1 不再当作笔记题名丢掉。
+   */
+  range?: MarkdownRange;
+  /** collapsed：文末脚注收进默认收起的 details。默认 list，与以前相同。 */
+  footnotes?: "list" | "collapsed";
+  /** 表格交给调用方画（例如可视化）。请传稳定引用，否则 memo 失效。 */
+  renderTable?: MarkdownTableRenderer;
+  /** below：表格单元格里的注音改成「词在上、读音在下一行」，正文不受影响。默认 inline。 */
+  tableRuby?: "inline" | "below";
+  /** 阅读模式下按段落、列表项的纯文本给出 data-kind（例如推断段落）。请传稳定引用。 */
+  paragraphKind?: (plainText: string) => string | undefined;
+  /**
+   * 阅读模式的表格：一列里每格都不超过这么多个汉字宽时，这一列的单元格加 data-nowrap，由调用方的样式决定不折行。
+   * 不传时不加，与以前相同。
+   */
+  tableNowrapWidth?: number;
+};
+
+function MarkdownDocument({
+  content,
+  onWikiLink,
+  reading = false,
+  resolveInternalLink,
+  resolveWiki,
+  ruby,
+  range,
+  footnotes: footnoteMode = "list",
+  renderTable,
+  tableRuby = "inline",
+  paragraphKind,
+  tableNowrapWidth,
+}: MarkdownDocumentProps) {
   const lines = readingDocumentLines(content);
   const footnotes = collectFootnotes(lines);
   const ctx: InlineContext = { onWikiLink, resolveInternalLink, resolveWiki, footnotes, ruby, referenced: new Set() };
   const inline = (text: string) => renderTokens(tokenizeInline(text), ctx);
+  // 单元格另用一份上下文：只换注音排法，referenced 仍是同一个集合，脚注落点照全文顺序算。
+  const cellCtx: InlineContext = tableRuby === "below" ? { ...ctx, rubyBelow: true } : ctx;
+  const kindOf = (text: string) => reading && paragraphKind ? paragraphKind(inlinePlainText(text).trim()) : undefined;
+  const from = range ? Math.max(0, range.start) : 0;
+  const to = range ? Math.min(lines.length, range.end) : lines.length;
   const blocks: ReactNode[] = [];
   let codeLines: string[] = [];
   let codeFence = "";
@@ -324,7 +446,8 @@ function MarkdownDocument({
   let paragraphStart = 0;
   const flushParagraph = () => {
     if (!paragraphLines.length) return;
-    blocks.push(<p key={`paragraph-${paragraphStart}`} data-reading-anchor={`md-${paragraphStart}`}>{inline(paragraphLines.join("\n"))}</p>);
+    const text = paragraphLines.join("\n");
+    blocks.push(<p key={`paragraph-${paragraphStart}`} data-reading-anchor={`md-${paragraphStart}`} data-kind={kindOf(text)}>{inline(text)}</p>);
     paragraphLines = [];
   };
   // 連続する > 行は1つの引用にまとめる。1行ごとに箱を作ると、
@@ -336,7 +459,9 @@ function MarkdownDocument({
   let tableLines: string[][] = [];
   let tableHasSeparator = false;
   let tableStart = 0;
-  let seenTitle = false;
+  let seenTitle = from > 0;
+  // 被钩子接管的表里首次出现的脚注 → 那张表的行号。它们要列进出处，回跳时也要有地方可去。
+  const hostedFootnotes = new Map<string, number>();
   const flushQuote = () => {
     if (!quoteLines.length) return;
     const buffered = quoteLines;
@@ -367,56 +492,81 @@ function MarkdownDocument({
       </blockquote>,
     );
   };
-  const flushTable = () => {
-    if (!tableLines.length) return;
-    const rows = tableLines;
-    tableLines = [];
-    tableHasSeparator = false;
+  const tableNode = (rows: string[][], line: number, cell: InlineContext) => {
+    const cellInline = (text: string) => renderTokens(tokenizeInline(text), cell);
     const columnCount = Math.max(...rows.map((row) => row.length));
     if (reading) {
+      const nowrap = tableNowrapWidth ? nowrapColumns(rows, columnCount, tableNowrapWidth, cell) : null;
       // 独立的行网格会被各行的长文本撑成不同宽度；原生表格让所有行共用列宽。
       // 空单元格仍然占位，宽表仅在容器内滚动，不拉宽整张书页。
-      blocks.push(
-        <MarkdownTableRegion className="md-table" key={`table-${tableStart}`} data-reading-anchor={`md-${tableStart}`}
-          >
+      return (
+        <MarkdownTableRegion className="md-table" key={`table-${line}`} data-reading-anchor={`md-${line}`}>
           <table className="reader-markdown-table" style={{ minWidth: `${columnCount * 8}em` }}>
             <thead>
               <tr>{Array.from({ length: columnCount }, (_, cellIndex) => (
-                <th key={cellIndex} scope="col">{inline((rows[0][cellIndex] ?? "").trim())}</th>
+                <th key={cellIndex} scope="col">{cellInline((rows[0][cellIndex] ?? "").trim())}</th>
               ))}</tr>
             </thead>
             <tbody>
               {rows.slice(1).map((row, rowIndex) => (
-                <tr key={rowIndex}>{Array.from({ length: columnCount }, (_, cellIndex) => (
-                  <td key={cellIndex}>{inline((row[cellIndex] ?? "").trim())}</td>
-                ))}</tr>
+                <tr key={rowIndex}>{Array.from({ length: columnCount }, (_, cellIndex) => {
+                  const text = (row[cellIndex] ?? "").trim();
+                  return <td key={cellIndex} data-nowrap={nowrap?.[cellIndex] ? "" : undefined} data-term={loneTerm(text, cell) ? "" : undefined}>{cellInline(text)}</td>;
+                })}</tr>
               ))}
             </tbody>
           </table>
-        </MarkdownTableRegion>,
+        </MarkdownTableRegion>
       );
-      return;
     }
     // 行结构保持 div 行 + span 格（测试与周复盘样式都依赖它）；列数交给外层，
     // 各行用 subgrid 共用同一组列轨，长文本把整列一起撑宽，而不是只撑歪自己那一行。
-    blocks.push(
-      <MarkdownTableRegion className="md-table md-table--grid" key={`table-${tableStart}`} data-reading-anchor={`md-${tableStart}`}
-         style={{ "--md-cols": columnCount } as CSSProperties}>
+    return (
+      <MarkdownTableRegion className="md-table md-table--grid" key={`table-${line}`} data-reading-anchor={`md-${line}`}
+        style={{ "--md-cols": columnCount } as CSSProperties}>
         {rows.map((row, rowIndex) => (
           <div className={`md-table-row${rowIndex === 0 ? " md-table-head" : ""}`} key={rowIndex}>
-            {row.map((cell, cellIndex) => (
-              <span key={cellIndex}>{inline(cell.trim())}</span>
+            {row.map((cellText, cellIndex) => (
+              <span key={cellIndex}>{cellInline(cellText.trim())}</span>
             ))}
           </div>
         ))}
-      </MarkdownTableRegion>,
+      </MarkdownTableRegion>
     );
+  };
+  const flushTable = () => {
+    if (!tableLines.length) return;
+    const rows = tableLines;
+    const line = tableStart;
+    tableLines = [];
+    tableHasSeparator = false;
+    if (renderTable) {
+      // 原表在一份副本集合上先建好：接管的表多半显示成图，里面的引用不能抢走后文可见引用的回跳落点。
+      // 只建这一次，renderDefault 不管何时调用都拿同一个节点，不会在别的组件渲染时再改 referenced。
+      const seen = new Set(ctx.referenced);
+      const fallback = tableNode(rows, line, { ...cellCtx, referenced: seen });
+      const custom = renderTable({ line, rows, renderDefault: () => fallback });
+      if (custom !== null && custom !== undefined && custom !== false) {
+        const introduced = [...seen].filter((id) => !ctx.referenced.has(id));
+        for (const id of introduced) if (!hostedFootnotes.has(id)) hostedFootnotes.set(id, line);
+        // 外层沿用原表的 key 与阅读位置锚点；表里有新出处时它也是回跳的落点，所以要能接焦点。
+        blocks.push(
+          <div className="md-table-slot" key={`table-${line}`} data-reading-anchor={`md-${line}`} tabIndex={introduced.length ? -1 : undefined}>
+            {custom}
+          </div>,
+        );
+        return;
+      }
+    }
+    blocks.push(tableNode(rows, line, cellCtx));
   };
   const pushCode = (key: string) => {
     blocks.push(<CodeBlock key={key} code={codeLines.join("\n")} language={codeLanguage} line={codeStart} />);
     codeLines = [];
   };
-  lines.forEach((line, index) => {
+  // 区间外的行不解析；行号仍用全文的，标题 id 和阅读锚点与全文模式一致。
+  lines.slice(from, to).forEach((line, offset) => {
+    const index = from + offset;
     const marker = line.trimStart().match(/^(`{3,}|~{3,})/)?.[1];
     if (marker && (!codeFence || (marker[0] === codeFence[0] && marker.length >= codeFence.length))) {
       flushParagraph();
@@ -501,7 +651,7 @@ function MarkdownDocument({
       blocks.push(
         <div className="md-list-item" key={index} data-reading-anchor={`md-${index}`}
           data-ordered={item.ordered ? "" : undefined} data-depth={item.depth || undefined} data-task={item.task ?? undefined}
-          style={item.depth ? { marginLeft: `${item.depth}em` } : undefined}>
+          data-kind={kindOf(item.text)} style={item.depth ? { marginLeft: `${item.depth}em` } : undefined}>
           {item.task
             ? <TaskMark state={item.task} />
             : <i>{item.ordered ? item.marker : reading ? "·" : null}</i>}
@@ -519,25 +669,37 @@ function MarkdownDocument({
   flushTable();
   flushParagraph();
   if (codeFence && codeLines.length) pushCode("unclosed-code");
-  if (footnotes.numbers.size) {
-    const ordered = [...footnotes.numbers].sort((left, right) => left[1] - right[1]);
-    const firstLine = Math.min(...[...footnotes.definitions.values()].map((definition) => definition.line));
-    // 正文已经渲染完，referenced 里就是真正被引用过的脚注：没被引用的不给回跳箭头。
-    const referenced = new Set(ctx.referenced);
-    blocks.push(
+  // 正文已经渲染完，referenced 里就是真正被引用过的脚注：没被引用的不给回跳箭头。
+  const referenced = new Set(ctx.referenced);
+  // 分页时只列本页引用到的；li 的 value 仍是整册编号。
+  const ordered = [...footnotes.numbers].sort((left, right) => left[1] - right[1])
+    .filter(([id]) => !range || referenced.has(id) || hostedFootnotes.has(id));
+  if (ordered.length) {
+    const firstLine = Math.min(...ordered.map(([id]) => footnotes.definitions.get(id)!.line));
+    const list = (
       <FootnoteList key="footnotes" line={firstLine}>
         {ordered.map(([id, number]) => (
           <li key={id} data-footnote={id} value={number} tabIndex={-1}>
             <span>{inline(footnotes.definitions.get(id)!.text)}</span>
-            {referenced.has(id) && <FootnoteBack id={id} />}
+            {referenced.has(id) ? <FootnoteBack id={id} /> : hostedFootnotes.has(id) && <FootnoteBack id={id} host={hostedFootnotes.get(id)} />}
           </li>
         ))}
-      </FootnoteList>,
+      </FootnoteList>
     );
+    blocks.push(footnoteMode === "collapsed" ? <FootnoteFold key="footnotes" count={ordered.length}>{list}</FootnoteFold> : list);
   }
   return <article className="markdown-document">{blocks}</article>;
 }
 
+// range 常写成字面量 {start, end}：按值比较，父组件因别的状态重绘时不重排本页。其余属性与默认的浅比较相同。
+function sameProps(prev: Readonly<MarkdownDocumentProps>, next: Readonly<MarkdownDocumentProps>) {
+  const keys = Object.keys(prev) as (keyof MarkdownDocumentProps)[];
+  if (keys.length !== Object.keys(next).length) return false;
+  return keys.every((key) => Object.hasOwn(next, key) && (key === "range"
+    ? prev.range?.start === next.range?.start && prev.range?.end === next.range?.end
+    : Object.is(prev[key], next[key])));
+}
+
 // 読書進捗（scroll ごとの setState）で NoteDrawer が毎フレーム再レンダーしても、
 // 本文（content と onWikiLink が変わらない限り）を逐行パースし直さない。
-export default memo(MarkdownDocument);
+export default memo(MarkdownDocument, sameProps);

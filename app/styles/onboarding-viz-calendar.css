@@ -1,0 +1,121 @@
+/*
+ * 日历（viz:calendar）。一天一列、一家报纸一行的 CSS grid；跨天的安排直接跨列。
+ * 周末底色、今天外框、时间节点虚线是跨行的叠层，靠 grid-template-rows 里写死的行高对齐。
+ * 颜色：安排类型用分类色，色块里一律写类型字；accent 只给今天的外框和焦点。
+ */
+
+.ob-cal {
+  --ob-cal-label: 18px;
+  --ob-cal-month: 18px;
+  --ob-cal-day: 32px;
+  --ob-cal-lane: 30px;
+  --ob-cal-accent: var(--v2-accent, var(--teal));
+  --ob-cal-line: var(--v2-line, var(--line-cool));
+  --ob-cal-muted: var(--v2-muted, var(--text-tertiary));
+  --ob-cal-ink: var(--v2-ink, var(--ink));
+  --ob-cal-bg: var(--surface-raised-solid);
+  position: relative;
+  min-width: 0;
+}
+.ob-cal[data-mode="cover"] { --ob-cal-lane: 28px; --ob-cal-day: 30px; }
+
+/* 列宽缩到 20px 还放不下时横向滚动；role=region 让阅读器的 ←／→ 翻页在这里让路。 */
+.ob-cal-scroll { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; border-radius: 4px; }
+/* 焦点框带上 .ob-cal 和元素名：外壳的 .session-v2 :is(button, a, select, [tabindex]):focus-visible 是 (0,3,0)，打平就看样式表加载顺序。 */
+.ob-cal div.ob-cal-scroll:focus-visible { outline: 2px solid var(--ob-cal-accent); outline-offset: 2px; }
+.ob-cal-grid { display: grid; justify-content: start; }
+
+/* ── 叠层 ─────────────────────────────────────────────────────────────── */
+
+.ob-cal-weekend { background: var(--surface-sunken); pointer-events: none; }
+/* 深色主题的凹陷面接近纯黑，整列铺满太抢眼；周末只需要「深一点」。 */
+:root:not([data-theme="light"]) .ob-cal-weekend { background: color-mix(in oklab, var(--surface-sunken) 55%, transparent); }
+.ob-cal-milestone-col { border-inline: 1px dashed var(--ob-cal-muted); pointer-events: none; }
+.ob-cal-today { z-index: 3; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--ob-cal-accent); pointer-events: none; }
+
+/* ── 列头 ─────────────────────────────────────────────────────────────── */
+
+/* 标签从所在那一列的左缘起写，比一列宽就向右伸出去；靠右端的从右缘往左写。 */
+.ob-cal-label {
+  z-index: 2; align-self: center; justify-self: start; padding-right: 4px;
+  background: var(--ob-cal-bg); color: var(--ob-cal-ink);
+  font-size: .6875rem; font-weight: 600; line-height: 16px; white-space: nowrap; pointer-events: none;
+}
+.ob-cal-label[data-align="end"] { justify-self: end; padding: 0 0 0 4px; }
+.ob-cal-label[data-kind="today"] { color: var(--ob-cal-accent); font-weight: 700; }
+
+.ob-cal-month {
+  align-self: end; overflow: hidden; padding-left: 4px;
+  border-left: 1px solid var(--ob-cal-line);
+  color: var(--ob-cal-muted); font-size: .75rem; line-height: 16px; white-space: nowrap;
+}
+
+.ob-cal-day {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-bottom: 1px solid var(--ob-cal-line);
+  color: var(--ob-cal-ink); font-size: .75rem; line-height: 1.15;
+}
+.ob-cal-day b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ob-cal-day small { color: var(--ob-cal-muted); font-size: .625rem; }
+.ob-cal-day[data-weekend] small { color: var(--ob-cal-ink); font-weight: 600; }
+.ob-cal-day[data-today] b { color: var(--ob-cal-accent); font-weight: 750; }
+
+/* ── 报纸行 ───────────────────────────────────────────────────────────── */
+
+/*
+ * 横向滚动时报纸名留在左边：底色不透明，盖住滚到下面的 chip。
+ * 报纸名只写一行，放不下就省略（行头有 title 看全名）：折两行会在任意字处断，长名常常只剩最后一个字掉到第二行。
+ */
+.ob-cal-paper {
+  position: sticky; left: 0; z-index: 2; grid-column: 1;
+  display: flex; align-items: center; min-width: 0; padding-right: 8px;
+  border-top: 1px solid var(--ob-cal-line); background: var(--ob-cal-bg);
+  color: var(--ob-cal-ink); font-size: .75rem; font-weight: 600; line-height: 1.15;
+}
+.ob-cal-paper > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ob-cal-row-rule { grid-column: 2 / -1; border-top: 1px solid var(--ob-cal-line); pointer-events: none; }
+
+/*
+ * 单日 chip 窄：全名一行放得下就写全名，放不下写一个字的代号（图例对照）；跨天的条写全名。被窗口截掉的一端画 ◂ ▸。
+ * chip 是 button：外壳的 .session-v2 :is(button, select) { font: inherit; color: inherit } 是 (0,1,1)，
+ * 单个类名压不过它，字会变成正文色压在分类色上（深色主题下对比度不到 3:1），所以带上 .ob-cal。
+ */
+.ob-cal .ob-cal-event {
+  z-index: 1; align-self: start; display: flex; align-items: center; justify-content: center; gap: 2px;
+  min-width: 0; height: calc(var(--ob-cal-lane) - 6px); margin-inline: 1px; padding: 0 1px; overflow: hidden;
+  border: 0; border-radius: 4px; background: var(--cat); color: var(--cat-ink);
+  font: inherit; font-size: .6875rem; font-weight: 650; line-height: 1; text-align: center; cursor: pointer;
+}
+/*
+ * 单日格子 18–30px 宽，字用 11px，只排一行：每字 11px，全名放得下（两个字要 22px）就写全名，
+ * 放不下就整个换成一个字的代号，不竖排、不截掉半个词（「合併号」不会变成「合併」或「合併／号」）。
+ * 量的是 chip 自己的宽（容器查询），正文、封面、主题页的列宽不同也一样准。
+ */
+.ob-cal-event[data-span="single"] { padding: 0; font-size: .6875rem; line-height: 1; white-space: nowrap; container-type: inline-size; }
+.ob-cal-event-short { display: none; }
+@container (max-width: 21.9px) { .ob-cal-event[data-len="2"] > .ob-cal-event-text { display: none; } .ob-cal-event[data-len="2"] > .ob-cal-event-short { display: inline; } }
+@container (max-width: 32.9px) { .ob-cal-event[data-len="3"] > .ob-cal-event-text { display: none; } .ob-cal-event[data-len="3"] > .ob-cal-event-short { display: inline; } }
+@container (max-width: 43.9px) { .ob-cal-event[data-len="4"] > .ob-cal-event-text { display: none; } .ob-cal-event[data-len="4"] > .ob-cal-event-short { display: inline; } }
+@container (max-width: 54.9px) { .ob-cal-event[data-len="5"] > .ob-cal-event-text { display: none; } .ob-cal-event[data-len="5"] > .ob-cal-event-short { display: inline; } }
+@container (max-width: 65.9px) { .ob-cal-event[data-len="6"] > .ob-cal-event-text { display: none; } .ob-cal-event[data-len="6"] > .ob-cal-event-short { display: inline; } }
+@container (max-width: 76.9px) { .ob-cal-event[data-len="7"] > .ob-cal-event-text { display: none; } .ob-cal-event[data-len="7"] > .ob-cal-event-short { display: inline; } }
+
+/* 图例里的代号：和 chip 一样的小方块写一个字，放在类型名前面。 */
+.ob-cal-key-letter {
+  display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-right: 4px; padding: 0 2px;
+  border: 1px solid var(--ob-cal-line); border-radius: 3px;
+  color: var(--ob-cal-ink); font-size: .6875rem; font-weight: 650; line-height: 1;
+}
+.ob-cal-event[data-span="multi"] { justify-content: flex-start; padding: 0 6px; white-space: nowrap; }
+.ob-cal-event[data-span="multi"][data-clip-start] { padding-left: 2px; }
+.ob-cal-event[data-span="multi"][data-clip-end] .ob-cal-clip:last-child { margin-left: auto; }
+.ob-cal-event:hover { box-shadow: 0 0 0 1.5px var(--ob-cal-ink); }
+.ob-cal button.ob-cal-event:focus-visible { outline: 2px solid var(--ob-cal-ink); outline-offset: 1px; }
+.ob-cal-clip { flex: none; font-size: .625rem; }
+
+.ob-cal-note { margin: 6px 0 0; color: var(--ob-cal-muted); font-size: .8125rem; line-height: 1.6; }
+
+@media (forced-colors: active) {
+  .ob-cal-event { forced-color-adjust: none; }
+  .ob-cal-today { box-shadow: none; outline: 2px solid Highlight; outline-offset: -2px; }
+}

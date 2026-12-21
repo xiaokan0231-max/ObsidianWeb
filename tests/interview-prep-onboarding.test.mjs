@@ -12,7 +12,7 @@ import { buildInterviewReadModelRecords } from "../lib/interview-read-model.ts";
 import { interviewQuery } from "../lib/server/interview-read-model.ts";
 import { appViewFromPathname, appViewHref } from "../app/app-route.ts";
 import { getNavigation, getPageCommands, NAVIGATION } from "../app/navigation.ts";
-import { prepOnboardingView } from "../lib/interview-prep-onboarding.ts";
+import { adjacentOnboardingChapter, askChapterTally, currentAskGroup, milestoneTrack, prepOnboardingView, todoTitle } from "../lib/interview-prep-onboarding.ts";
 import { prepV2StageSections } from "../lib/interview-prep-v2.ts";
 import { interviewPrepStructureIssues, onboardingChapterIssues, onboardingChapterTargets, onboardingFrontmatterIssues } from "../lib/interview-prep-validation.mjs";
 import { attachReadings, splitRuby, tokenizeInline } from "../lib/markdown-inline.ts";
@@ -255,7 +255,7 @@ test("正文只在要求时显示注音，附件图带放大按钮", async () =>
   assert.match(html({}), new RegExp(`aria-label="放大 流程示意"[^]*?src="/api/interview/illustration\\?image=${IMAGE}"`));
 });
 
-test("首屏给出现在读、办、问与全部分册；地址里的页面直接打开", async () => {
+test("首屏给出时间轴、现在办、先读路线、现在问与各主题；地址里的页面直接打开", async () => {
   // 模块只编译一次，换地址重新渲染；每次都重新编译会让这一条单独占十几秒。
   const location = { search: "", pathname: "/interview" };
   const { default: OnboardingSession } = await loadAppModule("app/onboarding-session.tsx", { globals: { window: { location } } });
@@ -264,13 +264,12 @@ test("首屏给出现在读、办、问与全部分册；地址里的页面直�
     return renderToStaticMarkup(createElement(OnboardingSession, { doc: parseInterviewPrepDoc(note(BODY), []), today: "2026-12-10", onOpen() {}, onOpenWiki() {}, onOpenCard() {}, contextPicker: null, companyAction: null }));
   };
   const home = render("");
-  for (const expected of ["现在读", "现在办", "现在问", "全部分册", "技术证据", "还有 10 天", "已过 9 天"]) assert.ok(home.includes(expected), expected);
-  const asks = render("?onboarding=asks");
-  assert.match(asks, /<ruby>評価<rt>ひょうか<\/rt><\/ruby>/);
-  assert.match(asks, /窗边/);
+  for (const expected of ["现在办", "先读路线", "现在问", "业务", "技术证据", "还有 10 天", "已过 1 项"]) assert.ok(home.includes(expected), expected);
+  // 待问、分册的版式各归各页（见各自的测试）；这里只看地址能把人带到那一页。
+  assert.match(render("?onboarding=asks"), /class="onboarding-layout" data-page="asks"/);
   assert.match(render("?onboarding=sheet"), /打印这一页/);
-  assert.match(render(`?onboarding=${encodeURIComponent("入职分册_02_技術")}`), /第 2 \/ 2 册/);
-  assert.match(render("?onboarding=gone"), /现在读/);
+  assert.match(render(`?onboarding=${encodeURIComponent("入职分册_02_技術")}`), /class="onboarding-layout" data-page="chapter"/);
+  assert.match(render("?onboarding=gone"), /class="ob-home"/);
 });
 
 test("面试作战的轮次下拉只列会面，入职准备不在里面", async () => {
@@ -369,7 +368,7 @@ test("一级页先显示读取中；面试作战的旧链接落到入职准备�
   assert.match(moved, /<h1>株式会社テスト<\/h1>/);
   assert.match(moved, /aria-label="公司"/);
   assert.match(moved, /入职准备已单独放进左栏「入职」。<button type="button">在「入职」里打开/);
-  assert.doesNotMatch(moved, /onboarding-catalog|现在读/);
+  assert.doesNotMatch(moved, /onboarding-tabs|现在办/);
 });
 
 test("面试作战的旧链接停在入职准备：只给指路卡，轮次下拉留不可选占位，唯一一场会面也能选", async () => {
@@ -385,16 +384,17 @@ test("面试作战的旧链接停在入职准备：只给指路卡，轮次下�
   const props = { notes: [meeting, onboarding], today: "2026-12-10", initialPath: onboarding.path, catalog, onOpen() {}, onOpenWiki() {}, onOpenCard() {}, onOpenAsset() {} };
   const moved = renderToStaticMarkup(createElement(InterviewSession, { ...props, onOpenOnboarding: (path) => opened.push(path) }));
   assert.match(moved, /入职准备已单独放进左栏「入职」/);
-  assert.doesNotMatch(moved, /onboarding-catalog/);
+  assert.doesNotMatch(moved, /onboarding-tabs/);
   const options = [...moved.matchAll(/<option([^>]*)>([^<]*)<\/option>/g)].map((match) => [match[2], /disabled/.test(match[1]), /selected/.test(match[1])]);
   assert.deepEqual(options, [["入社準備", true, true], ["2026-11-20 · 最終面接", false, false]]);
   // 没接到一级页的调用方（旧版外壳、测试）仍然看到完整的入职准备。
-  assert.match(renderToStaticMarkup(createElement(InterviewSession, props)), /onboarding-catalog/);
+  assert.match(renderToStaticMarkup(createElement(InterviewSession, props)), /onboarding-tabs/);
 });
 
 test("一级页不接回答卡浮层：回答库引用按普通双链打开那一节", async () => {
   const { default: OnboardingSession } = await loadAppModule("app/onboarding-session.tsx", { globals: { window: { location: { search: "", pathname: "/onboarding" } } } });
-  const doc = parseInterviewPrepDoc(note(BODY.replace("1. [[入职分册_01_全体像|先读全体像]]", "1. [[入职分册_01_全体像|先读全体像]]\n2. [[面接標準回答集#p27 自己紹介]]")), []);
+  // 总览的「现在办」展开后是原句，里面的回答库引用照常渲染。
+  const doc = parseInterviewPrepDoc(note(BODY.replace("- 办一件事。", "- 办一件事：先看 [[面接標準回答集#p27 自己紹介]]。")), []);
   const render = (extra) => renderToStaticMarkup(createElement(OnboardingSession, { doc, today: "2026-12-10", onOpen() {}, onOpenWiki() {}, contextPicker: null, companyAction: null, ...extra }));
   assert.match(render({ onOpenCard() {} }), /class="prep-doc-ref card"/, "面试作战里仍是卡片");
   const plain = render({});
@@ -411,4 +411,56 @@ test("一级页选哪一份：默认那份写进地址；地址里那份不见�
   assert.deepEqual(onboardingChoice([a, b], "C.md", false), { item: null, waiting: true, pin: null, dropPage: false }, "旧快照里还没有新写的那份，先等");
   assert.deepEqual(onboardingChoice([], "", false), { item: null, waiting: false, pin: null, dropPage: false });
   assert.deepEqual(onboardingChoice([a], "", false), { item: a, waiting: false, pin: "A.md", dropPage: false }, "没指名时旧快照也能先开排第一的");
+});
+
+test("总览用的视图：分册编号与短名、现在办的标题、现在读的路线、待问挂到分册", () => {
+  const body = BODY
+    .replace("- 办一件事。", [
+      "1. **答复内定**，期限 12 月 23 日：[[テスト_内定|内定答复]]。",
+      "2. 承诺之后**検収**（けんしゅう）材料，以公司通知为准。",
+      "3. 装好 PHP 和 Composer，跑通空项目。",
+    ].join("\n"))
+    .replace("1. [[入职分册_01_全体像|先读全体像]]", [
+      "1. [[入职分册_02_技術|技术证据]]：先知道用什么写的。",
+      "2. [[面接標準回答集#自己紹介]]：不是分册，不进路线。",
+      "3. 再读 [[20_求職/Test/入职准备/入职分册_01_全体像|全体像]]：有一张全图，细节见[[入职分册_02_技術|第 2 册]]。",
+      "4. [[入职分册_02_技術|技术证据]]：重复的只排一次。",
+    ].join("\n"))
+    .replace("[[20_求職/Test/入职准备/入职分册_01_全体像\\|全体像]]", "[[20_求職/Test/入职准备/入职分册_01_全体像\\|全体像：一条稿件的旅程]]")
+    .replace("| 评价时点 | 官网没写 |", "| 评价时点 | 见 [[入职分册_02_技術\\|第 2 册]] 和 [[入职分册_01_全体像\\|第 1 册]]、[[入职分册_02_技術\\|第 2 册]] |")
+    .replace("| 座位 | | 窗边 |", "| 座位 | [[入职分册_01_全体像\\|第 1 册]]、[[别的笔记]] | 窗边 |");
+  const view = prepOnboardingView(parseInterviewPrepDoc(note(body), []));
+  assert.deepEqual(view.broken, []);
+  assert.deepEqual(view.chapterGroups.flatMap((group) => group.chapters.map((chapter) => [chapter.id, chapter.number, chapter.short, chapter.subtitle])), [
+    ["入职分册_01_全体像", 1, "全体像", "一条稿件的旅程"],
+    ["入职分册_02_技術", 2, "技术证据", ""],
+  ]);
+  // 加粗后紧跟读音的是注音底字，不当标题；没有加粗时取第一个全角标点之前。
+  assert.deepEqual(view.todoItems.map((item) => item.title), ["答复内定", "承诺之后検収", "装好 PHP 和 Composer"]);
+  assert.equal(view.todoItems[0].blocks[0].kind, "paragraph");
+  assert.equal(view.todoItems[0].inline, view.todoItems[0].blocks[0].inline);
+  assert.equal(todoTitle([{ kind: "text", text: "没有标点的一句" }]), "没有标点的一句");
+  assert.deepEqual(view.readingRoute, [
+    { chapterId: "入职分册_02_技術", reason: "先知道用什么写的。" },
+    { chapterId: "入职分册_01_全体像", reason: "有一张全图，细节见第 2 册。" },
+  ]);
+  assert.deepEqual(view.asks.map((ask) => [ask.id, ask.chapters]), [["Q03", []], ["Q02", ["入职分册_01_全体像"]], ["Q01", ["入职分册_02_技術", "入职分册_01_全体像"]]]);
+  assert.deepEqual(Object.entries(view.asksByChapter).map(([id, asks]) => [id, asks.map((ask) => ask.id)]), [
+    ["入职分册_01_全体像", ["Q02", "Q01"]], ["入职分册_02_技術", ["Q01"]],
+  ]);
+  assert.deepEqual(askChapterTally(view), [{ chapterId: "入职分册_01_全体像", count: 2 }, { chapterId: "入职分册_02_技術", count: 1 }]);
+  // 「现在问」按场合先后取第一个还有没问的：入社前的 Q03。
+  assert.deepEqual(currentAskGroup(view.asks).asks.map((ask) => ask.id), ["Q03"]);
+  assert.equal(currentAskGroup(view.asks).when, "入社前");
+  assert.equal(currentAskGroup(view.asks.filter((ask) => ask.id === "Q02")), null, "全部问完时没有这一块");
+  // 下一册按组顺序走，跨组时标出来。
+  assert.deepEqual(adjacentOnboardingChapter(view, "入职分册_01_全体像", 1), { chapter: view.chapterGroups[1].chapters[0], crossesGroup: true });
+  assert.equal(adjacentOnboardingChapter(view, "入职分册_02_技術", 1), null);
+  assert.equal(adjacentOnboardingChapter(view, "不存在", 1), null);
+  // 时间轴：已过的收成一个数，往后的带离今天和离上一个的天数。
+  const track = milestoneTrack(view.milestones, "2026-12-10");
+  assert.deepEqual(track.past.map((item) => item.date), ["2026-12-01"]);
+  assert.deepEqual(track.upcoming.map((item) => [item.milestone.date, item.days, item.gap]), [["2026-12-20", 10, 10]]);
+  const later = milestoneTrack([...view.milestones, { date: "2027-01-05", title: [], note: [] }], "2026-12-20");
+  assert.deepEqual(later.upcoming.map((item) => [item.days, item.gap]), [[0, 0], [16, 16]]);
 });

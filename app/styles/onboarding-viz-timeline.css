@@ -1,0 +1,140 @@
+/*
+ * 年表（timeline）。颜色只用 --v2-*、分类色 var(--cat)；类别名和条数都直接写在图例和泳道头上，
+ * 类型另有形状（data-mark），两说用「空心点＋虚线圈」、能进分册用「外环」区分：不靠颜色也读得出。
+ * 横坐标由组件写成 --x（0..1），左右各留 --ob-tl-pad，首尾的点不会半个露在外面。
+ */
+
+.ob-tl { --ob-tl-pad: 10px; --ob-tl-hole: var(--surface-raised-solid, var(--surface)); position: relative; min-width: 0; }
+.ob-tl > .ob-viz-legend { margin: 0 0 6px; }
+
+.ob-tl-plot { position: relative; }
+/* 泳道之间一条细线：泳道头属于它下面的那条轨道，不能看着像挂在上一条的底线下面。 */
+.ob-tl-lane + .ob-tl-lane { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--v2-line, var(--line-cool)); }
+
+/* 泳道头：名字、条数、各类型的条数。类型名用文字色，颜色只在旁边的小圆点上。 */
+.ob-tl-lane-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px;
+  color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.55;
+}
+.ob-tl-lane-name { color: var(--v2-ink, var(--ink)); font-size: .875rem; font-weight: 650; }
+.ob-tl-lane-count { font-variant-numeric: tabular-nums; }
+.ob-tl-tally { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; }
+.ob-tl-tally > span { display: inline-flex; align-items: center; gap: 4px; }
+.ob-tl-tally b { color: var(--v2-ink, var(--ink)); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 泳道 48px：底线在离底 10px 处，第 0 层的点压在底线上，往上每层 8px。 */
+.ob-tl-track { position: relative; height: 48px; }
+.ob-tl-track::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 10px;
+  border-bottom: 1px solid var(--v2-line, var(--line-cool));
+}
+.ob-tl-gridline {
+  position: absolute; top: 2px; bottom: 10px;
+  left: calc(var(--ob-tl-pad) + (100% - 2 * var(--ob-tl-pad)) * var(--x));
+  border-left: 1px dotted var(--v2-line, var(--line-cool));
+}
+
+/*
+ * 点的宽高写成变量（形状见下面的 data-mark）：按宽居中在横坐标上，按高居中在原来 9px 圆点的中心，换了形状也压在同一条底线上。
+ */
+.ob-tl-dot {
+  --ob-tl-w: 9px; --ob-tl-h: 9px;
+  position: absolute; z-index: 1;
+  left: calc(var(--ob-tl-pad) + (100% - 2 * var(--ob-tl-pad)) * var(--x));
+  bottom: calc(6px + var(--lv, 0) * 8px + (9px - var(--ob-tl-h)) / 2);
+  width: var(--ob-tl-w); height: var(--ob-tl-h); margin: 0 0 0 calc(var(--ob-tl-w) / -2); padding: 0;
+  border: 1.5px solid var(--cat, var(--v2-muted, var(--text-tertiary)));
+  border-radius: 50%;
+  background: var(--cat, var(--v2-muted, var(--text-tertiary)));
+  cursor: pointer;
+  transition: scale .12s ease;
+}
+/*
+ * 两说：空心（中间挖成底色，底线不会从点里穿过去），外加一圈虚线。虚线圈固定成圆，不随形状变：它只表示「两说」。
+ * 虚线圈不接鼠标：它比点大，邻点贴近时悬停、点击要落到邻点自己身上。圈的直径和外环的宽度与 Timeline.tsx 的撞点计算一致。
+ */
+.ob-tl-dot[data-shape="hollow"] { background: var(--ob-tl-hole); }
+.ob-tl-dot[data-shape="hollow"]::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; translate: -50% -50%;
+  box-sizing: border-box; border: 1px dashed var(--cat, var(--v2-muted, var(--text-tertiary))); border-radius: 50%;
+  pointer-events: none;
+}
+/* 能点进分册：多一圈 accent 外环（accent 只给可点的东西）。 */
+.ob-tl-dot[data-link] { box-shadow: 0 0 0 1.5px var(--ob-tl-hole), 0 0 0 3px var(--v2-accent, var(--teal)); }
+/* 点很少时写在点上方的年月。 */
+.ob-tl-dot-label {
+  position: absolute; white-space: nowrap; pointer-events: none;
+  left: calc(var(--ob-tl-pad) + (100% - 2 * var(--ob-tl-pad)) * var(--x));
+  bottom: calc(18px + var(--lv, 0) * 8px); transform: translateX(-50%);
+  color: var(--v2-ink, var(--ink)); font-size: .75rem; line-height: 1.4; font-variant-numeric: tabular-nums;
+}
+/* 放大用独立的 scale 属性：菱形、斜条本身用 rotate 转过，两者叠加，不互相顶掉。 */
+.ob-tl-dot:hover, .ob-tl-dot:focus-visible, .ob-tl-dot[aria-pressed="true"] { z-index: 2; scale: 1.4; }
+/* 外壳的 .session-v2 :is(button, …):focus-visible 是 (0,3,0)，带上 .ob-tl 和元素名才压得过，焦点框才贴着点。 */
+.ob-tl button.ob-tl-dot:focus-visible { outline: 2px solid var(--v2-accent, var(--teal)); outline-offset: 3px; }
+.ob-tl-dot[aria-pressed="true"] { outline: 1.5px solid var(--v2-ink, var(--ink)); outline-offset: 2px; }
+
+.ob-tl-axis {
+  position: relative; height: 20px;
+  color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+.ob-tl-axis span {
+  position: absolute; top: 1px; white-space: nowrap;
+  left: calc(var(--ob-tl-pad) + (100% - 2 * var(--ob-tl-pad)) * var(--x));
+  transform: translateX(-50%);
+}
+.ob-tl-axis span[data-edge="start"] { transform: translateX(calc(-1 * var(--ob-tl-pad))); }
+.ob-tl-axis span:is([data-edge="start"], [data-edge="end"]) { color: var(--v2-ink, var(--ink)); font-weight: 600; }
+
+/* 图例、泳道头、托盘里的小记号，和图上的点同一套画法（同样的宽高变量和 data-mark）。 */
+.ob-tl-glyph {
+  --ob-tl-w: 9px; --ob-tl-h: 9px;
+  display: inline-block; flex: none; width: var(--ob-tl-w); height: var(--ob-tl-h); box-sizing: border-box;
+  border: 1.5px solid var(--cat, var(--v2-muted, var(--text-tertiary))); border-radius: 50%;
+  background: var(--cat, var(--v2-muted, var(--text-tertiary)));
+}
+/*
+ * 类型的形状（序号和分类色相同，见 Timeline.tsx 的 timelineMark）：圆、方、菱、竖条、横条、斜条，第 7 类起是小圆点。
+ * 只用宽高、圆角和旋转：能点的外环是 box-shadow、两说的虚线圈是 ::after，用 clip-path 会一起被裁掉。
+ * 方块和菱形比圆点小 1px，看起来才和圆点一样大。
+ */
+:is(.ob-tl-dot, .ob-tl-glyph)[data-mark="square"] { --ob-tl-w: 8px; --ob-tl-h: 8px; border-radius: 1.5px; }
+:is(.ob-tl-dot, .ob-tl-glyph)[data-mark="diamond"] { --ob-tl-w: 8px; --ob-tl-h: 8px; border-radius: 1.5px; rotate: 45deg; }
+:is(.ob-tl-dot, .ob-tl-glyph)[data-mark="vbar"] { --ob-tl-w: 6px; --ob-tl-h: 11px; border-radius: 1.5px; }
+:is(.ob-tl-dot, .ob-tl-glyph)[data-mark="hbar"] { --ob-tl-w: 13px; --ob-tl-h: 6px; border-radius: 1.5px; }
+:is(.ob-tl-dot, .ob-tl-glyph)[data-mark="slash"] { --ob-tl-w: 13px; --ob-tl-h: 5px; border-radius: 2.5px; rotate: -45deg; }
+:is(.ob-tl-dot, .ob-tl-glyph)[data-mark="dot"] { --ob-tl-w: 6px; --ob-tl-h: 6px; }
+.ob-tl-glyph[data-shape="hollow"] { background: transparent; outline: 1px dashed var(--cat, var(--v2-muted, var(--text-tertiary))); outline-offset: 2px; }
+.ob-tl-glyph[data-link] { box-shadow: 0 0 0 1.5px var(--ob-tl-hole), 0 0 0 3px var(--v2-accent, var(--teal)); margin: 0 2px; }
+.ob-tl .ob-viz-key-name { display: inline-flex; align-items: center; gap: 6px; }
+/* 图例里关掉的类型：记号变空心（名字另有删除线），和其他图例的色块同一种表示。 */
+.ob-tl button.ob-viz-key[aria-pressed="false"] .ob-tl-glyph { background: transparent; }
+
+/* 年份没写的：放在轴下，一行排开。 */
+.ob-tl-tray {
+  display: flex; align-items: baseline; gap: 6px 12px; margin-top: 6px; padding-top: 8px;
+  border-top: 1px dashed var(--v2-line, var(--line-cool));
+}
+.ob-tl-tray-label { flex: none; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; }
+.ob-tl-tray ul { display: flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+/* 托盘项是 button：带上 .ob-tl，外壳的 .session-v2 :is(button, select) (0,1,1) 才不会把字号换成正文的。 */
+.ob-tl .ob-tl-tray-item {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 0 10px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 999px;
+  background: transparent; color: var(--v2-ink, var(--ink)); font: inherit; font-size: .8125rem; line-height: 1.75; cursor: pointer;
+}
+.ob-tl-tray-item[data-link] { border-color: var(--v2-accent, var(--teal)); }
+.ob-tl-tray-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-tl-tray-item:hover, .ob-tl-tray-item[aria-pressed="true"] { background: var(--surface-sunken); }
+
+.ob-tl .ob-viz-tip { max-width: min(360px, 90%); }
+.ob-tl-tip-event { display: block; }
+.ob-tl .ob-viz-tip small.ob-tl-tip-action { margin-top: 2px; color: var(--v2-accent, var(--teal)); }
+
+@media (forced-colors: active) {
+  .ob-tl-dot, .ob-tl-glyph { forced-color-adjust: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-tl-dot { transition: none; }
+}

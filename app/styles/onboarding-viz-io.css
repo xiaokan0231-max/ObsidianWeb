@@ -1,0 +1,131 @@
+/*
+ * 进出图。颜色只用 --v2-*、--surface-*、--text-*：深浅两套主题靠同名变量切换。
+ * 组件按行数排 grid（连线的纵坐标按半行的百分比写，和节点对齐），行高、列宽用这里的变量：
+ * --ob-io-row 一行多高，--ob-io-node／--ob-io-wire／--ob-io-center 是对方、连线、本册三种栏宽。
+ * 颜色之外的区分：能点的节点是按钮，带 accent 框和「›」；本册是粗框加底色加「本册」两字；连线一律带箭头。
+ */
+
+/* 容器查询量的是祖先：紧凑版按图框有多宽换排法，所以在图外面包一层。 */
+.ob-io-frame { min-width: 0; container: ob-io / inline-size; }
+
+/*
+ * 正文版：连线要放得下线上文字（最多 18 字），所以连线比节点分得多：对方的名字短，传的东西长。
+ * 本册那块有上限：只有一侧时（只有「出」），剩下的宽度给连线和节点，不让中间块独占一大片。
+ */
+.ob-io {
+  --ob-io-row: 44px;
+  --ob-io-node: minmax(96px, .8fr);
+  --ob-io-wire: minmax(64px, 1.2fr);
+  --ob-io-center: minmax(84px, 132px);
+  display: grid;
+  column-gap: 0;
+  align-items: center;
+  min-width: 0;
+  font-size: .8125rem;
+}
+/*
+ * 紧凑版（封面、产品主题页的卡片）：卡片只有约 300px，连线不写字、按比例收窄，宽度尽量留给对方的名字。
+ * 线上文字照样在页面里，只是收起来；图框宽到放得下时（封面整栏）由后面的容器查询放出来。
+ */
+.ob-io[data-compact] {
+  --ob-io-row: 36px;
+  --ob-io-node: minmax(0, 1fr);
+  --ob-io-wire: minmax(16px, .3fr);
+  --ob-io-center: minmax(60px, .45fr);
+  font-size: .75rem;
+}
+.ob-io[data-compact] .ob-io-label { display: none; }
+
+.ob-io-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.ob-io-head {
+  display: flex; align-items: baseline; gap: 6px; align-self: start;
+  min-width: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; line-height: 18px; white-space: nowrap;
+}
+.ob-io-head b { color: var(--v2-ink, var(--ink)); font-weight: 650; }
+.ob-io-head span { font-variant-numeric: tabular-nums; }
+.ob-io-head[data-side="center"] { justify-content: center; }
+
+/* ── 节点 ─────────────────────────────────────────────────────────────── */
+
+/*
+ * 不能点的对方（读者、印刷所这类不在分册里的）：无框、凹底。能点的：accent 实线框、透明底，正文版再加「›」。
+ * 两种靠框和底色的形状区分，不只靠框的颜色。
+ */
+.ob-io-node {
+  display: flex; align-items: center; gap: 4px;
+  min-width: 0; height: calc(100% - 8px); padding: 0 10px;
+  border: 1px solid transparent; border-radius: 6px;
+  background: var(--surface-sunken); color: var(--v2-ink, var(--ink));
+  font: inherit; text-align: left;
+}
+.ob-io[data-compact] .ob-io-node { height: calc(100% - 6px); padding: 0 5px; }
+button.ob-io-node { border-color: var(--v2-accent, var(--teal)); background: transparent; cursor: pointer; }
+button.ob-io-node:hover { background: var(--surface-sunken); }
+button.ob-io-node:focus-visible { outline: 2px solid var(--v2-accent, var(--teal)); outline-offset: 2px; }
+.ob-io-node[data-more] { justify-content: center; border-color: var(--v2-line, var(--line-cool)); border-style: dashed; background: transparent; color: var(--v2-muted, var(--text-tertiary)); font-variant-numeric: tabular-nums; }
+
+/*
+ * 行高 44 的版本（正文版、整栏宽的封面版）节点框有 36px 高：长名折两行，两行等长，不让最后一个字单独掉下去。
+ * 卡片里的紧凑版框只有 30px 高，名字只写一行、放不下就整段省略（节点的 title 有全名）：
+ * 折两行再截断会出现「…原有…」，两行字还挤在框里贴着上下边。
+ */
+.ob-io-name {
+  display: -webkit-box; flex: 1 1 auto; min-width: 0; overflow: hidden;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance;
+}
+.ob-io[data-compact] .ob-io-name { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.ob-io-go { flex: none; color: var(--v2-accent, var(--teal)); font-weight: 650; }
+
+/* 本册：粗框、凹底、上面写「本册」。不用 accent：accent 留给能点的节点。 */
+.ob-io-center {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  align-self: stretch; min-width: 0; margin: 4px 0; padding: 8px 10px;
+  border: 1.5px solid var(--v2-ink, var(--ink)); border-radius: 8px;
+  background: var(--surface-sunken); text-align: center;
+}
+/*
+ * 不在任意字符处折：带连字符的英文产品名只在连字符后折，不把最后一个字母单独挤到下一行。
+ * 放不下一行时两行等长：「記事管理システム」折成「記事管理／システム」，不把片假名词的末两个字单独甩到第二行。
+ * 短的汉字词（组件按文字种类切出来的 .ob-io-word）整个不折：「受付票DB」只在「受付票」和「DB」之间折。
+ * 一个词比整块还宽时才在词中间断（overflow-wrap），总比溢出框外好。
+ */
+.ob-io-center strong { font-size: .875rem; font-weight: 650; line-height: 1.35; overflow-wrap: break-word; text-wrap: balance; }
+.ob-io-word { word-break: keep-all; }
+.ob-io[data-compact] .ob-io-center { padding: 6px 4px; }
+.ob-io[data-compact] .ob-io-center strong { font-size: .75rem; }
+.ob-io-center small { color: var(--v2-muted, var(--text-tertiary)); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+
+/*
+ * 封面那种整栏宽的框：三栏照正文版的比例伸满图框，线上写出传的是什么，右边不再空出一大片；
+ * 行高回到 44，节点名也像正文版一样可以折两行。放在紧凑版各条规则后面：选择器一样具体，靠先后压过它们。
+ */
+@container ob-io (min-width: 520px) {
+  .ob-io[data-compact] {
+    --ob-io-row: 44px;
+    --ob-io-node: minmax(96px, .8fr);
+    --ob-io-wire: minmax(64px, 1.2fr);
+    --ob-io-center: minmax(84px, 132px);
+  }
+  .ob-io[data-compact] .ob-io-label { display: block; }
+  .ob-io[data-compact] .ob-io-node { padding: 0 10px; }
+  .ob-io[data-compact] .ob-io-name { display: -webkit-box; white-space: normal; }
+}
+
+/* ── 连线和线上文字 ───────────────────────────────────────────────────── */
+
+.ob-io-wire { align-self: stretch; width: 100%; height: 100%; overflow: visible; color: var(--v2-muted, var(--text-tertiary)); }
+.ob-io-wire line { stroke: currentColor; stroke-width: 1.25; }
+/* 折起来的「+n」连的是好几个对方：虚线。 */
+.ob-io-wire line[data-more] { stroke-dasharray: 3 3; }
+
+/* 线上文字压在连线上方，不压线：行高 44 里线在 22，字占 4–20。 */
+.ob-io-label {
+  align-self: start; min-width: 0; margin-top: 4px; padding: 0 8px;
+  overflow: hidden; color: var(--text-secondary, var(--v2-muted, var(--text-tertiary)));
+  font-size: .75rem; line-height: 16px; text-align: center; text-overflow: ellipsis; white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .ob-io-wire line { stroke: CanvasText; }
+}

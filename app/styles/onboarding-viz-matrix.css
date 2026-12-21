@@ -1,0 +1,210 @@
+/*
+ * 对照矩阵（viz:matrix）。外框、说明框的公共样式在 onboarding-viz.css。
+ * 四档的画法：实心 accent、accent 斜纹、深色圆点、虚线空心。形状和填法各不相同，块里还写着档名首字，
+ * 黑白打印、色弱都分得开；颜色只用 --v2-* 和页面底色，深浅两套主题自动跟着换。
+ */
+
+.ob-matrix {
+  --mx-accent: var(--v2-accent, var(--teal));
+  --mx-ink: var(--v2-ink, var(--ink));
+  --mx-muted: var(--v2-muted, var(--text-tertiary));
+  --mx-line: var(--v2-line, var(--line-cool));
+  /* 吸左的行头要盖住横向滚过去的格子，底色取页面的凸起面（入职页的正文底色）。 */
+  --mx-bg: var(--ob-matrix-bg, var(--surface-raised-solid));
+  --mx-token: 20px;
+  --mx-token-gap: 4px;
+  --mx-row: 32px;
+  /* 行头最窄、最宽：维度列放下以后剩的宽度先给行头，到最宽为止，再多的才分给维度列。 */
+  --mx-head: 10.5rem;
+  --mx-head-max: 16rem;
+  position: relative;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ob-matrix-scroll { min-width: 0; overflow-x: auto; overflow-y: hidden; border-radius: 4px; }
+.ob-matrix-scroll:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
+
+/*
+ * 列宽交给自动表格布局，按优先级分：
+ * 1. 维度列的表头和格里的小块都不折行，最少也要整行放下（「语言 / 框架」这类列名不拆成两行，一格的两个小块不竖叠）；
+ * 2. 剩下的宽度先给行头：行头列写了宽度 --mx-head-max，自动布局会先把它从最窄（--mx-head）撑到这个宽，
+ *    案例的括注（用了哪些产品）就不必截断；
+ * 3. 再多的按内容比例分给维度列。
+ * 容器窄到第 1 条都做不到时，组件给根加 data-fit="tight"（见 Matrix.tsx 的 useTightFit），换成下面的紧凑排法；
+ * 紧凑排法还放不下就整张表横向滚动，行头吸在左边。
+ */
+.ob-matrix-table {
+  width: 100%;
+  min-width: calc(var(--mx-head) + 1rem + var(--mx-cols, 4) * 3.25rem);
+  table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+.ob-matrix-table :is(th, td) { padding: 0 6px; text-align: left; font-weight: 400; vertical-align: middle; }
+.ob-matrix-table thead th {
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--mx-line);
+  color: var(--mx-muted); font-size: .75rem; font-weight: 600; line-height: 1.35;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.ob-matrix-corner { width: var(--mx-head-max); }
+.ob-matrix-table tbody tr:not(.ob-matrix-group) > * { height: var(--mx-row); }
+.ob-matrix-table tbody tr + tr > * { border-top: 1px solid color-mix(in oklab, var(--mx-line) 55%, transparent); }
+.ob-matrix-table tbody[data-break] > tr:first-child > * { border-top: 1px solid var(--mx-line); }
+
+/* 两张表拼成一张时，第二张从这一列起：竖线分开，读者看得出原本是两张表。 */
+.ob-matrix-table [data-part-start] { box-shadow: inset 2px 0 0 var(--mx-line); padding-left: 10px; }
+
+/* 行头吸左。 */
+.ob-matrix-corner, .ob-matrix-row {
+  position: sticky; left: 0; z-index: 1;
+  background: var(--mx-bg);
+  box-shadow: inset -1px 0 0 var(--mx-line);
+}
+.ob-matrix-row { padding-right: 10px; }
+/*
+ * 行头内容不撑列宽：contain: inline-size 让它对自动表格布局只报 --mx-head 这个最窄值，
+ * 列实际多宽由上面的分配决定，再长的行名也压不住维度列；排版时照常铺满整格。
+ */
+.ob-matrix-row-text, .ob-matrix-link { display: flex; align-items: baseline; gap: 6px; min-width: var(--mx-head); overflow: hidden; contain: inline-size; }
+/* 名字不参与收缩（按比例收缩会让名字也被削掉零点几像素，冒出省略号），只在比整格还长时截断；
+   括注（案例用了哪些产品）占剩下的位置，放不下就省略，全文在行头的悬停里。 */
+.ob-matrix-row-label { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-matrix-row-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mx-muted); font-size: .6875rem; }
+
+/* 带 .ob-matrix 前缀：外壳的 .session-v2 :is(button) { color: inherit } 会盖掉单个类名。 */
+.ob-matrix .ob-matrix-link {
+  width: 100%; padding: 2px 0; border: 0; background: transparent;
+  color: var(--mx-accent); font: inherit; text-align: left; cursor: pointer;
+}
+.ob-matrix-link:hover .ob-matrix-row-label { text-decoration: underline; text-underline-offset: 3px; }
+.ob-matrix-link:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 1px; border-radius: 3px; }
+.ob-matrix-num {
+  flex: none; align-self: center; padding: 0 5px;
+  border: 1px solid var(--mx-accent); border-radius: 999px;
+  font-size: .6875rem; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+
+/* 段首的组名（「案例：…」的「案例」）。横向滚动时组名跟着行头留在左边。 */
+.ob-matrix-group th { padding: 8px 6px 2px; color: var(--mx-muted); font-size: .75rem; font-weight: 650; }
+.ob-matrix-group-name { position: sticky; left: 6px; display: inline-flex; align-items: baseline; gap: 6px; }
+.ob-matrix-group-name small { font-size: .6875rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* ── 格里的小块 ───────────────────────────────────────────────────────── */
+
+/* 一格的几段横排、不折行：竖叠会把行撑高，右上角的点也会压到下一段上。 */
+.ob-mx-tokens { display: inline-flex; flex-wrap: nowrap; gap: var(--mx-token-gap); vertical-align: middle; }
+.ob-mx-token {
+  position: relative; display: inline-grid; place-items: center; flex: none; box-sizing: border-box;
+  min-width: var(--mx-token); height: var(--mx-token); padding: 0 3px;
+  border-radius: 4px;
+  color: var(--mx-ink); font-size: .75rem; font-style: normal; font-weight: 700; line-height: 1;
+}
+/* 第 1 档：实心 accent，字用页面底色（浅色主题近白、深色主题近黑），两套都在 6.5:1 以上。 */
+.ob-mx-token[data-tier="0"] { background: var(--mx-accent); color: var(--mx-bg); }
+/* 第 2 档：accent 斜纹加实线框；字描一圈底色，压在斜纹上也读得清。 */
+.ob-mx-token[data-tier="1"] {
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--mx-accent) 50%, transparent) 0 1.5px, transparent 1.5px 4.5px);
+  box-shadow: inset 0 0 0 1.5px var(--mx-accent);
+  text-shadow: 0 0 2px var(--mx-bg), 0 0 2px var(--mx-bg), 0 0 1px var(--mx-bg);
+}
+/* 第 3 档：深色圆点。圆形本身就和方块不同，不必靠颜色分。 */
+.ob-mx-token[data-tier="2"] { border-radius: 50%; padding: 0; width: var(--mx-token); background: var(--mx-ink); color: var(--mx-bg); }
+/* 第 4 档：虚线空心。 */
+.ob-mx-token[data-tier="3"] { border: 1.5px dashed var(--mx-muted); }
+.ob-mx-token[data-tier="other"] { border: 1px solid var(--mx-line); }
+/* 不在图例里的写法：点线框，照抄前两个字。 */
+.ob-mx-token[data-tier="unknown"] { border: 1px dotted var(--mx-muted); color: var(--mx-muted); font-size: .6875rem; font-weight: 500; }
+
+/*
+ * 有附注（云厂商名这类括注）：右上角一个小点，悬停看内容；图例里的 .ob-mx-note-key 是同一个点。
+ * 点连同底色描边向右伸出 4.5px：带点的段和后一段之间多留 3px，点才不会贴到后一段上，看得出属于哪一段。
+ */
+.ob-mx-token[data-note]::after, .ob-mx-note-key::after {
+  content: ""; position: absolute; top: -3px; right: -3px;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--mx-ink); box-shadow: 0 0 0 1.5px var(--mx-bg);
+}
+.ob-mx-token[data-note]:not(:last-child) { margin-right: 3px; }
+/* 图例里只画那个点，放在和小块同样大的位置上，和其他图例项的记号对齐。 */
+.ob-mx-note-key { position: relative; display: inline-block; flex: none; width: var(--mx-token); height: var(--mx-token); vertical-align: middle; }
+.ob-mx-note-key::after { top: 50%; right: auto; left: 50%; translate: -50% -50%; }
+
+/* 「—」：浅色空格，不是 0 档，也不是一个叫「—」的值。 */
+.ob-mx-blank, .ob-matrix-table td[data-blank]::before {
+  content: ""; display: inline-block; flex: none; vertical-align: middle;
+  width: var(--mx-token); height: var(--mx-token); border-radius: 4px;
+  /* 正文色调得很淡：浅色主题是浅灰，深色主题比底色略亮，两边都比任何一档的小块弱。 */
+  background: color-mix(in oklab, var(--mx-ink) 8%, transparent);
+}
+
+/* ── 图例 ─────────────────────────────────────────────────────────────── */
+
+/*
+ * 每档一项：小块在左，右边第一行档名和次数，第二行是图例表里的说明，写全、不截断。
+ * 带说明的档平分宽度（至少 12rem，放不下就换行）；「—」和角上的点这两项只有一行字，按内容占宽，把位置让给说明。
+ */
+.ob-matrix-legend {
+  display: flex; flex-wrap: wrap; gap: 8px 20px;
+  margin: 0; padding: 0; list-style: none;
+  color: var(--mx-muted); font-size: .8125rem; line-height: 1.5;
+}
+.ob-matrix-legend li { flex: 0 1 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; column-gap: 8px; min-width: 0; }
+.ob-matrix-legend li:has(> .ob-matrix-legend-desc) { flex: 1 1 12rem; }
+/*
+ * 档位以外的记号（「—」、角上的点、不在图例里）另起一行并排：跟在档位后面时，宽度一紧只剩最后一项被挤到下一行，像漏排。
+ * 换行靠一个占满整行的空伪元素（不是列表项，读屏不念）；封面版只有一行名字，照常接着排。
+ */
+.ob-matrix-legend:not([data-mode="cover"])::after { content: ""; flex: 0 0 100%; order: 1; }
+.ob-matrix-legend:not([data-mode="cover"]) li[data-extra] { order: 2; }
+.ob-matrix-legend li > :first-child { grid-row: span 2; align-self: start; margin-top: 1px; }
+.ob-matrix-legend-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.ob-matrix-legend-name { color: var(--mx-ink); }
+.ob-matrix-legend b { color: var(--mx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ob-matrix-legend-desc { font-size: .75rem; line-height: 1.45; }
+
+/* ── 说明框 ───────────────────────────────────────────────────────────── */
+
+.ob-matrix-tip { display: grid; gap: 4px; }
+.ob-matrix-tip small { margin-top: -4px; }
+.ob-matrix-tip-token { display: flex; align-items: center; gap: 6px; font-size: .75rem; }
+.ob-matrix-tip-token em { color: var(--mx-muted); font-style: normal; }
+.ob-matrix-tip[data-place="below"] { transform: translate(-50%, 8px); }
+.ob-matrix-tip[data-place="below"][data-align="start"] { transform: translate(0, 8px); }
+.ob-matrix-tip[data-place="below"][data-align="end"] { transform: translate(-100%, 8px); }
+
+/* 封面的紧凑版：行高、小块都缩一档，图例只留名字和次数；放不下时在框里上下滚，表头吸顶。 */
+/* 11 行 × 22px 加表头、组名约 290px，再加一行图例正好在 320px 上限里。 */
+.ob-matrix[data-mode="cover"] { --mx-token: 16px; --mx-row: 22px; gap: 8px; }
+.ob-matrix[data-mode="cover"] .ob-matrix-scroll { max-height: calc(var(--ob-viz-max-height, 320px) - 30px); overflow-y: auto; }
+.ob-matrix[data-mode="cover"] thead th { padding-top: 2px; padding-bottom: 4px; }
+.ob-matrix[data-mode="cover"] thead th { position: sticky; top: 0; z-index: 2; background: var(--mx-bg); }
+.ob-matrix[data-mode="cover"] .ob-matrix-corner { z-index: 3; }
+.ob-matrix[data-mode="cover"] .ob-mx-token { font-size: .6875rem; }
+.ob-matrix[data-mode="cover"] .ob-matrix-group th { padding: 2px 6px 0; line-height: 1.3; }
+.ob-matrix[data-mode="cover"] .ob-matrix-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.ob-matrix[data-mode="cover"] .ob-matrix-legend li > :first-child { grid-row: auto; margin-top: 0; }
+.ob-matrix[data-mode="cover"] .ob-matrix-legend-desc { display: none; }
+
+/*
+ * 紧凑排法：容器窄到默认排法要横向滚动时由组件打开（data-fit="tight"）。
+ * 行头不再优先拿宽度（回到最窄），表头可以在「/」或字间折行，小块缩一点、段间距收紧，仍然横排不竖叠。
+ */
+.ob-matrix[data-fit="tight"] { --mx-token-gap: 2px; }
+.ob-matrix[data-fit="tight"]:not([data-mode="cover"]) { --mx-token: 18px; }
+.ob-matrix[data-fit="tight"] .ob-matrix-table thead th { white-space: normal; }
+.ob-matrix[data-fit="tight"] .ob-matrix-corner { width: auto; }
+
+@media (forced-colors: active) {
+  .ob-mx-token, .ob-mx-blank, .ob-matrix-table td[data-blank]::before { forced-color-adjust: none; }
+}
+
+@media print {
+  .ob-matrix-scroll { overflow: visible; max-height: none; }
+  .ob-matrix-corner, .ob-matrix-row { position: static; }
+}

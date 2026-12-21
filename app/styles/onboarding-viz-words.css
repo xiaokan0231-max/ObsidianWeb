@@ -1,0 +1,126 @@
+/*
+ * 词卡（words）：正文原位的卡片墙、封面的紧凑卡、词库主题页的检索工具。
+ * 卡片一律 auto-fill minmax(240px, 1fr)：正文栏 878 宽时 3 列，词库页 1440 宽 4 列、1280 宽 3 列，不留整列空白。
+ * 误会卡靠删除线、箭头和「容易想成」标签区分，不靠颜色；推断的意思左侧一条虚线，和正文的推断段落同一种记号。
+ */
+
+.ob-words { min-width: 0; }
+
+/* ── 卡片墙 ───────────────────────────────────────────────────────────── */
+
+/* 卡顶对齐、不随同一行最高的那张拉高：误会卡带「容易想成」一块，比普通卡高出 100–200px，拉齐后普通卡下半截全是空的。 */
+.ob-words-wall {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; align-items: start;
+  margin: 0; padding: 0; list-style: none;
+}
+.ob-word {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  padding: 14px 16px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 8px;
+  color: var(--v2-ink, var(--ink)); font-size: .875rem; line-height: 1.65;
+}
+.ob-word p { margin: 0; }
+.ob-word-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.ob-word-term { font-size: 1.375rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.ob-word-reading { color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.5; }
+
+.ob-word [data-kind="infer"] { padding-left: 8px; border-left: 2px dashed var(--warning-line); }
+
+/* 小标签：「容易想成」「怎么分辨」「出处」这类列名，写在内容前面。 */
+.ob-word-tag {
+  display: inline-block; margin-right: 2px; padding: 0 5px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 4px;
+  color: var(--v2-muted, var(--text-tertiary)); font-size: .6875rem; line-height: 1.6; vertical-align: 1px; white-space: nowrap;
+}
+
+/* 误会卡：先划掉想错的意思，再用箭头引出报社里的意思。 */
+.ob-word-misread { display: grid; gap: 2px; padding: 8px 10px; border-radius: 6px; background: var(--surface-sunken); }
+.ob-word-wrong { color: var(--v2-muted, var(--text-tertiary)); }
+.ob-word-wrong del { text-decoration-thickness: 1.5px; }
+.ob-word-right { display: flex; align-items: baseline; gap: 6px; font-weight: 600; }
+.ob-word-right[data-kind="infer"] { padding-left: 8px; }
+.ob-word-arrow { flex: none; font-weight: 400; }
+
+.ob-word-note { color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6; }
+
+/* 例句一行，点开看全句；summary 本身就是例句，不另加「展开」二字。 */
+.ob-word-example { min-width: 0; }
+.ob-word-example summary {
+  display: block; overflow: hidden; color: var(--v2-muted, var(--text-tertiary));
+  font-size: .8125rem; line-height: 1.7; white-space: nowrap; text-overflow: ellipsis; list-style: none; cursor: pointer;
+}
+.ob-word-example summary::-webkit-details-marker { display: none; }
+.ob-word-example summary::before { content: "例"; display: inline-block; margin-right: 6px; padding: 0 4px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 4px; font-size: .6875rem; line-height: 1.5; vertical-align: 1px; }
+.ob-word-example[open] summary { white-space: normal; }
+.ob-word-example summary:focus-visible { outline: 2px solid var(--v2-accent, var(--teal)); outline-offset: 2px; border-radius: 2px; }
+
+/* 来源册 chip 紧跟正文，不压到卡底。 */
+.ob-word-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; padding-top: 4px; }
+.ob-word-chips .ob-viz-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── 封面：紧凑卡，4 列 ─────────────────────────────────────────────────── */
+
+.ob-words-compact {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px;
+  margin: 0; padding: 0; list-style: none;
+}
+/* 紧凑卡没有展开入口，读音截成省略号就读不全了：词旁放不下时读音整段换到词下面一行。 */
+.ob-words-compact li {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0;
+  padding: 5px 10px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 6px;
+}
+.ob-words-compact strong { flex: none; max-width: 100%; overflow: hidden; font-size: 1rem; font-weight: 650; line-height: 1.6; text-overflow: ellipsis; white-space: nowrap; }
+.ob-words-compact span { min-width: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
+.ob-words-compact-foot {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 12px; margin-top: 10px;
+  color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem;
+}
+
+/* ── 词库主题页：检索条、筛选、结果 ──────────────────────────────────────── */
+
+.ob-words-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+.ob-words-searchwrap { position: relative; flex: 1 1 360px; max-width: 560px; }
+.ob-words-search {
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 8px; background: var(--surface-raised-solid, var(--surface));
+  color: var(--v2-muted, var(--text-tertiary));
+}
+.ob-words-search:focus-within { border-color: var(--v2-accent, var(--teal)); box-shadow: 0 0 0 1px var(--v2-accent, var(--teal)); }
+.ob-words-search input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none;
+  background: transparent; color: var(--v2-ink, var(--ink)); font: inherit; font-size: 1rem;
+}
+.ob-words-search input::placeholder { color: var(--v2-muted, var(--text-tertiary)); }
+.ob-words-search button { padding: 2px 6px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.ob-words-search button:hover { background: var(--surface-sunken); color: var(--v2-ink, var(--ink)); }
+.ob-words-slash {
+  position: absolute; top: 50%; right: 12px; transform: translateY(-50%); pointer-events: none;
+  padding: 0 6px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 4px;
+  color: var(--v2-muted, var(--text-tertiary)); font: .75rem/1.6 ui-monospace, monospace;
+}
+.ob-words-count { color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem; font-variant-numeric: tabular-nums; }
+
+.ob-words-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
+.ob-words-filter-item { display: inline-flex; align-items: center; }
+/* preset／全部 与分类之间的竖线。 */
+.ob-words-filter-item[data-divider]::before { content: "┊"; margin: 0 8px 0 4px; color: var(--v2-muted, var(--text-tertiary)); }
+/* 筛选项是 button：带上 .ob-words，外壳的 .session-v2 :is(button, select) (0,1,1) 才不会把字号换成正文的。 */
+.ob-words .ob-words-filter {
+  padding: 2px 10px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 999px;
+  background: transparent; color: var(--v2-ink, var(--ink)); font: inherit; font-size: .8125rem; line-height: 1.7; cursor: pointer;
+}
+.ob-words-filter b { margin-left: 2px; color: var(--v2-muted, var(--text-tertiary)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ob-words .ob-words-filter:hover { background: var(--surface-sunken); }
+/* 当前筛选：accent 边框、加粗，另加 ✓，不只靠颜色。 */
+.ob-words .ob-words-filter[aria-pressed="true"] { border-color: var(--v2-accent, var(--teal)); background: var(--surface-sunken); color: var(--v2-accent, var(--teal)); font-weight: 650; }
+.ob-words-filter[aria-pressed="true"]::before { content: "✓ "; }
+.ob-words-filter[aria-pressed="true"] b { color: inherit; }
+
+.ob-words-empty {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; padding: 14px 16px;
+  border: 1px dashed var(--v2-line, var(--line-cool)); border-radius: 8px; color: var(--v2-muted, var(--text-tertiary));
+}
+
+@media print {
+  .ob-words-bar, .ob-words-filters { display: none !important; }
+  .ob-word { break-inside: avoid; }
+}

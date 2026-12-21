@@ -1,0 +1,119 @@
+/*
+ * 入职准备的分组主题页：页头一行，下面 12 栏栅格（栏间距 24）。
+ * 1440 宽时主区约 1126：8 栏 742、6 栏 551、4 栏 359；1280 宽时 8 栏约 636、4 栏约 306。
+ * 版式由 data-layout 决定：main＝主图 8 栏＋分册卡 4 栏竖排；wide＝主图 12 栏、卡在下面横排（词库检索，或本组不到 3 册）；
+ * none＝没有主图，卡排成网格、各带封面图；pending＝正文还没到，先按 main 出骨架；pending-wide 同理按 wide 出骨架。
+ * 颜色只用 --v2-* 和表面色：五个分组不靠颜色区分，accent 只给可点、当前和进度。
+ */
+
+.ob-hub { min-width: 0; }
+
+/* ── 页头 ─────────────────────────────────────────────────────────────── */
+
+.ob-hub-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 24px; }
+.ob-hub-head h2 { margin: 0; font-size: 1.375rem; font-weight: 650; line-height: 1.4; }
+.ob-hub-head h2:focus { outline: none; }
+.ob-hub-facts { display: flex; flex-wrap: wrap; margin: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.ob-hub-facts > span + span::before { content: "·"; margin: 0 8px; }
+/*
+ * 「继续读」靠右；节名长时截断，不把按钮挤到第二行去。
+ * 本页的按钮规则都带 .ob-hub：外壳的 .session-v2 :is(button, select) { font: inherit; color: inherit } 是 (0,1,1)，
+ * 单个类名压不过、打平又要看样式表加载顺序，字色字号会被换成正文的。
+ */
+.ob-hub .ob-hub-continue {
+  display: inline-flex; align-items: baseline; min-width: 0; max-width: min(100%, 560px); margin-left: auto; padding: 6px 14px;
+  border: 1px solid var(--v2-accent, var(--teal)); border-radius: 6px; background: transparent;
+  color: var(--v2-accent, var(--teal)); font-size: .875rem; font-weight: 600; line-height: 1.5; white-space: nowrap;
+}
+.ob-hub-continue > span { flex: none; }
+.ob-hub-continue > .ob-hub-continue-target { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 弹性盒里行首空格会被吞掉，箭头的间距用外边距给。 */
+.ob-hub-continue > .ob-hub-arrow { margin-left: 6px; }
+.ob-hub .ob-hub-continue:hover { background: var(--surface-sunken); }
+.ob-hub-empty { margin: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem; }
+
+/* ── 栅格 ─────────────────────────────────────────────────────────────── */
+
+.ob-hub-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.ob-hub-grid > * { grid-column: 1 / -1; min-width: 0; }
+/* wide、pending-wide、pending-grid、none：主图位和卡片都占满 12 栏，不用另写。 */
+.ob-hub:is([data-layout="main"], [data-layout="pending"]) .ob-hub-main { grid-column: span 8; }
+.ob-hub:is([data-layout="main"], [data-layout="pending"]) .ob-hub-cards { grid-column: span 4; }
+
+.ob-hub-figure { display: grid; gap: 6px; min-width: 0; }
+/* 副图：1 张占满 12 栏，2 张各 6 栏；单数时最后一张补满（跨列写在元素上）。 */
+.ob-hub-side { display: grid; grid-template-columns: repeat(var(--ob-hub-columns, 1), minmax(0, 1fr)); gap: 24px; align-items: start; }
+.ob-hub-side-cell { min-width: 0; }
+
+/* 骨架：只在第一次进组、正文还没到时出现，写明在读，不是一块空框。 */
+.ob-hub-skeleton {
+  display: grid; place-items: center; min-height: 240px; padding: 24px;
+  border: 1px dashed var(--v2-line, var(--line-cool)); border-radius: 8px; background: var(--surface-sunken);
+  color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem;
+}
+
+/* 图下的出处：小字，点了翻到表所在的页。 */
+.ob-hub-origin { margin: 0; font-size: .75rem; line-height: 1.6; }
+.ob-hub .ob-hub-origin button {
+  display: inline-flex; gap: 6px; max-width: 100%; padding: 2px 0; border: 0; background: transparent;
+  color: var(--v2-muted, var(--text-tertiary)); font: inherit; text-align: left;
+}
+.ob-hub-origin button > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-hub .ob-hub-origin button:hover { color: var(--v2-accent, var(--teal)); }
+
+/* ── 分册卡 ───────────────────────────────────────────────────────────── */
+
+.ob-hub-cards-title { margin: 0 0 8px; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-weight: 650; line-height: 1.5; }
+.ob-hub-cards ol { display: grid; grid-template-columns: repeat(var(--ob-hub-columns, 1), minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
+.ob-hub-cards[data-arrange="stack"] ol { gap: 12px; }
+
+.ob-hub-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 8px; }
+/*
+ * 读取失败的卡用虚线框，颜色之外再给一层区分；文字「读取失败」照写。
+ * 网格里不随邻卡拉高：拉高后虚线框里大半是空的，看着像一个没画出来的图位。
+ */
+.ob-hub-card[data-error] { align-self: start; border-style: dashed; }
+
+.ob-hub-card-open {
+  display: grid; gap: 4px; width: 100%; padding: 14px 16px; border: 0; border-radius: 7px;
+  background: transparent; color: inherit; font: inherit; text-align: left;
+}
+.ob-hub-card-open:hover { background: var(--surface-sunken); }
+/* 外壳给按钮的焦点框往外偏 4px，在卡里会压到邻卡，收进卡内。外壳那条是 (0,3,0)，这里要严格高过它，不靠加载顺序。 */
+.ob-hub button.ob-hub-card-open:focus-visible { outline-offset: -2px; }
+.ob-hub-card-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ob-hub-card-number { flex: none; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ob-hub-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; font-weight: 650; line-height: 1.5; }
+.ob-hub-card-minutes { flex: none; margin-left: auto; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* ○◐● 本身就是区分，读过的再用 accent 标进度。 */
+.ob-hub-card-dot { flex: none; color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem; line-height: 1; }
+.ob-hub-card:is([data-status="partial"], [data-status="done"]) .ob-hub-card-dot { color: var(--v2-accent, var(--teal)); }
+/* 一句话只占一行，悬停看全文；相关待问跟在同一行末尾，卡头高度一致，下面的图才对得齐。 */
+.ob-hub-card-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6; }
+.ob-hub-card-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-hub-card-asks { flex: none; margin-left: auto; font-size: .75rem; white-space: nowrap; }
+/*
+ * 竖排在 4 栏里时卡只有 306–359 宽，一行只装得下半句；主图通常比这一列卡高，多一行不会多出空白。
+ * 那里一句话放宽到两行：放得下时相关待问仍在同一行末尾，放不下才折到下一行靠右。
+ * 网格里仍是一行，几张卡的封面图才对得齐。
+ */
+.ob-hub-cards[data-arrange="stack"] .ob-hub-card-line { flex-wrap: wrap; }
+.ob-hub-cards[data-arrange="stack"] .ob-hub-card-summary {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal;
+}
+
+.ob-hub-card-error, .ob-hub-card-loading { margin: 0; padding: 0 16px 14px; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6; }
+.ob-hub-card-error > span:first-child { color: var(--v2-ink, var(--ink)); font-weight: 600; }
+.ob-hub .ob-hub-card-error button {
+  padding: 0 10px; border: 1px solid var(--v2-accent, var(--teal)); border-radius: 6px; background: transparent;
+  color: var(--v2-accent, var(--teal)); font: inherit; font-weight: 600; line-height: 1.6;
+}
+
+/* 嵌在卡里的封面图：卡已经有框，图不再套一层，只用一条分隔线。 */
+.ob-hub-card-cover { min-width: 0; padding: 12px 16px 14px; border-top: 1px solid var(--v2-line, var(--line-cool)); }
+.ob-hub-card-cover .ob-viz { padding: 0; border: 0; border-radius: 0; }
+
+@media print {
+  .ob-hub-continue, .ob-hub-card-error button { display: none !important; }
+  .ob-hub-card, .ob-hub-figure { break-inside: avoid; }
+}

@@ -1,0 +1,171 @@
+/*
+ * 七站图。颜色只用 --v2-*、--surface-*、--text-*：深浅两套主题靠同名变量切换。
+ * 线型分工（颜色之外的区分）：主路是站盒之间的实心小三角，近路是虚线弧，分出去是实线向下的箭头加灰色去向，产品是带框的段。
+ * accent 只给可点的产品段和当前展开的站盒。
+ */
+
+/*
+ * 按图自身的宽度换排法（主题页主图位比正文窄），所以用容器查询而不是视口宽度。
+ * 站盒的框和站间箭头是读出「流向」的唯一线索：深色主题下 --line-cool 对卡面只有约 1.3:1，几乎看不见，
+ * 换成 --text-disabled（对四种深色面都 ≥3.4:1）。浅色主题的线色本来就看得清，不动。
+ */
+.ob-st {
+  --ob-st-line: var(--v2-line, var(--line-cool));
+  --ob-st-arrow: var(--v2-muted, var(--text-tertiary));
+  min-width: 0; container-type: inline-size;
+}
+:root:not([data-theme="light"]) .ob-st { --ob-st-line: var(--text-disabled); }
+
+/* 栏间不留间距：弧和产品段按「跨几栏」算缩进，有间距就得把间距也算进去。站盒之间的空隙靠格内的左右内边距。 */
+.ob-st-grid {
+  display: grid;
+  column-gap: 0;
+  row-gap: 6px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* ── 站盒 ─────────────────────────────────────────────────────────────── */
+
+.ob-st-cell { position: relative; min-width: 0; padding: 0 8px; }
+/*
+ * 主路：相邻两站之间一个实心小三角，落在两个站盒中间的空隙里。
+ * 原来写的是 12px 的「→」字符，笔画只有 1px，深色底上要找才看得见；实心三角在 12–16px 的空隙里也够醒目。
+ */
+.ob-st-cell[data-next]::after {
+  content: "";
+  position: absolute; top: 50%; right: 0; z-index: 1;
+  transform: translate(50%, -50%);
+  border-left: 7px solid var(--ob-st-arrow); border-block: 5px solid transparent;
+}
+
+/*
+ * 序号圈在上、站名在下：七站横排时每栏只有一百来像素，排成一行会把「グループ化」这类词拆开。
+ * 内容顶对齐：同一排的站盒等高，有的站名折两行、有的一行，居中排会把折行那站的序号圈顶高，七个圈对不齐。
+ */
+.ob-st-box {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
+  width: 100%; height: 100%; min-height: 50px; padding: 6px;
+  border: 1px solid var(--ob-st-line); border-radius: 8px;
+  background: transparent; color: var(--v2-ink, var(--ink));
+  font: inherit; text-align: center; cursor: pointer;
+}
+.ob-st-box:hover { background: var(--surface-sunken); }
+/* 当前展开的那一站：accent 框加内描边，另有 aria-expanded；不只靠颜色，下面的详情面板就是它的。 */
+.ob-st-box[aria-expanded="true"] {
+  border-color: var(--v2-accent, var(--teal));
+  box-shadow: inset 0 0 0 1px var(--v2-accent, var(--teal));
+  background: var(--surface-sunken);
+}
+.ob-st-box:focus-visible { outline: 2px solid var(--v2-accent, var(--teal)); outline-offset: 2px; }
+
+.ob-st-no {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border: 1.5px solid currentColor; border-radius: 50%;
+  font-size: .75rem; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums;
+}
+/* 折行时两行等长（「电子版与新闻站」折成「电子版与／新闻站」），不让最后一个字单独掉到第二行。 */
+.ob-st-name { min-width: 0; font-size: .8125rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; text-wrap: balance; }
+
+/* ── 近路：站盒上方的虚线弧 ──────────────────────────────────────────── */
+
+/* 两脚落在起止两站的中线：跨 n 栏时左右各缩进 1/(2n)。百分比外边距按所在网格区域的宽算。 */
+.ob-st-arc {
+  --span: 1;
+  display: flex; flex-direction: column; align-items: center;
+  min-width: 0; margin-inline: calc(100% / (2 * var(--span)));
+  color: var(--v2-muted, var(--text-tertiary));
+}
+.ob-st-arc-label {
+  display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%;
+  overflow: hidden; color: var(--v2-ink, var(--ink)); font-size: .75rem; line-height: 18px; white-space: nowrap; text-overflow: ellipsis;
+}
+.ob-st-arc-label b { font-weight: 600; }
+.ob-st-arc-label small { color: var(--v2-muted, var(--text-tertiary)); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+.ob-st-arc-line {
+  position: relative; flex: 1 0 14px; align-self: stretch;
+  border: 1.5px dashed currentColor; border-bottom: 0; border-radius: 12px 12px 0 0;
+}
+/* 箭头在终点一侧的脚上，朝下指进站盒。 */
+.ob-st-arc-line::after {
+  content: ""; position: absolute; bottom: -7px;
+  border-top: 7px solid currentColor; border-inline: 5px solid transparent;
+}
+.ob-st-arc[data-dir="forward"] .ob-st-arc-line::after { right: -6.5px; }
+.ob-st-arc[data-dir="back"] .ob-st-arc-line::after { left: -6.5px; }
+
+/* ── 分出去：站盒下方的实线向下箭头和灰色去向 ──────────────────────── */
+
+.ob-st-branch { display: flex; flex-direction: column; align-items: center; min-width: 0; color: var(--v2-muted, var(--text-tertiary)); }
+.ob-st-branch-line { position: relative; flex: 1 0 12px; width: 0; border-left: 1.5px solid currentColor; }
+.ob-st-branch-line::after {
+  content: ""; position: absolute; bottom: -1px; left: -5.75px;
+  border-top: 7px solid currentColor; border-inline: 5px solid transparent;
+}
+/*
+ * 去向不在七站里：灰底、细框、不可点，和带 accent 框的产品段分开；路线名用小字写在前面。
+ * 标签比一栏宽时向两边溢出，同一层的支线至少隔两栏（build 里排层时保证）。
+ */
+.ob-st-branch-to {
+  display: inline-flex; align-items: baseline; gap: 6px; margin-top: 3px; padding: 1px 8px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 4px;
+  background: var(--surface-sunken); color: var(--text-secondary, var(--v2-ink, var(--ink)));
+  font-size: .75rem; line-height: 1.6; white-space: nowrap;
+}
+.ob-st-branch-to small { color: var(--v2-muted, var(--text-tertiary)); font-size: .6875rem; }
+
+/* ── 产品带 ───────────────────────────────────────────────────────────── */
+
+.ob-st-seg {
+  display: flex; align-items: center; justify-content: center;
+  min-width: 0; height: 26px; margin: 0 8px; padding: 0 8px;
+  border: 1px solid var(--v2-accent, var(--teal)); border-radius: 6px;
+  background: color-mix(in oklab, var(--v2-accent, var(--teal)) 9%, transparent);
+  color: var(--v2-ink, var(--ink)); font: inherit; font-size: .75rem; font-weight: 600; line-height: 1; cursor: pointer;
+}
+.ob-st-seg span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-st-seg:hover { background: color-mix(in oklab, var(--v2-accent, var(--teal)) 18%, transparent); }
+.ob-st-seg:focus-visible { outline: 2px solid var(--v2-accent, var(--teal)); outline-offset: 2px; }
+
+/* ── 展开的详情 ───────────────────────────────────────────────────────── */
+
+.ob-st-panel {
+  margin-top: 12px; padding: 12px 16px 14px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-left: 3px solid var(--v2-accent, var(--teal)); border-radius: 8px;
+  background: var(--surface-sunken);
+}
+.ob-st-panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .9375rem; }
+.ob-st-close {
+  margin-left: auto; padding: 1px 10px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 6px;
+  background: transparent; color: var(--v2-muted, var(--text-tertiary)); font: inherit; font-size: .8125rem; cursor: pointer;
+}
+.ob-st-close:hover { color: var(--v2-ink, var(--ink)); }
+
+.ob-st-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.ob-st-facts > div { display: contents; }
+.ob-st-facts dt { color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.8; }
+.ob-st-facts dd { min-width: 0; margin: 0; line-height: 1.7; }
+
+.ob-st-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-right: 8px; vertical-align: middle; }
+.ob-st-remark { display: block; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; }
+
+.ob-st-words { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ob-st-word.ob-viz-chip { gap: 6px; padding: 1px 10px; font-size: .8125rem; white-space: normal; cursor: help; }
+.ob-st-term { font-weight: 650; }
+.ob-st-meaning { color: var(--v2-muted, var(--text-tertiary)); }
+
+.ob-st-routes { margin: 0; padding: 0; list-style: none; }
+.ob-st-routes li + li { margin-top: 4px; }
+
+/* 每栏不到一百像素时（主题页 8 栏、1280 宽的正文），站名用小一号字，「电子版与新闻站」这类长名少折一行。 */
+@container (max-width: 800px) {
+  .ob-st-cell { padding: 0 6px; }
+  .ob-st-box { padding: 6px 4px; }
+  .ob-st-name { font-size: .75rem; }
+  .ob-st-seg { margin: 0 6px; padding: 0 4px; }
+}
+
+@media print {
+  .ob-st-panel { display: none; }
+}

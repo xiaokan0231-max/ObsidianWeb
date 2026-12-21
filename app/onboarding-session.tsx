@@ -1,170 +1,64 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { prepInlineText, type InterviewPrepDoc } from "@/lib/interview-prep-doc";
-import { prepOnboardingView, type OnboardingAsk, type OnboardingChapter } from "@/lib/interview-prep-onboarding";
-import { PREP_ONBOARDING_ASK_WHENS } from "@/lib/interview-prep-validation.mjs";
-import { findHeadingBySection } from "@/lib/memory-atlas-data";
-import { scanReadingHeadings } from "@/lib/reading-document";
+import type { InterviewPrepDoc } from "@/lib/interview-prep-doc";
+import { milestoneTrack, prepOnboardingView } from "@/lib/interview-prep-onboarding";
+import { formatOnboardingLocation, parseOnboardingLocation, type OnboardingLocation } from "@/lib/onboarding-location";
 import type { Note } from "@/lib/notes";
-import { OPEN_NOTE_LABEL } from "@/lib/ui-labels";
-import { menuLabel } from "@/lib/ui-menu-labels";
-import type { UiLocale } from "@/lib/ui-locale";
+import OnboardingAsks from "./onboarding-asks";
+import type { ChapterCache } from "./onboarding-chapters";
+import { onboardingCopy, type Translate } from "./onboarding-copy";
+import OnboardingHome from "./onboarding-home";
+import OnboardingHub from "./onboarding-hub";
+import { useOnboardingProgress } from "./onboarding-progress";
+import OnboardingReader from "./onboarding-reader";
+import OnboardingTabs from "./onboarding-tabs";
 import { Blocks, Inlines } from "./prep-doc-render";
-import { prepCountdown } from "./interview-session-v2";
-import MarkdownDocument from "./markdown-document";
 import { useUiLocale } from "./ui-locale";
 import { textCodec, useUrlState } from "./use-url-state";
 import "./styles/onboarding-session.css";
 
-const COPY_JA: Record<string, string> = {
-  "入职准备": "入社準備", "总览": "概要", "待问清单": "質問リスト", "一页纸": "一枚メモ", "资料与口径": "資料と前提",
-  "现在读": "今読むもの", "现在办": "今やること", "现在问": "次に聞くこと", "全部分册": "すべての分冊", "关于这一页": "このページについて",
-  "今天": "今日", "还有 {n} 天": "あと{n}日", "已过 {n} 天": "{n}日経過",
-  "分钟": "分", "约 {n} 分钟": "約{n}分", "{n} 册": "{n}冊", "还没问 {n}": "未確認 {n}", "第 {n} / {total} 册": "{n} / {total}",
-  "本册目录": "この分冊の目次", "前后分册": "前後の分冊", "上一册": "前の分冊", "下一册": "次の分冊", "入职准备目录": "入社準備の目次",
-  "正在读取这一册…": "読み込み中…", "这一册读取失败。": "この分冊を読み込めませんでした。", "重试": "再試行",
-  "没有找到「{name}」这一节，已回到本册开头。": "「{name}」という節が見つからないため、分冊の先頭を表示しています。", "没有找到「{name}」这一节。": "「{name}」という節が見つかりません。",
-  "全部场合": "すべて", "只看还没问的": "未確認のみ", "想知道": "知りたいこと", "线索": "手がかり", "回答": "回答", "还没问": "未確認",
-  "这个场合的问题都问过了。": "この場面の質問はすべて確認済みです。", "这个场合还没有问题。": "この場面の質問はまだありません。", "问到后在原笔记「回答」一列补上。": "聞いたら元のノートの「回答」列に記入します。",
-  "打印这一页": "このページを印刷", "只放公开信息和要问的问题，可以带去公司。": "公開情報と質問だけです。会社に持参できます。",
-  "这几张表的表头对不上，内容没有显示：": "次の表は見出しが一致しないため表示していません：",
-  "入社前": "入社前", "初日": "初日", "初週": "最初の週", "1on1": "1on1",
-  "案件记录": "応募記録",
-  "入职准备已单独放进左栏「入职」。": "入社準備は左の「入社準備」に移しました。", "在「入职」里打开": "「入社準備」で開く",
-  "正在读取入职准备…": "入社準備を読み込んでいます…", "入职准备读取失败": "入社準備を読み込めませんでした",
-  "还没有入职准备": "入社準備はまだありません",
-  "拿到内定、决定入职后写一份入职准备稿，这里就会出现。入职准备只保存在本机资料里，线上版不显示。": "内定後に入社準備ノートを作ると、ここに表示されます。入社準備はこのパソコンの資料だけにあり、公開版には表示されません。",
-  "这份笔记认不出是入职准备稿，请打开原笔记检查格式。": "入社準備ノートとして読み取れませんでした。元のノートの形式を確認してください。",
-  "资料索引没有更新成功，先显示上一版。": "資料の索引を更新できなかったため、前の版を表示しています。",
-  "资料索引正在更新，先显示上一版。": "資料の索引を更新中です。前の版を表示しています。",
-  "切换入职准备": "入社準備を切り替える",
-  "正文没有更新成功，先显示上一版。": "本文を更新できなかったため、前の版を表示しています。",
-};
-
-type Translate = (label: string, values?: Record<string, string | number>) => string;
-
-/** 入职一级页和面试作战里的指路卡共用这一份文言。 */
-export function onboardingCopy(locale: UiLocale): Translate {
-  return (label, values = {}) => (locale === "ja" ? COPY_JA[label] ?? menuLabel(label, locale) : label)
-    .replace(/\{(\w+)\}/g, (match, name: string) => String(values[name] ?? match));
-}
-type ChapterState = { path: string; note: Note | null; error: boolean };
-type ChapterCache = Map<string, Note>;
-/** 每次点击都新建对象：重复点同一个小节链接也要再跳一次。 */
-type PendingSection = { section: string };
+// 面试作战的指路卡、一级页的读取状态都用这一份文言；正本搬到了 onboarding-copy，这里照旧导出，调用方不用改。
+export { onboardingCopy } from "./onboarding-copy";
 
 /**
- * 分册正文按需读取。不带资料版本号：分册之间没有需要对齐的引用，直接取当前正文就不会因为
- * 刚改过笔记、索引还在重建而报版本冲突。读过的先显示旧稿，同时在后台换成最新的；
- * 缓存由外层持有，因为换册时正文组件会整个重建。source 是正本笔记：重新读取资料后它换成新对象，分册跟着重取。
+ * 一次 open 留下的位置。每次都是新对象：重复点同一个小节链接也要让阅读器再定位一次。
+ * value 是写进地址的值；地址被别处换掉（前进后退、外壳清参数）时它对不上，就改按地址解析。
  */
-function useChapterNote(path: string, cache: ChapterCache, source: Note) {
-  const [state, setState] = useState<ChapterState>(() => ({ path, note: cache.get(path) ?? null, error: false }));
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]);
-    fetch(`/api/note?${new URLSearchParams({ path })}`, { signal, cache: "no-store" }).then(async (response) => {
-      const payload = await response.json() as { note?: Note };
-      if (!response.ok || typeof payload.note?.content !== "string") throw new Error("分册正文无效");
-      cache.set(path, payload.note);
-      if (!controller.signal.aborted) setState({ path, note: payload.note, error: false });
-    }).catch(() => {
-      if (!controller.signal.aborted) setState({ path, note: cache.get(path) ?? null, error: !cache.has(path) });
-    });
-    return () => controller.abort();
-  }, [path, attempt, cache, source]);
-  return { note: state.note, error: state.error, retry: () => { setState({ path, note: null, error: false }); setAttempt((value) => value + 1); } };
-}
+type Arrival = { value: string; location: OnboardingLocation; askChapter: string | null };
 
-/** 不用 #锚点：外壳用地址记录视图，改 hash 会被当成一次前进。焦点一起过去，键盘用户才能从那一节接着往下走。 */
-function jump(article: HTMLElement | null, id: string) {
-  const target = article?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
-  if (!target) return;
-  target.scrollIntoView({ block: "start", behavior: "instant" });
-  target.tabIndex = -1;
-  target.focus({ preventScroll: true });
-}
-
-function ChapterArticle({ chapter, cache, source, position, total, previous, next, pendingSection, onSelect, onWikiLink, t }: {
-  chapter: OnboardingChapter; cache: ChapterCache; source: Note; position: number; total: number;
-  previous?: OnboardingChapter; next?: OnboardingChapter;
-  pendingSection: PendingSection | null;
-  onSelect: (id: string) => void;
-  onWikiLink: (target: string, section?: string) => void;
-  t: Translate;
-}) {
-  const { note, error, retry } = useChapterNote(chapter.path, cache, source);
-  const article = useRef<HTMLElement>(null);
-  const headings = useMemo(() => note ? scanReadingHeadings(note.content) : [], [note]);
-  // 分册里的链接可以指到另一册的某一节；正文到手后才知道那一节在哪。
-  const located = useRef<PendingSection | null>(null);
-  // 随这一册一起到的小节是从别处跳来的；之后才到的是本册里的链接，读者正在读的位置不能丢。
-  const arrivedWith = useRef(pendingSection);
-  const [missing, setMissing] = useState({ section: "", here: false });
-  useEffect(() => {
-    if (!note || !pendingSection || located.current === pendingSection) return;
-    // 定位只做一次：后台换成最新正文时再滚，会把已经往下读的人拽回来。
-    located.current = pendingSection;
-    const heading = findHeadingBySection(headings, pendingSection.section);
-    // 小节改名后旧链接还在：跨册就停在册名下方（不被吸顶页头盖住），本册里就原地不动，两种都说清楚没找到。
-    const here = pendingSection !== arrivedWith.current;
-    setMissing({ section: heading ? "" : pendingSection.section, here });
-    if (heading) jump(article.current, heading.id);
-    else if (!here) {
-      article.current?.closest(".onboarding-layout")?.scrollIntoView({ block: "start", behavior: "instant" });
-      article.current?.querySelector<HTMLElement>("[data-page-title]")?.focus({ preventScroll: true });
-    }
-  }, [note, headings, pendingSection]);
-  // 本册里的提示跟着视口走，几秒后收起，不一直压在正在读的段落上。
-  useEffect(() => {
-    if (!missing.section || !missing.here) return;
-    const timer = setTimeout(() => setMissing({ section: "", here: false }), 6000);
-    return () => clearTimeout(timer);
-  }, [missing]);
-  return <>
-    <article ref={article} className="onboarding-article" aria-labelledby="onboarding-title" lang="zh-CN">
-      <header className="onboarding-article-head">
-        <small>{chapter.group} · {t("第 {n} / {total} 册", { n: position, total })} · {t("约 {n} 分钟", { n: chapter.minutes })}</small>
-        <h2 id="onboarding-title" tabIndex={-1} data-page-title>{chapter.title}</h2>
-        {missing.section && !missing.here && <p className="onboarding-missing" role="status">{t("没有找到「{name}」这一节，已回到本册开头。", { name: missing.section })}</p>}
-      </header>
-      {missing.section && missing.here && <p className="onboarding-missing onboarding-missing--here" role="status">{t("没有找到「{name}」这一节。", { name: missing.section })}</p>}
-      {error ? <p role="alert">{t("这一册读取失败。")} <button type="button" onClick={retry}>{t("重试")}</button></p>
-        : note ? <div className="reader-prose onboarding-prose"><MarkdownDocument content={note.content} onWikiLink={onWikiLink} reading ruby /></div>
-        : <p role="status">{t("正在读取这一册…")}</p>}
-      <nav className="onboarding-pagination" aria-label={t("前后分册")}>
-        {previous ? <button type="button" onClick={() => onSelect(previous.id)}><small>← {t("上一册")}</small><strong>{previous.title}</strong></button> : <span />}
-        {next ? <button type="button" onClick={() => onSelect(next.id)}><small>{t("下一册")} →</small><strong>{next.title}</strong></button> : <span />}
-      </nav>
-    </article>
-    {headings.length > 0 && <nav className="onboarding-toc" aria-label={t("本册目录")}>
-      <strong>{t("本册目录")}</strong>
-      {headings.map((heading) => <button type="button" key={heading.id} data-level={heading.level} onClick={() => jump(article.current, heading.id)}>{heading.text}</button>)}
-    </nav>}
-  </>;
-}
-
-function AskList({ asks, refs, t }: { asks: OnboardingAsk[]; refs: Refs; t: Translate }) {
-  return <ol className="onboarding-asks">{asks.map((ask) => <li key={ask.id} data-open={ask.open || undefined}>
-    <header><b>{ask.id}</b><span>{t(ask.when)}</span>{ask.open && <em>{t("还没问")}</em>}</header>
-    <p className="onboarding-question" lang="ja"><Inlines nodes={ask.question} refs={refs} /></p>
-    <dl>
-      <div><dt>{t("想知道")}</dt><dd><Inlines nodes={ask.why} refs={refs} /></dd></div>
-      {prepInlineText(ask.clue).trim() && <div><dt>{t("线索")}</dt><dd><Inlines nodes={ask.clue} refs={refs} /></dd></div>}
-      {!ask.open && <div><dt>{t("回答")}</dt><dd><Inlines nodes={ask.answer} refs={refs} /></dd></div>}
-    </dl>
-  </li>)}</ol>;
-}
-
-type Refs = { onOpenWiki: (target: string, section?: string) => void; onOpenCard?: (id: string) => void };
+/** 页头倒计时的轻重，门槛与面试页的 prepCountdown 相同：当天和明天最醒目，三天内描边，再远只是一枚标签。 */
+const countdownTone = (days: number) => days <= 1 ? "hot" : days <= 3 ? "near" : "later";
 
 /**
- * 入职准备：选考结束、开工之前用公开资料了解公司。前几场的页面回答「怎么答」，这里回答「他们在做什么、我落在哪一环」，
- * 所以按教材排：左边目录，中间一册正文，右边本册小节。首屏只放现在要读、要办、要问的。
+ * 正文和主笔记里的双链落到哪：指向某一册（文件名或带路径）就在入职页里打开那一册的那一节；
+ * [[#节]] 留在当前这一册。其余（案件、回答库、别的笔记）返回 null，交给外壳打开原笔记。
  */
-export default function OnboardingSession({ doc, today, onOpen, onOpenWiki, onOpenCard, contextPicker, companyAction, historyLinks }: {
+export function onboardingWikiLocation(target: string, section: string | undefined, { chapterIds, here }: { chapterIds: readonly string[]; here: string | null }): OnboardingLocation | null {
+  const key = section?.trim() || null;
+  if (!target.trim()) return here && key ? { kind: "chapter", id: here, section: key } : null;
+  const id = target.split("/").at(-1)?.replace(/\.md$/, "") ?? "";
+  return chapterIds.includes(id) ? { kind: "chapter", id, section: key } : null;
+}
+
+/**
+ * 换页之后滚回内容顶部、焦点交给新页标题。换了页，点过的按钮随旧页一起卸掉，焦点落回 body，这时由这里接手。两种情况不动：
+ * - 焦点还在内容区里：页面没换（阅读器里翻节、点左栏），或页面已经自己定位过（跳到小节后把焦点交给了那个标题）。
+ *   定位归页面自己管，这里再拉回页顶就把它刚跳好的位置盖掉了。
+ * - 焦点在标签栏、页头这些常驻的控件上：键盘用户正沿着标签走，不把他拽进正文，只把内容滚回来。
+ */
+function settlePage(layout: HTMLElement | null) {
+  if (!layout?.isConnected) return;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && layout.contains(active)) return;
+  // 内容顶已经露在标签栏下面时不滚：在页首切标签，不该把页头推出视口。
+  const bar = layout.parentElement?.querySelector(".onboarding-tabs")?.getBoundingClientRect().bottom ?? 0;
+  if (layout.getBoundingClientRect().top < bar) layout.scrollIntoView({ block: "start", behavior: "instant" });
+  const onChrome = active instanceof HTMLElement && active !== document.body;
+  if (!onChrome) layout.querySelector<HTMLElement>("[data-page-title]")?.focus({ preventScroll: true });
+}
+
+export type OnboardingSessionProps = {
   doc: InterviewPrepDoc;
   today: string;
   onOpen: (note: Note) => void;
@@ -174,130 +68,108 @@ export default function OnboardingSession({ doc, today, onOpen, onOpenWiki, onOp
   contextPicker: ReactNode;
   companyAction: ReactNode;
   historyLinks?: ReactNode;
-}) {
+};
+
+/**
+ * 入职准备：选考结束、开工之前用公开资料了解公司。前几场的页面回答「怎么答」，这里回答「他们在做什么、我落在哪一环」。
+ * 外壳只管三件事：地址 ↔ 位置、一行页头加吸顶标签栏、按位置挂哪一页。各页自己读正文、排版；
+ * 正文缓存和本机阅读记录放在这里，换组、换册时页面整个重建也不会丢。
+ */
+export default function OnboardingSession({ doc, today, onOpen, onOpenWiki, onOpenCard, contextPicker, companyAction, historyLinks }: OnboardingSessionProps) {
   const { locale } = useUiLocale();
   const t = onboardingCopy(locale);
   const view = useMemo(() => prepOnboardingView(doc), [doc]);
   const chapters = useMemo(() => view.chapterGroups.flatMap((group) => group.chapters), [view]);
-  const [page, setPage] = useUrlState("onboarding", "home", textCodec);
-  const [pendingSection, setPendingSection] = useState<PendingSection | null>(null);
-  const [when, setWhen] = useState("");
-  const [openOnly, setOpenOnly] = useState(false);
+  // 主笔记重新读取后 view 是新对象；按内容固定下来，地址解析出的位置才不会跟着换对象，阅读器也就不会以为又来了一次跳转。
+  const chapterKey = chapters.map((chapter) => chapter.id).join("\n");
+  const groupKey = view.chapterGroups.map((group) => group.name).join("\n");
+  const known = useMemo(() => ({ chapterIds: chapterKey ? chapterKey.split("\n") : [], groups: groupKey ? groupKey.split("\n") : [] }), [chapterKey, groupKey]);
+  const [raw, setRaw] = useUrlState("onboarding", "", textCodec);
+  const parsed = useMemo(() => parseOnboardingLocation(raw, known), [raw, known]);
+  const [arrival, setArrival] = useState<Arrival | null>(null);
+  const location = arrival && arrival.value === raw ? arrival.location : parsed.location;
+  const progress = useOnboardingProgress(doc.note.path);
   const [chapterCache] = useState<ChapterCache>(() => new Map());
   const layout = useRef<HTMLDivElement>(null);
-  const index = chapters.findIndex((chapter) => chapter.id === page);
-  const chapter = chapters[index];
-  // 分册改名后旧地址认不出来，回总览而不是空白。
-  const shown = chapter ? chapter.id : ["asks", "sheet", "sources"].includes(page) ? page : "home";
+  const catalogBroken = view.broken.includes("分册目录");
 
-  const select = useCallback((id: string, section = "") => {
-    setPage(id);
-    setPendingSection(section ? { section } : null);
-    // 长文读到一半换册，要回到新一册的开头；带小节的链接由正文自己定位，这里再滚会盖掉它。
-    if (!section) requestAnimationFrame(() => {
-      layout.current?.scrollIntoView({ block: "start", behavior: "instant" });
-      // 按下的按钮随旧页一起卸载时焦点会掉回 body，接着按 Tab 又从头走一遍目录，所以交给新页标题。
-      if (document.activeElement === document.body) layout.current?.querySelector<HTMLElement>("[data-page-title]")?.focus({ preventScroll: true });
-    });
-  }, [setPage]);
+  // 分册改名、分组调整后旧书签认不出来：页面已经回到总览，地址也清掉，免得刷新后又落空一次。
+  // 分册目录整张坏掉时不清：那是笔记的临时问题，修好后原地址还能用。
+  useEffect(() => {
+    if (parsed.unknown !== undefined && !catalogBroken) setRaw("");
+  }, [parsed.unknown, catalogBroken, setRaw]);
+
+  const navigate = useCallback((next: OnboardingLocation, askChapter: string | null) => {
+    // 图和正文里的链接可能指向目录里没有的册或组：和地址一样回总览，不留一张空白页。
+    const { location: checked } = parseOnboardingLocation(formatOnboardingLocation(next), known);
+    const value = formatOnboardingLocation(checked);
+    setRaw(value);
+    setArrival({ value, location: checked, askChapter });
+    requestAnimationFrame(() => settlePage(layout.current));
+  }, [known, setRaw]);
+  const open = useCallback((next: OnboardingLocation) => navigate(next, null), [navigate]);
+  const here = location.kind === "chapter" ? location.id : null;
+  // 阅读器左栏的「本册相关待问」只传 {kind:'asks'}：从哪一册来的由外壳记下，待问页据此预选这一册。
+  const openFromReader = useCallback((next: OnboardingLocation) => navigate(next, next.kind === "asks" ? here : null), [navigate, here]);
   const openWiki = useCallback((target: string, section?: string) => {
-    const id = target.split("/").at(-1)?.replace(/\.md$/, "") || page;
-    if (chapters.some((item) => item.id === id)) select(id, section);
+    const next = onboardingWikiLocation(target, section, { chapterIds: known.chapterIds, here });
+    if (next) navigate(next, null);
     else onOpenWiki(target, section);
-  }, [chapters, onOpenWiki, page, select]);
-  const refs = { onOpenWiki: openWiki, onOpenCard };
+  }, [known, here, navigate, onOpenWiki]);
+  const refs = useMemo(() => ({ onOpenWiki: openWiki, onOpenCard }), [openWiki, onOpenCard]);
 
-  const openAsks = view.asks.filter((ask) => ask.open);
-  const listedAsks = view.asks.filter((ask) => (!when || ask.when === when) && (!openOnly || ask.open));
-  const nextMilestone = view.milestones.find((item) => (prepCountdown(item.date, today)?.days ?? -1) >= 0);
-  const dayText = (date: string) => {
-    const days = prepCountdown(date, today)?.days;
-    return days === undefined ? "" : days === 0 ? t("今天") : days > 0 ? t("还有 {n} 天", { n: days }) : t("已过 {n} 天", { n: -days });
-  };
-  const entry = (id: string, label: string, aside?: ReactNode) => <button type="button" key={id} aria-current={shown === id ? "page" : undefined} onClick={() => select(id)}>
-    <span>{label}</span>{aside && <small>{aside}</small>}
-  </button>;
+  const chapter = location.kind === "chapter" ? chapters.find((item) => item.id === location.id) : undefined;
+  const openAsks = view.asks.filter((ask) => ask.open).length;
+  const next = milestoneTrack(view.milestones, today).upcoming[0];
+  const initialChapter = location.kind === "asks" && arrival?.location === location ? arrival.askChapter : null;
 
-  return <div className="session-v2 session-v2--compact onboarding-session">
-    <header className="v2-header">
-      <div className="v2-heading">
-        <p className="v2-kicker">{t("入职准备")}{nextMilestone && <b className="v2-countdown later"><span><Inlines nodes={nextMilestone.title} /> · {dayText(nextMilestone.date)}</span></b>}</p>
-        <h1>{doc.company || doc.title}</h1>
-      </div>
+  let page: ReactNode;
+  if (location.kind === "chapter" && chapter) {
+    // 按册加 key：换册时阅读器整个重建，上一册的定位、分页状态不会带过去。
+    page = <OnboardingReader key={chapter.id} chapter={chapter} view={view} location={location} cache={chapterCache} source={doc.note}
+      progress={progress} today={today} open={openFromReader} onWikiLink={openWiki} t={t} />;
+  } else if (location.kind === "group") {
+    page = <OnboardingHub key={location.group} group={location.group} view={view} cache={chapterCache} source={doc.note}
+      progress={progress} today={today} open={open} t={t} />;
+  } else if (location.kind === "asks") {
+    page = <OnboardingAsks key={initialChapter ?? ""} view={view} initialChapter={initialChapter} refs={refs} open={open} t={t} />;
+  } else if (location.kind === "sheet") {
+    page = <SheetPage doc={doc} view={view} t={t} />;
+  } else if (location.kind === "sources") {
+    page = <div className="onboarding-main"><section className="v2-body"><h2 tabIndex={-1} data-page-title>{t("资料与口径")}</h2>
+      <Blocks blocks={view.resources} refs={refs} idPrefix="onboarding-sources" /></section></div>;
+  } else {
+    page = <OnboardingHome view={view} today={today} progress={progress} open={open} refs={refs} t={t} />;
+  }
+  const shown = location.kind === "chapter" && !chapter ? "home" : location.kind;
+
+  return <div className="session-v2 session-v2--compact onboarding-session" data-page={shown}>
+    {/* 页头压成一行：首屏留给总览和正文。倒计时只放最近的一个节点，其余在总览的时间轴上。 */}
+    <header className="v2-header onboarding-head">
+      <p className="v2-kicker">{t("入职准备")}{next && <b className={`v2-countdown ${countdownTone(next.days)}`}>
+        <span><Inlines nodes={next.milestone.title} /> · {next.days === 0 ? t("今天") : t("还有 {n} 天", { n: next.days })}</span>
+      </b>}</p>
+      <h1>{doc.company || doc.title}</h1>
       <div className="v2-switches">{contextPicker}{companyAction}</div>
       {historyLinks}
     </header>
     {view.broken.length > 0 && <p className="onboarding-broken" role="alert">{t("这几张表的表头对不上，内容没有显示：")}{view.broken.join("、")}</p>}
-
-    <div ref={layout} className="onboarding-layout" data-page={chapter ? "chapter" : shown}>
-      <nav className="onboarding-catalog" aria-label={t("入职准备目录")}>
-        <section>
-          {entry("home", t("总览"))}
-          {entry("asks", t("待问清单"), openAsks.length || undefined)}
-          {entry("sheet", t("一页纸"))}
-          {entry("sources", t("资料与口径"))}
-        </section>
-        {view.chapterGroups.map((group) => <section key={group.name}>
-          <h3 lang="zh-CN">{group.name}</h3>
-          {group.chapters.map((item) => entry(item.id, item.title, `${item.minutes} ${t("分钟")}`))}
-        </section>)}
-        <footer>
-          <button type="button" onClick={() => onOpen(doc.note)}>{t(OPEN_NOTE_LABEL)}</button>
-          {doc.caseLink && <button type="button" onClick={() => onOpenWiki(doc.caseLink)}>{t("案件记录")}</button>}
-        </footer>
-      </nav>
-
-      {chapter ? <ChapterArticle key={chapter.id} chapter={chapter} cache={chapterCache} source={doc.note} position={index + 1} total={chapters.length} previous={chapters[index - 1]} next={chapters[index + 1]}
-        pendingSection={pendingSection} onSelect={select} onWikiLink={openWiki} t={t} /> : <main className="onboarding-main">
-        {shown === "home" && <>
-          {view.milestones.length > 0 && <ol className="onboarding-milestones">{view.milestones.map((item) => <li key={item.date + prepInlineText(item.title)} data-next={item === nextMilestone || undefined}>
-            <time dateTime={item.date}>{item.date}</time><strong><Inlines nodes={item.title} refs={refs} /></strong><span>{dayText(item.date)}</span><p><Inlines nodes={item.note} refs={refs} /></p>
-          </li>)}</ol>}
-          {view.milestoneNotes.length > 0 && <div className="onboarding-hint"><Blocks blocks={view.milestoneNotes} refs={refs} idPrefix="onboarding-milestones" /></div>}
-          <div className="onboarding-now">
-            <section><h2>{t("现在读")}</h2><Blocks blocks={view.reading} refs={refs} idPrefix="onboarding-reading" /></section>
-            <section><h2>{t("现在办")}</h2><Blocks blocks={view.todo} refs={refs} idPrefix="onboarding-todo" /></section>
-            <section><h2>{t("现在问")}</h2>
-              <ul>{openAsks.slice(0, 4).map((ask) => <li key={ask.id}><small>{t(ask.when)}</small><span lang="ja"><Inlines nodes={ask.question} refs={refs} /></span></li>)}</ul>
-              <button type="button" onClick={() => select("asks")}>{t("待问清单")} · {t("还没问 {n}", { n: openAsks.length })} →</button>
-            </section>
-          </div>
-          <section className="onboarding-shelf">
-            <h2>{t("全部分册")} <small>{t("{n} 册", { n: chapters.length })}</small></h2>
-            {view.chapterNotes.length > 0 && <div className="onboarding-hint"><Blocks blocks={view.chapterNotes} refs={refs} idPrefix="onboarding-chapters" /></div>}
-            {/* 分组写在卡片上、连续排：按组分行的话，只有一两册的组会留出大半行空白。 */}
-            <div>{chapters.map((item) => <button type="button" key={item.id} onClick={() => select(item.id)} lang="zh-CN">
-              <small>{item.group}</small><small>{item.minutes} {t("分钟")}</small><strong>{item.title}</strong><span>{prepInlineText(item.summary)}</span>
-            </button>)}</div>
-          </section>
-          {view.overview.length > 0 && <section className="onboarding-about v2-body"><h2>{t("关于这一页")}</h2><Blocks blocks={view.overview} refs={refs} idPrefix="onboarding-overview" /></section>}
-        </>}
-
-        {shown === "asks" && <section aria-label={t("待问清单")}>
-          <header className="onboarding-bar"><h2 tabIndex={-1} data-page-title>{t("待问清单")}</h2>
-            <div role="group" aria-label={t("待问清单")}>
-              {["", ...PREP_ONBOARDING_ASK_WHENS].map((item) => <button type="button" key={item} aria-pressed={when === item} onClick={() => setWhen(item)}>
-                {item ? t(item) : t("全部场合")} <small>{view.asks.filter((ask) => !item || ask.when === item).length}</small></button>)}
-            </div>
-            <label><input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} />{t("只看还没问的")}</label>
-          </header>
-          <div className="onboarding-hint"><p>{t("问到后在原笔记「回答」一列补上。")}</p><Blocks blocks={view.askNotes} refs={refs} idPrefix="onboarding-asks" /></div>
-          {listedAsks.length ? <AskList asks={listedAsks} refs={refs} t={t} /> : <p role="status">{t(view.asks.some((ask) => !when || ask.when === when) ? "这个场合的问题都问过了。" : "这个场合还没有问题。")}</p>}
-        </section>}
-
-        {shown === "sheet" && <section aria-label={t("一页纸")}>
-          <header className="onboarding-bar"><h2 tabIndex={-1} data-page-title>{t("一页纸")}</h2><p>{t("只放公开信息和要问的问题，可以带去公司。")}</p><button type="button" onClick={() => window.print()}>{t("打印这一页")}</button></header>
-          <div className="onboarding-sheet">
-            <h2>{doc.company}</h2>
-            <Blocks blocks={view.sheetIntro} idPrefix="onboarding-sheet-intro" />
-            <div>{view.sheet.map((card, cardIndex) => <section key={card.title}><h3>{card.title}</h3><Blocks blocks={card.blocks} idPrefix={`onboarding-sheet-${cardIndex}`} /></section>)}</div>
-          </div>
-        </section>}
-
-        {shown === "sources" && <section className="v2-body"><h2>{t("资料与口径")}</h2><Blocks blocks={view.resources} refs={refs} idPrefix="onboarding-sources" /></section>}
-      </main>}
-    </div>
+    <OnboardingTabs groups={known.groups} location={location} chapterGroup={chapter?.group ?? null} openAsks={openAsks} open={open}
+      onOpenNote={() => onOpen(doc.note)} onOpenCase={doc.caseLink ? () => onOpenWiki(doc.caseLink) : undefined} t={t} />
+    <div ref={layout} className="onboarding-layout" data-page={shown}>{page}</div>
   </div>;
+}
+
+/** 一页纸：内容和版式照旧，打印必须仍是一页（样式见 onboarding-session.css 的打印规则）。 */
+function SheetPage({ doc, view, t }: { doc: InterviewPrepDoc; view: ReturnType<typeof prepOnboardingView>; t: Translate }) {
+  return <div className="onboarding-main"><section aria-label={t("一页纸")}>
+    <header className="onboarding-bar"><h2 tabIndex={-1} data-page-title>{t("一页纸")}</h2><p>{t("只放公开信息和要问的问题，可以带去公司。")}</p><button type="button" onClick={() => window.print()}>{t("打印这一页")}</button></header>
+    <div className="onboarding-sheet">
+      <h2>{doc.company}</h2>
+      <Blocks blocks={view.sheetIntro} idPrefix="onboarding-sheet-intro" />
+      <div>{view.sheet.map((card, cardIndex) => <section key={card.title}><h3>{card.title}</h3><Blocks blocks={card.blocks} idPrefix={`onboarding-sheet-${cardIndex}`} /></section>)}</div>
+    </div>
+  </section></div>;
 }
 
 /**

@@ -1,0 +1,172 @@
+/*
+ * 入职准备的可视化：外框、图例、说明框的公共样式和分类色。各图种自己的样式在 onboarding-viz-<类型>.css。
+ * 颜色只用 --v2-*、--chart-step-* 和这里的 --ob-cat-*：深浅两套主题靠同名变量切换，不在图种样式里写 hex。
+ */
+
+/*
+ * 分类色（阶段、事件类型、沿革类型这类「是哪一类」）。按首次出现的顺序取 1..6，第 7 类起是 other（灰），不循环取色。
+ * 已用 dataviz 的 validate_palette.js 校验（浅色底 #fbfaf6、深色底 #131f19）：
+ * - 规格原稿第 6 色是石板灰（#5b7083 / #8aa0b4），彩度 0.039 低于 0.10，读起来就是「灰」，会和 other 混；换成洋红。
+ * - 深色第 5 色原稿 #d9a521 亮度 0.751 超出深色带（≤0.70），压到 #c99419。
+ * - 结果：浅色相邻色盲 ΔE 最差 12.4、正常视觉最差 21.8；深色 12.8／23.1，全部通过。
+ * - 浅色第 2（橙）、第 3（青绿）对底只有 2.76、2.43:1（不到 3:1）：用到它们的标记旁边必须直接写文字（图例名、格内字），
+ *   不能只靠颜色。这一条本来也是全部图的共同要求。
+ * --ob-cat-N-ink 是写在该色填充块上的字色，按对比度取近黑或白，两套主题同一对。
+ */
+:root {
+  --ob-cat-1: #257de0;
+  --ob-cat-2: #f47230;
+  --ob-cat-3: #00b894;
+  --ob-cat-4: #6a4ce2;
+  --ob-cat-5: #b7860b;
+  --ob-cat-6: #d6457f;
+  --ob-cat-other: var(--text-faint);
+  --ob-cat-1-ink: #191919;
+  --ob-cat-2-ink: #191919;
+  --ob-cat-3-ink: #191919;
+  --ob-cat-4-ink: #ffffff;
+  --ob-cat-5-ink: #191919;
+  --ob-cat-6-ink: #191919;
+  --ob-cat-other-ink: #191919;
+}
+
+:root:not([data-theme="light"]) {
+  --ob-cat-1: #338ced;
+  --ob-cat-2: #e76624;
+  --ob-cat-3: #00a888;
+  --ob-cat-4: #9887ef;
+  --ob-cat-5: #c99419;
+  --ob-cat-6: #e24d8b;
+  --ob-cat-4-ink: #191919;
+}
+
+/* 组件只写 data-cat="1".."6"|"other"，用 var(--cat)、var(--cat-ink) 取色；图外（例如主题页的图例）加 .ob-viz-scope 也能用。 */
+:where(.ob-viz, .ob-viz-scope) [data-cat="1"] { --cat: var(--ob-cat-1); --cat-ink: var(--ob-cat-1-ink); }
+:where(.ob-viz, .ob-viz-scope) [data-cat="2"] { --cat: var(--ob-cat-2); --cat-ink: var(--ob-cat-2-ink); }
+:where(.ob-viz, .ob-viz-scope) [data-cat="3"] { --cat: var(--ob-cat-3); --cat-ink: var(--ob-cat-3-ink); }
+:where(.ob-viz, .ob-viz-scope) [data-cat="4"] { --cat: var(--ob-cat-4); --cat-ink: var(--ob-cat-4-ink); }
+:where(.ob-viz, .ob-viz-scope) [data-cat="5"] { --cat: var(--ob-cat-5); --cat-ink: var(--ob-cat-5-ink); }
+:where(.ob-viz, .ob-viz-scope) [data-cat="6"] { --cat: var(--ob-cat-6); --cat-ink: var(--ob-cat-6-ink); }
+:where(.ob-viz, .ob-viz-scope) [data-cat="other"] { --cat: var(--ob-cat-other); --cat-ink: var(--ob-cat-other-ink); }
+
+/* ── 外框 ─────────────────────────────────────────────────────────────── */
+
+.ob-viz {
+  min-width: 0;
+  margin: 20px 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--v2-line, var(--line-cool));
+  border-radius: 8px;
+  color: var(--v2-ink, var(--ink));
+  font-size: .875rem;
+  line-height: 1.65;
+}
+/* 封面的「一图看懂」是紧凑版，图种按这个高度收着画；不在外框上裁切，裁掉一截比高一点更糟。 */
+.ob-viz[data-mode="cover"] { --ob-viz-max-height: 320px; margin: 0; }
+.ob-viz[data-mode="hub"] { margin: 0; }
+
+/*
+ * 标题行不折行：「图｜表」切换永远和标题在同一行的右端。切换掉到第二行时，主题页同一排卡片里的图顶部就对不齐。
+ * 正文里的图独占一行，标题可以折两行（比截掉好）；封面版和主题页的图（产品组的卡片里嵌的就是封面版）按排对齐，
+ * 标题只写一行、放不下就省略，悬停看全文。封面页上的图够宽，标题实际不会被截。
+ */
+.ob-viz-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; }
+.ob-viz-head > .ob-viz-title { flex: 0 1 auto; min-width: 0; }
+.ob-viz:is([data-mode="hub"], [data-mode="cover"]) > .ob-viz-head > .ob-viz-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ob-viz-title { font-size: .9375rem; font-weight: 650; line-height: 1.5; }
+.ob-viz-badge {
+  display: inline-flex; flex: none; align-items: center; padding: 0 8px;
+  border: 1px dashed var(--warning-line); border-radius: 999px;
+  background: var(--warning-wash-soft, var(--warning-wash)); color: var(--warning-strong, var(--v2-ink, var(--ink)));
+  font-size: .75rem; line-height: 1.6; white-space: nowrap;
+}
+/*
+ * 图里的按钮规则都带一层容器（.ob-viz 或图种自己的根类）：外壳的 .session-v2 :is(button, select) { font: inherit; color: inherit }
+ * 是 (0,1,1)，单个类名压不过它，打平时又看样式表加载顺序；压不过，字号、字色就变回正文的。
+ */
+.ob-viz-toggle { display: inline-flex; flex: none; gap: 2px; margin-left: auto; padding: 2px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 6px; }
+.ob-viz .ob-viz-toggle button {
+  min-width: 32px; padding: 1px 10px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--v2-muted, var(--text-tertiary)); font: inherit; font-size: .8125rem; line-height: 1.6; cursor: pointer;
+}
+.ob-viz .ob-viz-toggle button:hover { color: var(--v2-ink, var(--ink)); }
+.ob-viz .ob-viz-toggle button[aria-pressed="true"] { background: var(--surface-sunken); color: var(--v2-ink, var(--ink)); font-weight: 650; }
+
+/* 标题、图例里写的数和表格算出来的对不上。黄色只用于这类「笔记要改」的提示和推断。 */
+.ob-viz-warnings {
+  margin: 0 0 12px; padding: 8px 12px 8px 28px;
+  border: 1px solid var(--warning-line); border-radius: 6px; background: var(--warning-wash);
+  font-size: .8125rem; line-height: 1.65;
+}
+.ob-viz-warnings li + li { margin-top: 2px; }
+
+.ob-viz-body { position: relative; min-width: 0; }
+
+/* ── 画不出时：原表照常，上面一行说明 ──────────────────────────────────── */
+
+.ob-viz-fallback { min-width: 0; margin: 18px 0; }
+.ob-viz-fallback[data-mode="cover"], .ob-viz-fallback[data-mode="hub"] { margin: 0; }
+.ob-viz-unreadable { margin: 0 0 6px; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6; }
+
+.ob-viz-tables { display: grid; gap: 12px; }
+.ob-viz-table-scroll { min-width: 0; overflow-x: auto; }
+.ob-viz-table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.65; }
+.ob-viz-table :is(th, td) { padding: 8px 12px; border-bottom: 1px solid var(--v2-line, var(--line-cool)); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.ob-viz-table th { color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; font-weight: 600; }
+
+/* ── 图例 ─────────────────────────────────────────────────────────────── */
+
+/* 字用文字色，颜色只在旁边的色块上：浅色的橙、青绿当字读不清。 */
+.ob-viz-legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  margin: 10px 0 0; padding: 0; list-style: none;
+  color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6;
+}
+.ob-viz-key { display: inline-flex; align-items: center; gap: 6px; }
+.ob-viz-key[data-cat]::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--cat); }
+.ob-viz-key b { color: var(--v2-ink, var(--ink)); font-weight: 600; font-variant-numeric: tabular-nums; }
+button.ob-viz-key { padding: 2px 8px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+button.ob-viz-key:hover { background: var(--surface-sunken); }
+/* 关掉的类别：划线加空心色块，不只靠变淡。 */
+button.ob-viz-key[aria-pressed="false"] .ob-viz-key-name { text-decoration: line-through; }
+button.ob-viz-key[aria-pressed="false"][data-cat]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cat); }
+
+/*
+ * 分册 chip：能点的用 accent 边框（accent 只给可点和当前位置）。
+ * 能点的 chip 是 button，外壳的 .session-v2 :is(button, select) (0,1,1) 会把它的字号、字色换成正文的，
+ * 所以字的样式按元素分开写：button 带上容器类压过外壳；不能点的（li）只比单个类名多一个元素名，
+ * 图种自己的 chip 规则（例如站盒词条的 .ob-st-word.ob-viz-chip）照样压得过它。
+ */
+.ob-viz-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 8px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 999px;
+  background: transparent; white-space: nowrap;
+}
+:is(li, span, a).ob-viz-chip, :is(.ob-viz, .ob-viz-scope) button.ob-viz-chip { color: var(--v2-ink, var(--ink)); font: inherit; font-size: .75rem; line-height: 1.7; }
+:is(.ob-viz, .ob-viz-scope) :is(button, a).ob-viz-chip { border-color: var(--v2-accent, var(--teal)); color: var(--v2-accent, var(--teal)); cursor: pointer; }
+:is(.ob-viz, .ob-viz-scope) :is(button, a).ob-viz-chip:hover { background: var(--surface-sunken); }
+
+/* ── 说明框 ───────────────────────────────────────────────────────────── */
+
+/* 定位点是标记的上沿中点，框在它上方 8px；值在前、名在后（strong 在 small 之前）。 */
+.ob-viz-tip {
+  position: absolute; z-index: 3; width: max-content; max-width: min(320px, 90%);
+  padding: 8px 10px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 6px;
+  background: var(--surface-overlay); box-shadow: var(--shadow-soft);
+  color: var(--v2-ink, var(--ink)); font-size: .8125rem; line-height: 1.6;
+  pointer-events: none; transform: translate(-50%, calc(-100% - 8px));
+}
+.ob-viz-tip[data-align="start"] { transform: translate(0, calc(-100% - 8px)); }
+.ob-viz-tip[data-align="end"] { transform: translate(-100%, calc(-100% - 8px)); }
+.ob-viz-tip strong { display: block; font-weight: 650; }
+.ob-viz-tip small { display: block; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; }
+
+/* 高对比模式会抹掉背景色，色块是身份的一部分（旁边另有文字），保留。 */
+@media (forced-colors: active) {
+  .ob-viz-key[data-cat]::before { forced-color-adjust: none; }
+}
+
+@media print {
+  .ob-viz-toggle, .ob-viz-tip { display: none !important; }
+  .ob-viz, .ob-viz-fallback { break-inside: avoid; }
+}

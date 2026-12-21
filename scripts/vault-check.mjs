@@ -30,6 +30,7 @@ import {
   prepContractReminder,
   interviewPrepKind,
   ONBOARDING_CHAPTER_KIND,
+  onboardingCatalogVizIssues,
   onboardingChapterIssues,
   onboardingChapterTargets,
   onboardingFrontmatterIssues,
@@ -646,16 +647,21 @@ for (const path of files) {
       if (onboarding) {
         for (const issue of onboardingFrontmatterIssues(frontmatter)) problems.push(`${relativePath}: ${issue}`);
         // 目录里的链接断了，页面只会在点开那一册时才报错，这里先拦。
+        const chapterTexts = new Map();
         for (const target of onboardingChapterTargets(content)) {
           const path = target.normalize("NFC");
           if (!notePaths.has(path)) { problems.push(`${relativePath}: 分册目录指向的笔记不存在 [[${target}]]`); continue; }
+          const text = readFileSync(join(VAULT, `${path}.md`), "utf8");
+          chapterTexts.set(target, text);
           // 类型写错的分册会绕过分册检查，正文还会混进通用 AI 来源，所以从目录这一侧再核对一次。
-          const head = readFileSync(join(VAULT, `${path}.md`), "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
+          const head = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
           const value = (key) => plain(head.match(new RegExp(`^${key}:(.*)$`, "m"))?.[1]);
           if (value("type") !== "material" || value("material_kind") !== ONBOARDING_CHAPTER_KIND) {
             problems.push(`${relativePath}: 分册 [[${target}]] 的 frontmatter 要写 type: material 与 material_kind: ${ONBOARDING_CHAPTER_KIND}`);
           }
         }
+        // 主题页的主图位按组唯一：同组两册各自合法，合在一起才冲突，所以只能在目录这一侧看。
+        for (const issue of onboardingCatalogVizIssues(content, chapterTexts)) problems.push(`${relativePath}: ${issue}`);
       }
       for (const issue of [
         ...interviewPrepStructureIssues(content, prepVersion, { date, round: String(frontmatter.round ?? ""), contract, replay, kind: kind ?? "interview" }),

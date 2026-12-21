@@ -1,14 +1,25 @@
-/* 入职准备：教材式三栏。页头与打印沿用 .session-v2，正文排版沿用阅读版 Markdown。 */
+/* 入职准备的外壳：一行页头、吸顶标签栏、总览、一页纸和打印。页头与打印沿用 .session-v2；阅读器、主题页、待问页各有自己的样式文件。 */
 /* 旧准备页关掉了滚动锚定；分册带图，锚定要开着，跳到小节后才不会被上方刚载完的图顶走。 */
-.session-v2.onboarding-session { overflow-anchor: auto; }
+.session-v2.onboarding-session { overflow-anchor: auto; --ob-pad: 36px; --ob-tabs-h: 44px; padding-top: 20px; }
+@media (max-width: 1180px) { .session-v2.onboarding-session { --ob-pad: 24px; } }
+@media screen {
+  /*
+   * 站内右下角悬浮的「老师交流与回复」按钮（站内共用，不改它）底边离视口底 62px、高约 46px，外层 .view-container 另有 16px 底边距。
+   * 底部留 112px，滚到底时翻页卡、分册卡的最后一行停在按钮上沿之上约 20px，不再被盖住。
+   * 外层是纵向弹性盒：内容比视口短时面板撑到视口底，不在半截露出外层底色。
+   * 只认带 data-page 的入职页本身；面试作战里那张指路卡也挂着这个类，不跟着变高。
+   */
+  .view-container > .session-v2.onboarding-session[data-page] { flex-grow: 1; padding-bottom: 112px; }
+}
 /* 读音不进选区，复制交给浏览器默认处理，表格和换行才不会丢。 */
 .onboarding-session rt { user-select: none; }
-/* 列表的编号和圆点只在准备稿正文下有，首页和一页纸不在那里面。 */
+/* 列表的编号和圆点只在准备稿正文下有，总览和一页纸不在那里面。 */
 .onboarding-session ol.prep-doc-list { list-style: decimal; }
 .onboarding-session ul.prep-doc-list { list-style: disc; }
-.onboarding-session :is(.onboarding-now, .onboarding-sheet) .prep-doc-list li { margin: 0; font-size: inherit; line-height: inherit; }
+.onboarding-session :is(.ob-home, .onboarding-sheet) .prep-doc-list li { margin: 0; font-size: inherit; line-height: inherit; }
 .onboarding-session .prep-doc-ref { padding: 0; font-size: inherit; line-height: inherit; text-align: left; }
 .onboarding-session .onboarding-broken { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--warning-line, var(--v2-line)); border-radius: 6px; background: var(--warning-wash); font-size: .875rem; }
+
 /* 一级页还没拿到稿子时（读取中・还没有・读取失败）只占一块，不撑满整屏。 */
 .onboarding-status-page { margin: 24px 0; padding: 36px 24px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--line); border-radius: 9px; background: var(--surface); }
 .onboarding-status-page h1 { margin: 0 0 8px; color: var(--ink); font-size: 1.25rem; }
@@ -21,108 +32,155 @@
 /* 面试作战里的指路卡：一句话加一个按钮，按钮靠右，整行不再放别的。 */
 .onboarding-session .onboarding-moved { display: flex; align-items: center; gap: 14px; margin: 14px 0 0; padding: 14px 16px; border: 1px solid var(--v2-line); border-radius: 8px; }
 .onboarding-session .onboarding-moved button { margin-left: auto; padding: 5px 14px; border: 1px solid var(--v2-accent); border-radius: 6px; background: transparent; color: var(--v2-accent); font: inherit; font-weight: 600; cursor: pointer; }
-.onboarding-session .onboarding-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 30px; align-items: start; margin-top: 4px; padding-top: 20px; border-top: 1px solid var(--v2-line); scroll-margin-top: var(--chrome-top, 76px); }
-.onboarding-session .onboarding-layout[data-page="chapter"] { grid-template-columns: 232px minmax(0, 1fr) 196px; }
 
-.onboarding-session .onboarding-catalog { position: sticky; top: calc(var(--chrome-top, 76px) + 16px); max-height: calc(100dvh - var(--chrome-top, 76px) - 36px); overflow-y: auto; scrollbar-width: thin; padding-right: 10px; border-right: 1px solid var(--v2-line); }
-.onboarding-session .onboarding-catalog section + section { margin-top: 14px; }
-.onboarding-session .onboarding-catalog h3 { margin: 0 0 4px; padding-left: 11px; color: var(--v2-muted); font-size: .75rem; font-weight: 650; }
-.onboarding-session .onboarding-catalog button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px 6px 9px; border: 0; border-left: 2px solid transparent; border-radius: 0 4px 4px 0; background: transparent; text-align: left; font-size: .875rem; line-height: 1.5; }
-.onboarding-session .onboarding-catalog button:hover { background: var(--surface-sunken); }
-.onboarding-session .onboarding-catalog button[aria-current] { border-left-color: var(--v2-accent); color: var(--v2-accent); font-weight: 650; }
-.onboarding-session .onboarding-catalog small { flex-shrink: 0; color: var(--v2-muted); font-size: .6875rem; font-weight: 400; font-variant-numeric: tabular-nums; }
-.onboarding-session .onboarding-catalog footer { display: flex; flex-wrap: wrap; margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--v2-line); }
-.onboarding-session .onboarding-catalog footer button { width: auto; color: var(--v2-muted); font-size: .8125rem; }
+/* ── 一行页头 ───────────────────────────────────────────────────────── */
+/* 面试页的页头是两栏大标题；这里只要知道是哪家、离下一个节点几天，压成一行把首屏让给内容。 */
+.onboarding-session .onboarding-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.onboarding-session .onboarding-head .v2-kicker { flex: none; align-items: center; gap: 10px; margin: 0; }
+.onboarding-session .onboarding-head h1 { flex: 0 1 auto; min-width: 0; font-size: 1.25rem; line-height: 1.4; letter-spacing: 0; }
+.onboarding-session .onboarding-head .v2-switches { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.onboarding-session .onboarding-head .v2-switches select { width: auto; min-width: 220px; min-height: 32px; padding: 4px 10px; }
+/* 面试作战里会多一行历史链接：单独占一行，不挤进页头那一行。 */
+.onboarding-session .onboarding-head > :not(.v2-kicker, h1, .v2-switches) { flex-basis: 100%; }
 
-.onboarding-session .onboarding-main, .onboarding-session .onboarding-article { min-width: 0; }
+/* ── 吸顶标签栏 ─────────────────────────────────────────────────────── */
+/* 横跨主区：左右伸到 .session-v2 的内边距外面，吸顶时和顶栏之间不露出一截正文。 */
+.onboarding-session .onboarding-tabs {
+  position: sticky; top: var(--chrome-top, 76px); z-index: 12;
+  display: flex; align-items: stretch; gap: 0 12px;
+  height: var(--ob-tabs-h); margin: 12px calc(-1 * var(--ob-pad)) 0; padding: 0 var(--ob-pad);
+  border-top: 1px solid var(--v2-line); border-bottom: 1px solid var(--v2-line);
+  background: var(--surface-raised-solid);
+}
+.onboarding-session .onboarding-tabs ul { display: flex; align-items: stretch; margin: 0; padding: 0; list-style: none; }
+.onboarding-session .onboarding-tabs li { display: flex; align-items: stretch; }
+/* 主题和工具之间的一道虚线（┊）：两类标签分开，不用颜色。 */
+.onboarding-session .onboarding-tabs-tools::before { content: ""; align-self: center; height: 18px; margin-right: 12px; border-left: 1px dashed var(--line-strong, var(--v2-line)); }
+.onboarding-session .onboarding-tabs .onboarding-tabs-aside { margin-left: auto; }
+.onboarding-session .onboarding-tabs-aside li + li::before { content: "·"; align-self: center; color: var(--v2-muted); }
+.onboarding-session .onboarding-tab,
+.onboarding-session .onboarding-tab-out {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--v2-ink);
+  font-size: .875rem; white-space: nowrap;
+}
+.onboarding-session .onboarding-tab:hover { color: var(--v2-accent); }
+.onboarding-session .onboarding-tabs :is(.onboarding-tab, .onboarding-tab-out):focus-visible { outline-offset: -3px; }
+.onboarding-session .onboarding-tab[aria-current="page"] { border-bottom-color: var(--v2-accent); color: var(--v2-accent); font-weight: 650; }
+/* 在分册里：所属组淡一档的下划线，字重也比当前页轻，读屏另由 aria-current="true" 说明。 */
+.onboarding-session .onboarding-tab[aria-current="true"] { border-bottom-color: color-mix(in oklab, var(--v2-accent) 40%, transparent); font-weight: 600; }
+.onboarding-session .onboarding-tab-count { padding: 0 7px; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--v2-muted); font-size: .75rem; font-weight: 600; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.onboarding-session .onboarding-tabs-aside :is(.onboarding-tab, .onboarding-tab-out) { gap: 2px; padding: 0 8px; color: var(--v2-muted); font-size: .8125rem; }
+.onboarding-session .onboarding-tabs-aside .onboarding-tab[aria-current="page"] { color: var(--v2-accent); }
+.onboarding-session .onboarding-tab-out:hover { color: var(--v2-accent); }
+
+/* 内容区：标签栏吸在顶上，换页滚回来时内容顶落在它下面。 */
+.onboarding-session .onboarding-layout { padding-top: 16px; scroll-margin-top: calc(var(--chrome-top, 76px) + var(--ob-tabs-h)); }
+.onboarding-session .onboarding-layout :is(h2, h3, h4)[id] { scroll-margin-top: calc(var(--chrome-top, 76px) + var(--ob-tabs-h) + 18px); }
+
+/* ── 总览 ───────────────────────────────────────────────────────────── */
+.onboarding-session .ob-home { display: grid; gap: 16px; font-size: .9375rem; line-height: 1.6; }
+.onboarding-session .ob-home :is(h2, h3) { margin: 0; }
+.onboarding-session .ob-home button { font: inherit; }
+.onboarding-session .ob-link { padding: 0; border: 0; background: transparent; color: var(--v2-accent); font-weight: 600; white-space: nowrap; }
+.onboarding-session .ob-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.onboarding-session .ob-state { color: var(--v2-accent); font-size: .75rem; line-height: 1; }
+
+/* A 时间轴：节点等距，第一个点是今天；线画在节点圆点的高度上，从第一个点连到最后一个点。 */
+.onboarding-session .ob-home-track { padding: 10px 16px; border: 1px solid var(--v2-line); border-radius: 8px; }
+.onboarding-session .ob-home-track ol { position: relative; display: grid; grid-template-columns: repeat(var(--ob-track-n, 1), minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.onboarding-session .ob-home-track ol::before { content: ""; position: absolute; top: 9px; left: 6px; right: calc(100% / var(--ob-track-n, 1) - 6px); border-top: 2px solid var(--v2-line); }
+.onboarding-session .ob-track-node { position: relative; min-width: 0; padding-right: 16px; }
+.onboarding-session .ob-track-mark { position: relative; display: block; width: 12px; height: 12px; margin: 4px 0 0; background: var(--v2-muted); transform: rotate(45deg); }
+.onboarding-session .ob-track-node[data-kind="today"] .ob-track-mark { width: 14px; height: 14px; margin: 3px 0 0 -1px; border: 3px solid var(--v2-accent); border-radius: 50%; background: var(--surface-raised-solid); transform: none; }
+.onboarding-session .ob-track-node[data-next] .ob-track-mark { background: var(--v2-accent); }
+/* 段上的间隔天数：压在线上、底色挖空线，居中在上一个点和这一个点之间。 */
+.onboarding-session .ob-track-gap { position: absolute; top: 0; left: calc(-50% + 6px); z-index: 1; padding: 0 8px; background: var(--surface-raised-solid); color: var(--v2-muted); font-size: .75rem; line-height: 20px; white-space: nowrap; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.onboarding-session .ob-track-head { display: flex; align-items: last baseline; gap: 8px; min-height: 32px; min-width: 0; margin: 2px 0 0; white-space: nowrap; }
+.onboarding-session .ob-track-head time { flex: none; color: var(--v2-muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.onboarding-session .ob-track-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .9375rem; font-weight: 650; }
+.onboarding-session .ob-track-count { flex: none; margin-left: auto; color: var(--v2-accent); font-size: 1.875rem; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.onboarding-session .ob-track-count small { margin: 0 2px; font-size: .8125rem; font-weight: 600; }
+.onboarding-session .ob-track-note { margin: 0; overflow: hidden; color: var(--v2-muted); font-size: .8125rem; line-height: 1.6; white-space: nowrap; text-overflow: ellipsis; }
+
+/* B 现在办／先读路线／现在问：三张等高的卡，宽度不够时自动折成两列，不留空栏。 */
+.onboarding-session .ob-home-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px 24px; align-items: stretch; }
+.onboarding-session .ob-card { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px; border: 1px solid var(--v2-line); border-radius: 8px; }
+.onboarding-session .ob-card > h2,
+.onboarding-session .ob-home-groups > h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: .9375rem; font-weight: 650; line-height: 1.5; }
+.onboarding-session :is(.ob-card, .ob-home-groups) > h2 small { color: var(--v2-muted); font-size: .75rem; font-weight: 400; }
+.onboarding-session .ob-card-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--v2-line); color: var(--v2-muted); font-size: .8125rem; }
+.onboarding-session .ob-card-foot > :only-child { margin-left: auto; }
+.onboarding-session .ob-card-empty { margin: 0 0 8px; color: var(--v2-muted); font-size: .875rem; }
+
+.onboarding-session .ob-todo { display: grid; gap: 0; margin: 0 0 8px; padding: 0; list-style: none; }
+/* 标题一行、提示一行（与「先读路线」每条两行对齐）；箭头固定在第一行右端。
+   悬停底色与「先读路线」的行同一种做法：左右各伸出 6px，底色不贴着字。 */
+.onboarding-session .ob-todo summary { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; margin: 0 -6px; padding: 3px 6px; border-radius: 4px; cursor: pointer; list-style: none; }
+.onboarding-session .ob-todo summary:hover { background: var(--surface-sunken); }
+.onboarding-session .ob-todo summary::-webkit-details-marker { display: none; }
+/* 字形 ▸ 在 .75rem 下只有约 4px，看不出能点：改用两条边画的折角，约 10px，收起朝右、展开朝下。 */
+.onboarding-session .ob-todo summary::after {
+  content: ""; grid-row: 1; grid-column: 3; align-self: center; width: 7px; height: 7px; margin: 0 4px 0 2px;
+  border: solid var(--v2-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+}
+.onboarding-session .ob-todo summary:hover::after { border-color: var(--v2-accent); }
+.onboarding-session .ob-todo-hint { grid-row: 2; grid-column: 2 / -1; min-width: 0; overflow: hidden; color: var(--v2-muted); font-size: .75rem; line-height: 1.45; white-space: nowrap; text-overflow: ellipsis; }
+.onboarding-session .ob-todo details[open] .ob-todo-hint { display: none; }
+.onboarding-session .ob-todo details[open] summary::after { transform: translateY(-2px) rotate(45deg); }
+.onboarding-session .ob-todo-num { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--v2-line); border-radius: 50%; color: var(--v2-muted); font-size: .6875rem; line-height: 1; font-variant-numeric: tabular-nums; transform: translateY(-1px); }
+.onboarding-session .ob-todo-title { min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.onboarding-session .ob-todo-body { padding: 0 0 8px 26px; font-size: .875rem; line-height: 1.75; overflow-wrap: anywhere; }
+.onboarding-session .ob-todo-body p { margin: 0; }
+
+.onboarding-session .ob-route { display: grid; gap: 0; margin: 0 0 8px; padding: 0; list-style: none; }
+.onboarding-session .ob-route button { display: grid; grid-template-columns: 1.2em 1em minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px; width: 100%; padding: 2px 6px; margin: 0 -6px; border: 0; border-radius: 4px; background: transparent; text-align: left; line-height: 1.35; box-sizing: content-box; }
+.onboarding-session .ob-route button:hover { background: var(--surface-sunken); }
+.onboarding-session .ob-route-num { color: var(--v2-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.onboarding-session .ob-route-name { min-width: 0; overflow: hidden; font-size: .875rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.onboarding-session .ob-route-min { color: var(--v2-muted); font-size: .75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.onboarding-session .ob-route-reason { grid-column: 3 / -1; min-width: 0; overflow: hidden; color: var(--v2-muted); font-size: .75rem; white-space: nowrap; text-overflow: ellipsis; }
+
+.onboarding-session .ob-ask-now { display: grid; gap: 10px; margin: 0 0 8px; padding: 0; list-style: none; }
+.onboarding-session .ob-ask-now li { display: grid; gap: 1px; min-width: 0; }
+.onboarding-session .ob-ask-now small { color: var(--v2-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.onboarding-session .ob-ask-now :is(strong, p) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.onboarding-session .ob-ask-now strong { font-size: .9375rem; font-weight: 650; }
+.onboarding-session .ob-ask-now p { margin: 0; font-size: .875rem; line-height: 1.7; }
+
+/* C 主题：每组一张卡，分册写成 chip；状态点用 ○◐● 字形区分，不靠颜色。
+   卡不随同一行最高的那张拉高：产品组六册的 chip 有三四行，拉齐后别的卡 chip 下面要空出 50–80px。 */
+.onboarding-session .ob-home-groups > h2 { margin-top: 4px; }
+.onboarding-session .ob-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px 24px; align-items: start; margin: 0; padding: 0; list-style: none; }
+.onboarding-session .ob-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--v2-line); border-radius: 8px; }
+.onboarding-session .ob-group-head { display: flex; align-items: baseline; gap: 10px; }
+.onboarding-session .ob-group-head h3 { font-size: 1rem; font-weight: 650; line-height: 1.4; }
+.onboarding-session .ob-group-head small { color: var(--v2-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.onboarding-session .ob-group-head .ob-link { margin-left: auto; font-size: .8125rem; }
+.onboarding-session .ob-group-chips { display: flex; flex-wrap: wrap; gap: 5px 4px; margin: 0; padding: 0; list-style: none; }
+.onboarding-session .ob-group-chips button { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 1px 8px; border: 1px solid var(--v2-line); border-radius: var(--radius-pill); background: transparent; font-size: .8125rem; line-height: 1.5; }
+.onboarding-session .ob-group-chips button:hover { border-color: var(--v2-accent); }
+.onboarding-session .ob-group-chips button > span[lang] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.onboarding-session .ob-chip-num { color: var(--v2-muted); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+
+/* D 这一页怎么用：默认收起，说明和清除按钮都在里面。 */
+.onboarding-session .ob-home-howto { padding-top: 10px; border-top: 1px solid var(--v2-line); font-size: .875rem; line-height: 1.8; }
+.onboarding-session .ob-home-howto > summary { width: fit-content; color: var(--v2-muted); font-size: .8125rem; cursor: pointer; }
+.onboarding-session .ob-home-howto > div { display: grid; gap: 10px; max-width: 860px; margin-top: 10px; }
+.onboarding-session .ob-home-howto p { margin: 0 0 6px; }
+.onboarding-session .ob-home-howto-notes { display: grid; gap: 4px; }
+.onboarding-session .ob-home-progress { color: var(--v2-muted); font-size: .8125rem; }
+.onboarding-session .ob-home-progress button { margin-right: 10px; padding: 3px 12px; border: 1px solid var(--v2-line); border-radius: 5px; background: transparent; font-size: .8125rem; }
+.onboarding-session .ob-home-progress button:disabled { cursor: default; opacity: .55; }
+
+/* ── 一页纸、资料与口径 ─────────────────────────────────────────────── */
+/* 这几条与改版前逐字相同：一页纸的打印是按它们量出来的一页，改了字号、边距就可能多出第二张。 */
+.onboarding-session .onboarding-main { min-width: 0; }
 .onboarding-session .onboarding-main h2 { margin: 0 0 12px; font-size: 1.125rem; font-weight: 650; line-height: 1.5; }
-.onboarding-session .onboarding-main h2 small { margin-left: 6px; color: var(--v2-muted); font-size: .8125rem; font-weight: 400; }
-
-.onboarding-session .onboarding-milestones { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 0 0 24px; padding: 0; list-style: none; border: 1px solid var(--v2-line); border-radius: 8px; overflow: hidden; }
-.onboarding-session .onboarding-milestones li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; align-content: start; padding: 12px 16px; border-left: 1px solid var(--v2-line); margin-left: -1px; font-size: .8125rem; line-height: 1.6; }
-.onboarding-session .onboarding-milestones li[data-next] { background: var(--surface-sunken); }
-.onboarding-session .onboarding-milestones :is(time, li > span) { color: var(--v2-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.onboarding-session .onboarding-milestones :is(strong, p) { order: 1; flex-basis: 100%; }
-.onboarding-session .onboarding-milestones li[data-next] > span { color: var(--v2-accent); font-weight: 650; }
-.onboarding-session .onboarding-milestones strong { font-size: .9375rem; }
-.onboarding-session .onboarding-milestones p { margin: 0; color: var(--v2-muted); }
-
-.onboarding-session .onboarding-now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-bottom: 30px; }
-.onboarding-session .onboarding-now section { min-width: 0; padding-top: 12px; border-top: 2px solid var(--v2-accent); font-size: .9375rem; line-height: 1.75; overflow-wrap: anywhere; }
-.onboarding-session .onboarding-now :is(ul, ol) { display: grid; gap: 8px; margin: 0 0 10px; padding-left: 1.3em; }
-.onboarding-session .onboarding-now section > ul { padding: 0; list-style: none; }
-.onboarding-session .onboarding-now li small { display: block; color: var(--v2-muted); font-size: .75rem; line-height: 1.5; }
-.onboarding-session .onboarding-now p { margin: 0 0 8px; }
-.onboarding-session .onboarding-now section > button { padding: 4px 0; border: 0; background: transparent; color: var(--v2-accent); font-size: .875rem; }
-
-.onboarding-session .onboarding-shelf { margin-bottom: 30px; }
-.onboarding-session .onboarding-shelf > div:last-child { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.onboarding-session .onboarding-shelf button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; align-content: start; padding: 10px 14px 12px; border: 1px solid var(--v2-line); border-radius: 7px; background: transparent; text-align: left; }
-.onboarding-session .onboarding-shelf button:hover { border-color: var(--v2-accent); }
-.onboarding-session .onboarding-shelf button > :is(strong, span) { grid-column: 1 / -1; }
-.onboarding-session .onboarding-shelf strong { font-size: .9375rem; line-height: 1.5; font-weight: 650; }
-.onboarding-session .onboarding-shelf button span { color: var(--v2-muted); font-size: .8125rem; line-height: 1.6; }
-.onboarding-session .onboarding-shelf button small { color: var(--v2-muted); font-size: .75rem; line-height: 1.6; }
-.onboarding-session .onboarding-about { max-width: none; padding-top: 20px; border-top: 1px solid var(--v2-line); font-size: .9375rem; line-height: 1.8; }
-
 .onboarding-session .onboarding-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-bottom: 12px; }
 .onboarding-session .onboarding-bar h2 { margin: 0; }
 .onboarding-session .onboarding-bar p { margin: 0; color: var(--v2-muted); font-size: .875rem; }
-.onboarding-session .onboarding-bar [role="group"] { display: flex; flex-wrap: wrap; gap: 6px; }
 .onboarding-session .onboarding-bar button { padding: 5px 12px; border: 1px solid var(--v2-line); border-radius: 6px; background: transparent; font-size: .8125rem; }
-.onboarding-session .onboarding-bar button[aria-pressed="true"] { border-color: var(--v2-accent); color: var(--v2-accent); font-weight: 650; }
-.onboarding-session .onboarding-bar button small { color: var(--v2-muted); font-weight: 400; }
-.onboarding-session .onboarding-bar label { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--v2-muted); font-size: .8125rem; }
-.onboarding-session .onboarding-hint { margin-bottom: 14px; color: var(--v2-muted); font-size: .8125rem; line-height: 1.7; }
-.onboarding-session .onboarding-hint p { margin: 0 0 4px; }
-.onboarding-session .onboarding-asks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.onboarding-session .onboarding-asks > li { padding: 14px 18px; border: 1px solid var(--v2-line); border-radius: 8px; }
-.onboarding-session .onboarding-asks > li:not([data-open]) { background: var(--success-wash); }
-.onboarding-session .onboarding-asks header { display: flex; align-items: center; gap: 10px; color: var(--v2-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
-.onboarding-session .onboarding-asks em { margin-left: auto; font-style: normal; color: var(--warning-strong, var(--v2-muted)); }
-.onboarding-session .onboarding-question { margin: 8px 0 10px; font-size: 1.0625rem; line-height: 2; font-weight: 500; }
-.onboarding-session .onboarding-asks dl { display: grid; gap: 5px; margin: 0; font-size: .8125rem; line-height: 1.7; }
-.onboarding-session .onboarding-asks dl > div { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 8px; }
-.onboarding-session .onboarding-asks dt { color: var(--v2-muted); }
-.onboarding-session .onboarding-asks dd { margin: 0; overflow-wrap: anywhere; }
-
-.onboarding-session .onboarding-article-head { margin-bottom: 18px; }
-.onboarding-session .onboarding-article-head small { color: var(--v2-muted); font-size: .8125rem; }
-.onboarding-session .onboarding-article-head h2 { margin: 4px 0 0; font-size: 1.625rem; font-weight: 650; line-height: 1.45; }
-.onboarding-session .onboarding-missing { margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--warning-line, var(--v2-line)); border-radius: 6px; background: var(--warning-wash); font-size: .875rem; }
-/* 本册里的失效链接：读者没有被移动，提示跟着视口走，不然它出现在几千像素外的册名下面谁也看不到。 */
-.onboarding-session .onboarding-missing--here { position: sticky; top: calc(var(--chrome-top, 76px) + 8px); z-index: 2; }
-.onboarding-session .onboarding-article button { font: inherit; }
-.onboarding-session .onboarding-prose.reader-prose { max-width: 860px; margin: 0; font-size: 1rem; line-height: 1.9; overflow-wrap: anywhere; }
-.onboarding-session .onboarding-prose :is(h2, h3) { scroll-margin-top: calc(var(--chrome-top, 76px) + 18px); }
-.onboarding-session .onboarding-prose .md-figure { margin: 18px 0 4px; text-align: left; }
-.onboarding-session .onboarding-prose .md-figure figcaption { font-weight: 600; opacity: 1; }
-/* 图源行紧跟在图后面，是说明的一部分，不当正文读。 */
-.onboarding-session .onboarding-prose .md-figure + p { margin: 0 0 16px; color: var(--v2-muted); font-size: .8125rem; line-height: 1.7; white-space: pre-line; }
-.onboarding-session .onboarding-prose table { font-size: .875rem; line-height: 1.7; }
-.onboarding-session .onboarding-pagination { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 860px; margin-top: 34px; padding-top: 20px; border-top: 1px solid var(--v2-line); }
-.onboarding-session .onboarding-pagination button { display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--v2-line); border-radius: 7px; background: transparent; text-align: left; }
-.onboarding-session .onboarding-pagination button:last-child { text-align: right; }
-.onboarding-session .onboarding-pagination small { color: var(--v2-muted); font-size: .75rem; }
-.onboarding-session .onboarding-pagination strong { font-size: .875rem; }
-
-.onboarding-session .onboarding-toc { position: sticky; top: calc(var(--chrome-top, 76px) + 16px); display: grid; gap: 1px; max-height: calc(100dvh - var(--chrome-top, 76px) - 36px); overflow-y: auto; font-size: .8125rem; }
-.onboarding-session .onboarding-toc strong { margin-bottom: 6px; color: var(--v2-muted); font-size: .75rem; }
-.onboarding-session .onboarding-toc button { padding: 4px 0; border: 0; background: transparent; color: var(--v2-muted); text-align: left; line-height: 1.55; }
-.onboarding-session .onboarding-toc button[data-level="3"] { padding-left: 12px; font-size: .75rem; }
-.onboarding-session .onboarding-toc button:hover { color: var(--v2-accent); }
-
-/* 窗口不够宽时先保正文：小节目录移到正文上方，只留二级标题。 */
-@media (max-width: 1360px) {
-  .onboarding-session .onboarding-layout[data-page="chapter"] { grid-template-columns: 232px minmax(0, 1fr); }
-  .onboarding-session .onboarding-catalog { grid-row: 1 / span 2; }
-  .onboarding-session .onboarding-toc { position: static; grid-area: 1 / 2; display: flex; flex-wrap: wrap; gap: 0 16px; max-height: none; padding-bottom: 10px; border-bottom: 1px solid var(--v2-line); }
-  .onboarding-session .onboarding-toc strong { flex-basis: 100%; margin-bottom: 2px; }
-  .onboarding-session .onboarding-toc button[data-level="3"] { display: none; }
-}
-@media (max-width: 1180px) {
-  .onboarding-session .onboarding-now { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-}
 
 /* 一页纸：屏幕上按 A4 宽度显示，所见即所印。 */
 .onboarding-session .onboarding-sheet { max-width: 190mm; padding: 10mm; border: 1px solid var(--v2-line); font-size: 10pt; line-height: 1.65; }
@@ -135,27 +193,14 @@
 .onboarding-session .onboarding-sheet rt { font-size: .55em; }
 .onboarding-session .onboarding-sheet table { width: 100%; font-size: 9pt; }
 
-/* 分册正文用阅读模式的标记，但那套表格和列表样式只挂在阅读层与教材页下，这里要自己补；
-   常驻的笔记样式又把段落定成 12px，不显式继承就会比表格还小。 */
-.onboarding-session .onboarding-prose :is(p, .md-list-item, blockquote, .md-callout) { font-size: inherit; line-height: inherit; }
-.onboarding-session .onboarding-prose .md-list-item:not([data-ordered], [data-task]) > i { width: auto; height: auto; margin-top: 0; background: none; }
-/* 表格单元格里的 <br> 已换成换行符（见 withBreaks），按行显示。 */
-.onboarding-session :is(.onboarding-asks :is(.onboarding-question, dd), .onboarding-milestones :is(strong, p)) { white-space: pre-line; }
-.onboarding-session .onboarding-prose .reader-markdown-table { width: 100%; border-collapse: collapse; }
-/* 通用表格按「列数×8 字」设了最小宽度，这里的正文栏夹在两侧栏中间，6 列的表也会多出一截要横向滚动。
-   6 列以内按内容排开；更宽的表仍照通用做法在框内滚动。 */
-.onboarding-session .onboarding-prose .reader-markdown-table:not(:has(th:nth-child(7))) { min-width: 0 !important; }
-/* 按内容排列时英文词（WordPress、PostgreSQL）不从中间拆开：只有整词放不下才断。 */
-.onboarding-session .onboarding-prose .reader-markdown-table :is(th, td) { overflow-wrap: break-word; }
-.onboarding-session .onboarding-prose .reader-markdown-table :is(th, td) { padding: 10px 14px; border-bottom: 1px solid var(--v2-line); text-align: left; vertical-align: top; }
-
 /* 页边框写成空，浏览器就不再印默认的页眉页脚（站名、本机地址）：这张纸要带去公司。
    用具名页，同一外壳里面试稿和 offer 稿的打印不受影响。 */
 @page onboarding-sheet { margin: 10mm; @top-left { content: ""; } @bottom-left { content: ""; } }
 @media print {
   /* 深色主题的正文色印在白纸上看不清。 */
   .onboarding-session { --green-deep: black; }
-  .onboarding-session :is(.v2-header, .onboarding-broken, .onboarding-catalog, .onboarding-toc, .onboarding-pagination, .onboarding-bar) { display: none !important; }
+  /* 屏幕上才有用的东西都不进纸：标签栏、阅读器左栏和翻页条、图｜表切换。 */
+  .onboarding-session :is(.v2-header, .onboarding-broken, .onboarding-tabs, .onboarding-rail, .onboarding-pagebar, .ob-viz-toggle, .onboarding-bar, .ob-home-howto) { display: none !important; }
   .onboarding-session .onboarding-layout { display: block; padding: 0; border: 0; }
   .onboarding-session .onboarding-sheet { page: onboarding-sheet; max-width: none; padding: 0; border: 0; }
   /* 换页名的地方浏览器会强制分页：外层壳要和一页纸同名，它的内边距和撑满视口的最小高度

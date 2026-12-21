@@ -1,0 +1,279 @@
+/*
+ * 入职准备 · 分册阅读器：左栏 216px ＋ 内容栏。正文块限 680px（约 40 个汉字一行），
+ * 表格、插图、可视化占满内容栏：1440 宽约 878px，6 列表每列约 140px，不再一字一行。
+ * 吸顶的标签栏 44px 压在 chrome-top 之下，滚动落点和吸顶左栏都要让开它。
+ */
+.onboarding-reader {
+  --ob-reader-top: calc(var(--chrome-top, 76px) + var(--ob-tabs-h, 44px));
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+  min-width: 0;
+  scroll-margin-top: calc(var(--ob-reader-top) + 16px);
+  color: var(--v2-ink, var(--ink));
+}
+.onboarding-reader button { font: inherit; color: inherit; }
+/* 页标题、跳到的小标题是阅读落点不是控件：焦点给读屏和 Tab 顺序用，不画控件的描边。 */
+.onboarding-reader :is(h2, h3, h4)[tabindex="-1"]:focus { outline: none; }
+
+/* ── 左栏 ───────────────────────────────────────────────────────────── */
+.onboarding-rail {
+  position: sticky;
+  top: calc(var(--ob-reader-top) + 16px);
+  display: grid;
+  gap: 12px;
+  max-height: calc(100dvh - var(--ob-reader-top) - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 12px;
+  border-right: 1px solid var(--v2-line, var(--line));
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.onboarding-rail :is(ol, li) { margin: 0; padding: 0; list-style: none; }
+.onboarding-rail button { display: flex; align-items: baseline; gap: 6px; width: 100%; min-width: 0; padding: 5px 8px; border: 0; border-radius: 4px; background: transparent; text-align: left; cursor: pointer; }
+.onboarding-rail button:hover { background: var(--surface-sunken); }
+.onboarding-rail-back { color: var(--v2-muted, var(--text-tertiary)) !important; font-size: .8125rem; }
+.onboarding-rail-back:hover { color: var(--v2-accent, var(--teal)) !important; }
+.onboarding-rail-books { display: grid; gap: 2px; }
+.onboarding-rail-books > li > button { border-left: 2px solid transparent; border-radius: 0 4px 4px 0; }
+.onboarding-rail-books > li > button[aria-current] { border-left-color: var(--v2-accent, var(--teal)); font-weight: 650; }
+.onboarding-rail-num { flex: none; min-width: 1.6em; color: var(--v2-muted, var(--text-tertiary)); font-variant-numeric: tabular-nums; font-size: .75rem; }
+.onboarding-rail-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.onboarding-rail-books small { flex: none; color: var(--v2-muted, var(--text-tertiary)); font-size: .6875rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.onboarding-rail-dot { flex: none; width: 1em; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; text-align: center; }
+.onboarding-rail-dot:is([data-status="partial"], [data-status="done"]) { color: var(--v2-accent, var(--teal)); }
+.onboarding-rail-pages { display: grid; gap: 1px; margin: 2px 0 6px 10px !important; padding-left: 8px !important; border-left: 1px solid var(--v2-line, var(--line)); }
+.onboarding-rail-pages button { gap: 6px; padding: 4px 6px; color: var(--v2-muted, var(--text-tertiary)); font-size: .78125rem; line-height: 1.45; }
+.onboarding-rail-pages button > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.onboarding-rail-pages button[data-state="read"] { color: var(--v2-ink, var(--ink)); }
+.onboarding-rail-pages button[aria-current] { color: var(--v2-accent, var(--teal)); font-weight: 650; background: var(--surface-sunken); }
+/* 待问入口按文字连排而不是 flex：flex 项各自成块，最后的箭头会单独折到下一行；连排时箭头靠不换行空格粘在最后一个编号上。 */
+.onboarding-rail .onboarding-rail-asks { display: block; padding-top: 10px; border-top: 1px solid var(--v2-line, var(--line)); border-radius: 0; }
+.onboarding-rail-asks-ids { color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-variant-numeric: tabular-nums; }
+
+/* ✓ 读过 ● 当前 ○ 没读：符号定宽，标题对齐成一列。 */
+.onboarding-state { flex: none; display: inline-block; width: 1.1em; text-align: center; font-size: .75rem; }
+.onboarding-state[data-state="read"] { color: var(--v2-accent, var(--teal)); }
+.onboarding-state[data-state="current"] { color: var(--v2-accent, var(--teal)); }
+.onboarding-state[data-state="unread"] { color: var(--v2-muted, var(--text-tertiary)); }
+
+/* ── 页头 ───────────────────────────────────────────────────────────── */
+.onboarding-page { min-width: 0; }
+.onboarding-pagehead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; margin-bottom: 18px; }
+.onboarding-pagehead > :not(.onboarding-crumb, .onboarding-mode) { grid-column: 1 / -1; }
+.onboarding-crumb { margin: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.onboarding-crumb button { padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.onboarding-crumb button:hover { color: var(--v2-accent, var(--teal)); text-decoration: underline; text-underline-offset: 3px; }
+.onboarding-crumb b { font-weight: 650; }
+.onboarding-mode { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--v2-line, var(--line)); border-radius: 6px; }
+.onboarding-mode button { min-width: 44px; padding: 2px 12px; border: 0; border-radius: 4px; background: transparent; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6; cursor: pointer; }
+.onboarding-mode button[aria-pressed="true"] { background: var(--surface-sunken); color: var(--v2-ink, var(--ink)); font-weight: 650; box-shadow: inset 0 -2px 0 var(--v2-accent, var(--teal)); }
+.onboarding-book-title { margin: 4px 0 0; font-size: 1.625rem; font-weight: 650; line-height: 1.4; }
+.onboarding-subtitle { margin: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: 1rem; line-height: 1.6; }
+
+/* 分段进度条：一节一格。只是示意（aria-hidden），读屏读旁边的文字。 */
+.onboarding-progressbar { display: flex; gap: 3px; margin: 4px 0 0; padding: 0; list-style: none; }
+.onboarding-progressbar li { flex: 1 1 0; height: 4px; border-radius: 2px; background: var(--v2-line, var(--line)); }
+.onboarding-progressbar li[data-state="read"] { background: color-mix(in oklab, var(--v2-accent, var(--teal)) 45%, transparent); }
+.onboarding-progressbar li[data-state="current"] { height: 6px; margin-top: -1px; background: var(--v2-accent, var(--teal)); }
+
+.onboarding-section-title { max-width: 680px; margin: 0 0 14px; font-size: 1.375rem; font-weight: 650; line-height: 1.5; scroll-margin-top: calc(var(--ob-reader-top) + 18px); }
+
+.onboarding-reader .onboarding-missing { max-width: 680px; margin: 6px 0 14px; padding: 8px 12px; border: 1px solid var(--warning-line, var(--v2-line)); border-radius: 6px; background: var(--warning-wash); font-size: .875rem; }
+/* 本册里的失效链接：读者没有被移动，提示跟着视口走。 */
+.onboarding-reader .onboarding-missing--here { position: sticky; top: calc(var(--ob-reader-top) + 8px); z-index: 2; }
+.onboarding-reader [role="alert"] { margin: 0; }
+.onboarding-retry { margin-left: 6px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 5px; background: transparent; cursor: pointer; }
+
+/* 本页小标题快捷 chip（3 个以上 H3 时才有）。 */
+.onboarding-h3chips { display: flex; flex-wrap: wrap; gap: 6px; max-width: 680px; margin: 0 0 18px; }
+.onboarding-h3chips button { padding: 3px 10px; border: 1px solid var(--v2-line, var(--line)); border-radius: 999px; background: transparent; font-size: .8125rem; line-height: 1.6; cursor: pointer; }
+.onboarding-h3chips button:hover { border-color: var(--v2-accent, var(--teal)); color: var(--v2-accent, var(--teal)); }
+
+/* ── 正文 ───────────────────────────────────────────────────────────── */
+.onboarding-reader .onboarding-prose.reader-prose { max-width: none; margin: 0; font-size: 1rem; line-height: 1.85; overflow-wrap: anywhere; }
+/* 常驻的笔记样式把段落定成 12px，这里显式继承正文字号。 */
+.onboarding-reader .onboarding-prose :is(p, .md-list-item, blockquote, .md-callout) { font-size: inherit; line-height: inherit; }
+/* 正文块限宽；表格、表格接管位（图）、插图、代码占满内容栏。接管位里的 .ob-viz 不是正文的直接子元素，所以按白名单限宽。 */
+.onboarding-reader .onboarding-prose .markdown-document > :is(p, h2, h3, h4, h5, h6, .md-list-item, blockquote, .md-callout, hr) { max-width: 680px; }
+/* 出处块的分隔线和页末翻页卡上面那道线一样宽（都占满内容栏），两道线才不会一长一短叠在一起；里面的清单仍按正文宽度排。 */
+.onboarding-reader .onboarding-prose .markdown-document > :is(.md-table, .md-table-slot, .md-figure, .md-code, .md-footnotes, .md-footnotes-fold) { max-width: none; }
+.onboarding-reader .onboarding-prose .md-footnotes > ol { max-width: 680px; }
+.onboarding-reader .onboarding-prose .md-table-slot:empty { margin: 0; }
+.onboarding-reader .onboarding-prose .md-table-slot .ob-viz-fallback .md-table { margin-top: 6px; }
+/* 图框标题和紧挨着的正文标题同名：标题只留给读屏（figure 用它命名），看得见的只剩「图｜表」切换。 */
+.onboarding-reader .onboarding-viz-untitled { display: contents; }
+.onboarding-reader .onboarding-viz-untitled > .ob-viz { margin-top: 10px; }
+.onboarding-reader .onboarding-viz-untitled > .ob-viz > .ob-viz-head > .ob-viz-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 「表」视图里接在主表后面的附表，小标题和上面那张表之间留出一档间距。 */
+.onboarding-reader .onboarding-prose .onboarding-companion-title { margin-top: 16px; }
+/* 代码块不小于表格字号：笔记通用样式的代码块只有 11px 上下，夹在里面的中文注释看不清。 */
+.onboarding-reader .onboarding-prose .md-code pre, .onboarding-reader .onboarding-prose .md-code pre code { font-size: .875rem; }
+/* 标题和页标题同一套字体；笔记通用样式里的宋体标题放在这里和无衬线的册名、节名不搭。 */
+.onboarding-reader .onboarding-prose :is(h2, h3, h4) { font-family: inherit; font-weight: 650; scroll-margin-top: calc(var(--ob-reader-top) + 18px); }
+.onboarding-reader .onboarding-prose h2 { margin: 36px 0 14px; font-size: 1.375rem; line-height: 1.5; }
+.onboarding-reader .onboarding-prose h3 { margin: 28px 0 10px; font-size: 1.0625rem; line-height: 1.6; }
+.onboarding-reader .onboarding-prose h4 { margin: 22px 0 8px; font-size: 1rem; }
+/* 圆点和第一行文字对齐：行里有注音时第一行会变高，顶对齐的圆点就浮到读音那一层去了。 */
+.onboarding-reader .onboarding-prose .md-list-item:not([data-task]) { align-items: baseline; }
+.onboarding-reader .onboarding-prose .md-list-item:not([data-ordered], [data-task]) > i { width: auto; height: auto; margin-top: 0; background: none; }
+.onboarding-reader .onboarding-prose .md-figure { margin: 18px 0 4px; text-align: left; }
+.onboarding-reader .onboarding-prose .md-figure figcaption { font-weight: 600; opacity: 1; }
+/* 图源行紧跟在图后面，是说明的一部分，不当正文读。 */
+.onboarding-reader .onboarding-prose .md-figure + p { margin: 0 0 16px; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.7; white-space: pre-line; }
+
+/* 推断：左侧一道虚线。颜色只给推断用，虚线本身就和实线引用框分得开。
+   只管正文段落和列表项：原位图（.ob-viz）里的「含推断」徽章、词卡也带 data-kind="infer"，它们有自己的样式，
+   这条更具体的规则漏进去会把徽章挤成左厚右薄。 */
+.onboarding-reader .onboarding-prose [data-kind="infer"]:not(.ob-viz *) { padding-left: 12px; border-left: 2px dashed var(--warning-line, var(--v2-line)); }
+/* 列表项的虚线画在左侧空白栏里（栏间距 32px），不占编号的位置：占了位置，推断项的「4.」就比前面几项右移一截，编号列对不齐。
+   速读卡另有自己的虚线边框，不走这条。 */
+.onboarding-reader .onboarding-prose:not(.onboarding-cover) .markdown-document > .md-list-item[data-kind="infer"] { position: relative; padding-left: 0; border-left: 0; }
+.onboarding-reader .onboarding-prose:not(.onboarding-cover) .markdown-document > .md-list-item[data-kind="infer"]::before {
+  content: "";
+  position: absolute;
+  inset-block: .25em;
+  left: -12px;
+  border-left: 2px dashed var(--warning-line, var(--v2-line));
+}
+
+/*
+ * 正文注音。读音比底字宽时 Chrome 默认把底字均匀拉开，「統合編集」读成四个分开的字；改成底字紧排、读音居中，
+ * 两侧各让出约 3/4 个读音字宽，读音盖到相邻的字上面（Chrome 不认 ruby-overhang，只能用负边距让出这段宽度）。
+ * 3/4 个字宽两侧加起来不到一个正文字：两个注音词只隔一个字时，读音也碰不到一起。
+ * 整词不拆行：人名、社名拆成两行时，读音也跟着断成两截。图里的注音由各图自己排，不在这里改。
+ */
+.onboarding-reader .onboarding-prose ruby:not(.ob-viz *) { ruby-align: center; white-space: nowrap; }
+.onboarding-reader .onboarding-prose ruby:not(.ob-viz *) > rt { margin-inline: -.75em; }
+/* 读音占在行间：1.85 的行距下读音贴着上一行的字，看起来像排错了。带注音的段落、列表项、速读卡单独放宽行距。 */
+.onboarding-reader .onboarding-prose .markdown-document > :is(p, .md-list-item, blockquote, .md-callout):has(ruby) { line-height: 2.15; }
+
+/* 脚注：上标小而淡，不和正文抢；本节出处默认收起，点上标时自动展开。 */
+.onboarding-reader .md-footnote-ref { font-size: 11px; }
+/* 上标前放一个不占宽的连接符（U+2060）：句号和上标之间不许断行，上标就不会一个人掉到下一行、多撑出一整行。 */
+.onboarding-reader .md-footnote-ref::before { content: "\2060"; }
+/* 外链后面的 ↗ 同理：窄列里它会单独折到下一行。 */
+.onboarding-reader .onboarding-prose .md-link > i::before { content: "\2060"; }
+.onboarding-reader .md-footnote-ref > a { color: var(--v2-muted, var(--text-tertiary)); }
+.onboarding-reader .md-footnote-ref > a:hover { color: var(--v2-accent, var(--teal)); }
+.onboarding-reader .md-footnotes-fold { margin-top: 32px; padding-top: 10px; border-top: 1px solid var(--v2-line, var(--line)); }
+.onboarding-reader .md-footnotes-fold > summary { width: fit-content; padding: 2px 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; cursor: pointer; }
+.onboarding-reader .md-footnotes-fold > summary:hover { color: var(--v2-accent, var(--teal)); }
+.onboarding-reader .md-footnotes-fold > .md-footnotes { margin-top: 8px; padding-top: 0; border-top: 0; }
+.onboarding-reader .md-footnotes { color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.75; }
+
+/* ── 表格 ───────────────────────────────────────────────────────────── */
+.onboarding-reader .onboarding-prose .md-table { margin: 16px 0; border-color: var(--v2-line, var(--line)); border-radius: 8px; }
+.onboarding-reader .onboarding-prose .reader-markdown-table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.65; }
+/* 通用表格按「列数×8 字」给了最小宽度（行内样式）。6 列以内按内容排开、占满内容栏；7 列以上照旧在框内横向滚动。 */
+.onboarding-reader .onboarding-prose .reader-markdown-table:not(:has(th:nth-child(7))) { min-width: 0 !important; }
+/* 首列多是报社名、词这类行名：1280 宽下别被长说明列挤成两三个字一行。 */
+.onboarding-reader .onboarding-prose .reader-markdown-table:not(:has(th:nth-child(7))) :is(th, td):first-child { min-width: 7.5em; }
+/* 英文产品名只在整词放不下时才断。 */
+.onboarding-reader .onboarding-prose .reader-markdown-table :is(th, td) { padding: 9px 12px; border-bottom: 1px solid var(--v2-line, var(--line)); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.onboarding-reader .onboarding-prose .reader-markdown-table th { background: var(--surface-sunken); font-weight: 650; white-space: nowrap; }
+.onboarding-reader .onboarding-prose .reader-markdown-table tbody tr:last-child td { border-bottom: 0; }
+/* 短列（职务、姓名、读音，由正文渲染时按字数挑出）整列不折行：长说明列会把它们挤成「代表取締役社 / 長」。 */
+.onboarding-reader .onboarding-prose .reader-markdown-table td[data-nowrap] { white-space: nowrap; }
+/* 表里的行内代码不在中间断开：「$a?->b」在「-」后面、「if (x != null)」在空格处折开，拆开的代码容易读错。最长的也就三十来个字符。 */
+.onboarding-reader .onboarding-prose .reader-markdown-table code { white-space: nowrap; }
+/*
+ * 表格里的注音：词在上、读音在下一行，不用 ruby 撑开窄列的字距。
+ * 句子里的词：读音比词宽时，盒子按读音算宽，词后面空出一截，句子在词后断开、脚注号被推远。所以读音居中、两侧各让出 1em（12px）
+ * 不算进盒宽，伸到前后字的下方：读音那一层在词的下方，同一行里前后的字只占上面一层，压不到它们。
+ * 只让 12px，是因为词可能正好排在一行的头尾：单元格的内边距就是 12px，再多就会伸进隔壁一列或被表格边框裁掉。
+ * 整格只有这个词时（社名、人名列，正文渲染时标 data-term），读音左对齐、照算宽度，放不下时在格内折行；短列（data-nowrap）整格不折。
+ */
+.onboarding-reader .md-term { display: inline-flex; flex-direction: column; align-items: center; vertical-align: baseline; line-height: 1.4; }
+.onboarding-reader .md-term > :first-child { font-weight: inherit; }
+.onboarding-reader .md-term > b { font-weight: 650; }
+.onboarding-reader .md-term > small { margin-inline: -1em; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-weight: 400; line-height: 1.3; letter-spacing: 0; white-space: nowrap; }
+.onboarding-reader .reader-markdown-table td[data-term] .md-term { align-items: flex-start; }
+/* 整格读音折行时只在「・」、空格处断（人名的姓和名之间），不把最后一个假名单独挤到下一行。 */
+.onboarding-reader .reader-markdown-table td[data-term] .md-term > small { margin-inline: 0; white-space: inherit; word-break: keep-all; }
+.onboarding-reader rt { user-select: none; }
+
+/* ── 封面 ───────────────────────────────────────────────────────────── */
+.onboarding-kicker { margin: 0 0 8px; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-weight: 650; letter-spacing: .04em; }
+.onboarding-cover-viz { margin: 0 0 24px; }
+/* 速读卡：速读页的列表项排成 2 列卡片；标题、段落、表、脚注块跨整行。笔记不用改。
+   选择器比正文的 680px 限宽多一层：封面里的块跟着卡片网格走满内容栏。 */
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > * { grid-column: 1 / -1; max-width: none; margin: 0; }
+/* 卡片之外的说明段落仍按正文宽度排，跨整行的长句读起来太累。 */
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > :is(p, blockquote, .md-callout) { max-width: 680px; }
+/* 「五分钟速读」在封面上只是卡片组的小标题，册名已经在上面了。 */
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > h2 { margin: 0; padding: 0; border: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; font-weight: 650; letter-spacing: .04em; }
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > h3 { margin: 12px 0 0; }
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > .md-list-item {
+  grid-column: auto;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--v2-line, var(--line));
+  border-radius: 8px;
+  background: var(--surface-raised-solid, transparent);
+  font-size: 1.0625rem;
+  line-height: 1.8;
+}
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > .md-list-item:has(ruby) { line-height: 2.05; }
+/* 奇数张卡时最后一张跨两列，右边不空出一整格。速读页只有一组卡，按全部卡片数单双即可。 */
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > .md-list-item:nth-child(odd of .md-list-item):not(:has(+ .md-list-item)) { grid-column: 1 / -1; }
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > .md-list-item:not([data-ordered], [data-task]) > i { display: none; }
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > .md-list-item[data-kind="infer"] { border-left: 2px dashed var(--warning-line, var(--v2-line)); }
+.onboarding-reader .onboarding-prose.onboarding-cover .markdown-document > .md-footnotes-fold { margin-top: 4px; }
+
+/* 本册 n 节：auto-fill 网格，最后一格是下一册。 */
+.onboarding-sections { margin-top: 28px; }
+.onboarding-sections h3 { margin: 0 0 10px; font-size: 1.0625rem; font-weight: 650; }
+.onboarding-sections ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.onboarding-sections li { display: grid; min-width: 0; }
+.onboarding-sections li > button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "num title state" "num meta meta";
+  align-content: start;
+  gap: 2px 8px;
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 1px solid var(--v2-line, var(--line));
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.onboarding-sections li > button:hover { border-color: var(--v2-accent, var(--teal)); }
+.onboarding-sections li > button[aria-current] { background: var(--surface-sunken); }
+.onboarding-sections-num { grid-area: num; color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.onboarding-sections li > button > strong { grid-area: title; font-size: .9375rem; font-weight: 600; line-height: 1.5; }
+.onboarding-sections li > button > small { grid-area: meta; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.onboarding-sections li > button > .onboarding-state { grid-area: state; }
+.onboarding-sections li > .onboarding-sections-next { display: grid; grid-template-areas: none; grid-template-columns: minmax(0, 1fr); border-color: var(--v2-accent, var(--teal)); border-style: dashed; }
+.onboarding-sections-next > * { grid-area: auto !important; }
+
+/* ── 页末：上一节／下一节，末页换成下一册 ───────────────────────────── */
+.onboarding-pagebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--v2-line, var(--line)); }
+.onboarding-reader[data-page="full"] .onboarding-pagebar { grid-template-columns: minmax(0, 1fr); }
+.onboarding-pagecard { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 12px 16px; border: 1px solid var(--v2-line, var(--line)); border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.onboarding-pagecard:hover { border-color: var(--v2-accent, var(--teal)); }
+.onboarding-pagecard small { color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.onboarding-pagecard strong { font-size: .9375rem; font-weight: 600; line-height: 1.5; }
+.onboarding-pagecard--next { text-align: right; justify-items: end; }
+.onboarding-pagecard--next > small:first-of-type { color: var(--v2-accent, var(--teal)); }
+/* 下一册：比下一节大一号，accent 边框；跨组时上面写「进入：组名」。 */
+.onboarding-pagecard--book, .onboarding-sections-next { gap: 4px; border-color: var(--v2-accent, var(--teal)); }
+.onboarding-pagecard--book { padding: 16px 20px; background: var(--surface-sunken); }
+.onboarding-pagecard--book strong, .onboarding-sections-next strong { font-size: 1.0625rem; }
+.onboarding-pagecard--book > small:first-of-type, .onboarding-sections-next > small:first-of-type { color: var(--v2-accent, var(--teal)); font-weight: 650; }
+.onboarding-pagecard--book > span, .onboarding-sections-next > span { color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.6; }
+.onboarding-pagecard--book b, .onboarding-sections-next b { margin-right: 4px; color: var(--v2-muted, var(--text-tertiary)); font-variant-numeric: tabular-nums; }
+
+/* 打印只留正文：左栏、切换、进度条、页末按钮都不上纸。 */
+@media print {
+  .onboarding-reader { display: block; }
+  .onboarding-reader :is(.onboarding-rail, .onboarding-mode, .onboarding-progressbar, .onboarding-h3chips, .onboarding-pagebar, .onboarding-sections) { display: none !important; }
+  .onboarding-reader .md-footnotes-fold:not([open]) > .md-footnotes { display: block; }
+}

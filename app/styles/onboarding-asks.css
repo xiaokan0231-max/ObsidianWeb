@@ -1,0 +1,148 @@
+/*
+ * 入职准备・待问页：阶段条（吸顶）、相关分册筛选、按场合分组的卡片网格。
+ * 颜色只用 --v2-*、--surface-*、--success-*：accent 给当前位置、可点和进度；--success-wash 只给已答的卡。
+ * 状态都另有文字或符号（○ 还没问／✓ 已答、选中项加粗加框），不只靠颜色。
+ * 规则一律挂在 .ob-asks 下：外壳的 .session-v2 给 button 设了 color: inherit，单个类名压不过它。
+ */
+
+.ob-asks { min-width: 0; color: var(--v2-ink, var(--ink)); }
+.ob-asks :where(h2, h3, h4, p) { margin: 0; }
+.ob-asks :where(button) { font: inherit; color: inherit; cursor: pointer; }
+.ob-asks :where(button:disabled) { cursor: default; }
+
+/* ── 页头：标题加一行说明小字 ────────────────────────────────────────── */
+
+.ob-asks .ob-asks-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; margin-bottom: 12px; }
+.ob-asks .ob-asks-head h2 { flex: none; margin: 0; font-size: 1.375rem; font-weight: 650; line-height: 1.45; }
+.ob-asks .ob-asks-notes { flex: 1 1 480px; min-width: 0; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; line-height: 1.7; }
+.ob-asks .ob-asks-notes > span + span::before { content: " "; }
+.ob-asks .ob-asks-notes-block { margin-top: 4px; }
+
+/* ── 吸顶条：贴在外壳标签栏下面 ─────────────────────────────────────── */
+/* 高度、左右伸出的量跟外壳标签栏用同一组变量（--ob-tabs-h、--ob-pad），吸顶时两条上下对齐、同宽。 */
+.ob-asks .ob-asks-bar {
+  position: sticky; top: calc(var(--chrome-top, 76px) + var(--ob-tabs-h, 44px)); z-index: 9;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+  margin: 0 calc(-1 * var(--ob-pad, 0px)); padding: 8px var(--ob-pad, 0px) 10px;
+  border-bottom: 1px solid var(--v2-line, var(--line-cool));
+  background: var(--surface-raised-solid);
+}
+/* 各段连成一条按条数比例分宽的条；字放不下时按字宽，其余仍按比例分。 */
+.ob-asks .ob-asks-stages { display: flex; flex: 1 1 520px; gap: 3px; min-width: 0; }
+.ob-asks .ob-asks-stage {
+  position: relative; flex: var(--n, 1) 1 0; min-width: max-content;
+  display: flex; align-items: baseline; gap: 6px;
+  padding: 5px 10px 8px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 6px;
+  background: var(--surface-sunken); color: var(--v2-ink, var(--ink));
+  font-size: .8125rem; line-height: 1.5; text-align: left; white-space: nowrap;
+}
+.ob-asks .ob-asks-stage b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.ob-asks .ob-asks-stage small { color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-variant-numeric: tabular-nums; }
+/* 底边细线：已答占这个场合的比例（accent 用于进度）。 */
+.ob-asks .ob-asks-stage i {
+  position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px;
+  background: linear-gradient(to right, var(--v2-accent) calc(var(--done, 0) * 100%), transparent 0);
+}
+.ob-asks .ob-asks-stage:not(:disabled):hover { border-color: var(--v2-accent); }
+/* 选中：加粗、accent 字色，再加一圈 2px 框。 */
+.ob-asks .ob-asks-stage[aria-pressed="true"] { border-color: var(--v2-accent); box-shadow: inset 0 0 0 1px var(--v2-accent); color: var(--v2-accent); font-weight: 650; }
+/* 当前分册下这个场合没有待问：虚线框、淡字，段仍留着最小宽度，看得出这一段是 0。 */
+.ob-asks .ob-asks-stage:disabled { border-style: dashed; background: transparent; color: var(--v2-muted, var(--text-tertiary)); }
+
+.ob-asks .ob-asks-total { color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ob-asks .ob-asks-total b { color: var(--v2-ink, var(--ink)); font-weight: 650; }
+.ob-asks .ob-asks-only { display: inline-flex; align-items: center; gap: 6px; color: var(--v2-muted, var(--text-tertiary)); font-size: .8125rem; white-space: nowrap; cursor: pointer; }
+.ob-asks .ob-asks-only input { margin: 0; accent-color: var(--v2-accent); }
+.ob-asks .ob-asks-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 1px 10px;
+  border: 1px solid var(--v2-accent); border-radius: 999px; background: transparent;
+  color: var(--v2-accent); font-size: .75rem; line-height: 1.7;
+}
+.ob-asks .ob-asks-pill > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-asks .ob-asks-pill:hover { background: var(--surface-sunken); }
+
+/* ── 相关分册：编号 chip，悬停看全名 ────────────────────────────────── */
+
+/* 19 册的 chip 在 1280 宽（主区约 966）也要排进一行：间距和内边距都收着，单独掉一个到第二行很显眼。 */
+.ob-asks .ob-asks-chapters { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 10px; font-size: .8125rem; }
+.ob-asks .ob-asks-chapters-label { margin-right: 5px; color: var(--v2-muted, var(--text-tertiary)); }
+.ob-asks .ob-asks-chip {
+  display: inline-flex; align-items: baseline; gap: 1px; padding: 0 5px;
+  border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 999px; background: transparent;
+  color: var(--v2-ink, var(--ink)); font-size: .75rem; line-height: 1.75; font-variant-numeric: tabular-nums;
+}
+.ob-asks .ob-asks-chip b { font-weight: 650; }
+.ob-asks .ob-asks-chip small { color: var(--v2-muted, var(--text-tertiary)); font-size: inherit; }
+.ob-asks .ob-asks-chip:hover { border-color: var(--v2-accent); }
+.ob-asks .ob-asks-chip[aria-pressed="true"] { border-color: var(--v2-accent); box-shadow: inset 0 0 0 1px var(--v2-accent); background: var(--surface-sunken); color: var(--v2-accent); }
+.ob-asks .ob-asks-chip[aria-pressed="true"] small { color: inherit; }
+.ob-asks .ob-asks-picked { margin-left: 8px; color: var(--v2-muted, var(--text-tertiary)); }
+.ob-asks .ob-asks-picked b { color: var(--v2-ink, var(--ink)); font-weight: 600; }
+.ob-asks .ob-asks-clear { padding: 0 4px; border: 0; background: transparent; color: var(--v2-accent); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── 分组与卡片 ──────────────────────────────────────────────────────── */
+
+.ob-asks .ob-asks-group { margin-top: 22px; }
+/* 组头：「场合 · n」后面一条细线引到行尾。 */
+.ob-asks .ob-asks-group-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 1rem; font-weight: 650; line-height: 1.5; }
+.ob-asks .ob-asks-group-title::after { content: ""; flex: 1; align-self: center; min-width: 24px; border-top: 1px solid var(--v2-line, var(--line-cool)); }
+.ob-asks .ob-asks-group-title > span[aria-hidden] { color: var(--v2-muted, var(--text-tertiary)); font-weight: 400; }
+.ob-asks .ob-asks-group-count { font-variant-numeric: tabular-nums; }
+.ob-asks .ob-asks-group-title small { color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; font-weight: 400; }
+.ob-asks .ob-asks-group-done { color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem; }
+
+/* 300px 而不是 320px：1280 宽时主区约 966px，320 只排得下两列；300 在 1280、1440 都是三列。
+   同一行拉齐行高、底部一行（线索、相关）贴卡底：六十多张卡连成几屏长的墙，底边参差比展开线索时
+   同行别的卡多出一截空白更显眼；展开是一时的，收起就回去了。 */
+.ob-asks .ob-asks-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ob-asks .ob-ask {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0;
+  padding: 14px 16px; border: 1px solid var(--v2-line, var(--line-cool)); border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.ob-asks .ob-ask[data-state="answered"] { border-color: var(--success-line, var(--v2-line)); background: var(--success-wash); }
+.ob-asks .ob-ask-head { display: flex; align-items: baseline; gap: 6px; color: var(--v2-muted, var(--text-tertiary)); font-size: .75rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.ob-asks .ob-ask-id { color: var(--v2-ink, var(--ink)); font-weight: 650; }
+.ob-asks .ob-ask-state { margin-left: auto; white-space: nowrap; }
+.ob-asks .ob-ask[data-state="answered"] .ob-ask-state { color: var(--success, var(--v2-ink)); font-weight: 600; }
+.ob-asks .ob-ask-why { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.6; }
+.ob-asks .ob-ask-question { font-size: .9375rem; line-height: 1.9; }
+.ob-asks .ob-ask-question rt { font-size: .6em; }
+/* 表格单元格里的 <br> 已换成换行符（见 withBreaks），按行显示。 */
+.ob-asks .ob-ask :is(.ob-ask-why, .ob-ask-question, .ob-ask-answer p, .ob-ask-clue p) { white-space: pre-line; }
+.ob-asks .ob-ask-answer { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid var(--success-line, var(--v2-line)); font-size: .875rem; line-height: 1.75; }
+.ob-asks .ob-ask-answer > span { color: var(--success, var(--v2-muted)); font-size: .75rem; font-weight: 600; }
+
+/* 底部：「相关」chip 先写、靠右浮动，线索的 details 在左；展开后正文绕开 chip 往下排，不会被压住。
+   「相关」几个 chip 不拆开换行：放不下时整组占一行、线索挪到下一行，不让最后一个 chip 单独掉下去。
+   浮动块不加下边距：chip 一行比「已有线索」一行矮，加了就把这一行撑高，贴底时有 chip 的卡和没 chip 的卡差出几像素。 */
+.ob-asks .ob-ask-foot { display: flow-root; margin-top: auto; padding-top: 2px; font-size: .8125rem; line-height: 1.7; }
+.ob-asks .ob-ask-related { float: right; display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: baseline; gap: 4px; max-width: 100%; margin: 0 0 0 12px; color: var(--v2-muted, var(--text-tertiary)); white-space: nowrap; }
+.ob-asks .ob-ask-link {
+  display: inline-flex; align-items: baseline; padding: 0 6px; border: 1px solid var(--v2-accent); border-radius: 999px;
+  background: transparent; color: var(--v2-accent); font-size: .75rem; line-height: 1.6; white-space: nowrap;
+}
+.ob-asks .ob-ask-link:hover { background: var(--surface-sunken); }
+.ob-asks .ob-ask-clue summary {
+  display: inline-flex; align-items: baseline; gap: 4px; width: fit-content;
+  color: var(--v2-muted, var(--text-tertiary)); cursor: pointer; list-style: none;
+}
+.ob-asks .ob-ask-clue summary::-webkit-details-marker { display: none; }
+.ob-asks .ob-ask-clue summary::before { content: "▸"; display: inline-block; width: .9em; font-size: .9em; }
+.ob-asks .ob-ask-clue[open] summary::before { content: "▾"; }
+.ob-asks .ob-ask-clue summary:hover { color: var(--v2-ink, var(--ink)); }
+.ob-asks .ob-ask-clue p { margin: 4px 0 0; color: var(--text-secondary, var(--v2-ink)); }
+.ob-asks :is(.ob-ask, .ob-asks-notes) .prep-doc-ref {
+  padding: 0; border: 0; border-bottom: 1px dotted currentColor; background: transparent;
+  color: var(--v2-accent); font: inherit; text-align: left;
+}
+
+.ob-asks .ob-asks-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 18px; padding: 14px 16px; border: 1px dashed var(--v2-line, var(--line-cool)); border-radius: 8px; color: var(--v2-muted, var(--text-tertiary)); font-size: .875rem; }
+.ob-asks .ob-asks-empty button { padding: 2px 12px; border: 1px solid var(--v2-accent); border-radius: 6px; background: transparent; color: var(--v2-accent); font-size: .8125rem; }
+
+.ob-asks :is(button, summary, input):focus-visible { outline: 2px solid var(--v2-accent); outline-offset: 2px; }
+
+@media print {
+  .ob-asks .ob-asks-bar, .ob-asks .ob-asks-chapters { display: none !important; }
+  .ob-asks .ob-ask { break-inside: avoid; }
+}
