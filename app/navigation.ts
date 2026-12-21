@@ -50,6 +50,24 @@ export const NAVIGATION: PrimaryNavigationItem[] = [
     target: "calendar",
     views: ["calendar", "selection", "actions", "activity"],
   },
+  // 入职、找房、驾照是拿到内定后眼下要推进的事，本人要求紧跟日历（2026-12-21），面试和求职往后放。
+  // 拿到内定之后的事：既不是选考也不是面试，单独一项，免得藏在面试作战的轮次下拉里找不到。
+  {
+    id: "onboarding",
+    label: "入职",
+    mobileLabel: "入职",
+    glyph: "onboarding",
+    target: "onboarding",
+    views: ["onboarding"],
+  },
+  {
+    id: "housing",
+    label: "找房",
+    mobileLabel: "找房",
+    glyph: "housing",
+    target: "housing",
+    views: ["housing"],
+  },
   {
     id: "interview",
     label: "面试作战",
@@ -82,23 +100,6 @@ export const NAVIGATION: PrimaryNavigationItem[] = [
     glyph: "graduate",
     target: "graduate",
     views: ["graduate"],
-  },
-  {
-    id: "housing",
-    label: "找房",
-    mobileLabel: "找房",
-    glyph: "housing",
-    target: "housing",
-    views: ["housing"],
-  },
-  // 拿到内定之后的事：既不是选考也不是面试，单独一项，免得藏在面试作战的轮次下拉里找不到。
-  {
-    id: "onboarding",
-    label: "入职",
-    mobileLabel: "入职",
-    glyph: "onboarding",
-    target: "onboarding",
-    views: ["onboarding"],
   },
   {
     id: "resources",
