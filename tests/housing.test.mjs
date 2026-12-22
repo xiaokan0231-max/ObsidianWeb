@@ -230,15 +230,20 @@ test("深入调查的优点和要留意的事分开列、带出处，不影响�
   const survey = { on:"2025-01-04", good:[{text:"超市就在隔壁"}], bad:[{text:"楼下是修车店", href:"https://example.org/shop"}, {text:"没有电梯"}] };
   const [checked, plain] = [{survey}, {}].map(change => priceRental({...readRentals(note([{...fixture, ...change}])).listings[0]}, defaults));
   assert.equal(checked.score, plain.score);
+  // 查过的和没查过的都要能单独看。搜索框里打标志上的字、提示里的字或平时的叫法都要找得到，不然会以为一套都没查过。
+  const show = f => filterRentals([{...checked, rank:1}, {...plain, rank:2}], {...defaultFilters, ...f}, 0, []).map(row => row.rank);
+  assert.deepEqual([{}, {survey:"done"}, {survey:"none"}].map(show), [[1,2], [1], [2]]);
+  for (const query of ["已深查", "已深入调查", "深度调查", "深度调研", "深度搜索", "調査済み"]) assert.deepEqual(show({query}), [1], query);
   for (const change of [{on:"1月4日"}, {good:undefined}, {bad:[{text:""}]}, {bad:[{text:"吵", href:"http://example.org"}]}]) {
     assert.throws(() => readRentals(note([{...fixture, survey:{...survey, ...change}}])), JSON.stringify(change));
   }
   const { RentalCard } = await loadAppModule("app/housing-card.tsx");
   const card = row => renderToStaticMarkup(createElement(RentalCard, { row, catalog:readRentals(note([fixture])), budget:80000,
     starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {} }));
-  assert.match(card(checked), /已深入调查：优点 1 条，要留意 2 条/);
-  assert.match(card(checked), /class="rent-surveyed" role="img" aria-label="已深入调查 · 1 月 4 日"/);
-  assert.doesNotMatch(card(plain), /深入调查|rent-surveyed/);
+  // 标志在封面之后、正文之前，整张卡片只出现一次：以前放在房名后和正文下面，本人看不到重点。
+  assert.match(card(checked), /class="rent-cover"[^]*<button type="button" class="rent-survey-logo" title="已深入调查 · 1 月 4 日：优点 1 条，要留意 2 条"[^>]*><svg[^]*?<\/svg>已深查<\/button>[^]*class="rent-card-body"/);
+  assert.equal(card(checked).split("深入调查").length - 1, 2);
+  assert.doesNotMatch(card(plain), /深入调查|已深查|rent-survey/);
 });
 
 test("图按类别分组，点封面打开的仍是那一张；补图接在原有的后面，不重复", async () => {

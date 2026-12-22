@@ -50,7 +50,8 @@
 .rent-picked button + button { width: 26px; height: 32px; font-size: 1.1rem; color: var(--muted); }
 .rent-filters { gap: 6px; margin-bottom: 10px; }
 .rent-filters select, .rent-sort { height: 32px; padding: 0 6px; font-size: .84375rem; color: var(--text-secondary); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
-.rent-filters select { max-width: 150px; }
+/* 没选时框里只有两三个字，按最长的选项留宽会把整排挤成两行。 */
+.rent-filters select { max-width: 170px; field-sizing: content; }
 /* 正在起作用的条件要一眼看得出来。 */
 .rent-filters select[data-on="true"], .rent-board .rent-chip[aria-pressed="true"] { color: var(--green); font-weight: 600; border-color: color-mix(in oklab, var(--green) 55%, var(--line)); background: var(--rent-tint); }
 .rent-chip { height: 32px; padding: 0 9px; border-radius: 16px; }
@@ -120,6 +121,10 @@
 .rent-cover [data-kind="plan"] img { object-fit: contain; padding: 8px 8px 26px; }
 .rent-cover button > span:last-child { position: absolute; left: 7px; bottom: 7px; padding: 1px 7px; border-radius: 4px; font-size: .75rem; color: var(--ink); background: color-mix(in oklab, var(--surface-raised-solid) 88%, transparent); }
 .rent-found { position: absolute; top: 8px; right: 8px; padding: 2px 9px; border-radius: 5px; font-size: .78rem; font-weight: 600; color: var(--on-fill); background: var(--green); pointer-events: none; }
+/* 深入调查的标志挂在卡片上沿，左边贴着两张图的接缝：最先看到，又一点不挡户型图。压在照片上，所以颜色固定，不跟主题走。 */
+.rent-card .rent-survey-logo { position: absolute; top: 0; left: 10px; transform-origin: top; display: grid; justify-items: center; gap: 3px; width: 54px; padding: 6px 0 7px; border: solid #fff; border-width: 0 1.5px 1.5px; border-radius: 0 0 9px 9px; font-size: .875rem; font-weight: 700; line-height: 1.2; color: #fff; background: #1f458f; }
+.rent-cover[data-count="2"] + .rent-survey-logo { left: calc((100% - 1px) * 5 / 11 + 1px); }
+.rent-card .rent-survey-logo:hover { background: #2f62bd; }
 .rent-photo-missing { display: grid; place-items: center; height: 100%; padding: 12px; font-size: .8125rem; color: var(--muted); background: var(--surface); }
 .rent-card-body { display: flex; flex: 1; flex-direction: column; gap: 11px; padding: 13px 15px 12px; }
 .rent-card p { margin: 0; }
@@ -128,10 +133,8 @@
 .rent-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.4; }
 .rent-card h3 span { font-weight: 400; color: var(--muted); }
 .rent-card h3 a { color: var(--ink); }
-.rent-surveyed { display: inline-grid; place-items: center; flex: none; width: 19px; height: 19px; border-radius: 50%; background: var(--info); vertical-align: -3px; }
-.rent-surveyed svg { fill: none; stroke: var(--on-fill); stroke-width: 1.7; stroke-linecap: round; }
 /* 表格的房名和「详情」分在两头，图标要跟着房名走。 */
-.rent-table .rent-surveyed { align-self: center; margin-right: auto; }
+.rent-surveyed { display: grid; flex: none; align-self: center; margin-right: auto; color: var(--info); }
 .rent-card a:hover, .rent-card footer button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rent-card header p { margin-top: 1px; font-size: .84375rem; color: var(--text-secondary); }
 .rent-card .rent-star { padding: 3px; line-height: 0; }
@@ -177,8 +180,6 @@
 .rent-card-conditions dt { font-size: .75rem; color: var(--muted); }
 .rent-card-conditions dd { margin: 0; }
 .rent-card-merit { font-size: .90625rem; line-height: 1.6; }
-.rent-card .rent-card-survey { justify-self: start; align-self: flex-start; padding: 0; font-size: .84375rem; color: var(--info); }
-.rent-card .rent-card-survey:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rent-card-verify { font-size: .84375rem; line-height: 1.6; color: var(--text-secondary); }
 .rent-card-verify b { margin-right: 7px; font-weight: 600; color: var(--warning-strong); }
 .rent-card footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: .8125rem; }

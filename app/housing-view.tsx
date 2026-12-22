@@ -149,7 +149,8 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const days = [...new Set(rows.flatMap(row => row.found ?? []))].sort().reverse();
   const places = (["office", "work", "friend"] as const).filter(key => key !== "office" || catalog.officeLabel);
   const limits = [10, 15, 20, 25, 30, 35, 40, 45];
-  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
+  const surveyed = rows.filter(row => row.survey).length;
+  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || filters.survey || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
   function reset() {
     setFilters(defaultFilters);
     scroll.current?.scrollTo({ top: 0, left: 0 });
@@ -251,6 +252,12 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         <option value="">{ja ? "見つけた日" : "找到日期"}</option>
         {days.map(day => <option key={day} value={day}>{dayName(day, locale)}（{rows.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
       </select>}
+      <select aria-label={ja ? "詳しい調査で絞り込み" : "深入调查筛选"} title={ja ? "写真・周辺・費用まで詳しく調べたか" : "有没有全网补过照片、查过坑和优点"}
+        data-on={filters.survey !== ""} value={filters.survey} onChange={e => apply({survey:e.target.value as RentalFilter["survey"]})}>
+        <option value="">{ja ? "詳しい調査" : "深入调查"}</option>
+        <option value="done">{ja ? "調査済" : "已深查"}（{surveyed} {ja ? "件" : "套"}）</option>
+        <option value="none">{ja ? "未調査" : "还没深查"}（{rows.length - surveyed} {ja ? "件" : "套"}）</option>
+      </select>
       {checks.map(([key, label]) => <button key={key} className="rent-chip" title={key === "twoRooms" ? twoRoomsHint : undefined} aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>{label}</button>)}
       {/* 没有筛选时，总数已经写在「全部」旁边。 */}
       <span className="rent-count" aria-live="polite">{narrowed && <><b>{filtered.length}</b> {ja ? "件" : "套"}</>}</span>

@@ -104,14 +104,32 @@ export function RentalTrips({ row, catalog }: { row: Rental; catalog: RentalCata
   </dl>;
 }
 
-/** 查过的房子在名字后面放一个放大镜，不写字：列表里要一眼分得出，又不能挤掉房名。没查过的不占位置。 */
+/** 深入调查的标志：放大镜里一间房。卡片和表格画同一个，认得一处就认得另一处。 */
+function SurveyIcon({ size }: { size: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+    <path fillRule="evenodd" d="M10.5 1.5a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2.5 6 5.5H15V15h-3v-4H9v4H6V9.5H4.5Z"/>
+    <path d="m17.8 14.76 4.92 4.92a2.15 2.15 0 0 1-3.04 3.04l-4.92-4.92Z"/>
+  </svg>;
+}
+
+/** 表格一行很矮，只在房名后面放图；没查过的不占位置。 */
 export function SurveyMark({ row }: { row: Rental }) {
   const { locale } = useUiLocale();
   if (!row.survey) return null;
   const label = `${locale === "ja" ? "詳しく調査済み" : "已深入调查"} · ${dayName(row.survey.on, locale)}`;
-  return <span className="rent-surveyed" role="img" aria-label={label} title={label}>
-    <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="5" cy="5" r="3.4"/><path d="m7.6 7.6 3 3"/></svg>
-  </span>;
+  return <span className="rent-surveyed" role="img" aria-label={label} title={label}><SurveyIcon size={18} /></span>;
+}
+
+/** 卡片最上沿的牌子，点开是调查结果。写「已深查」不写「深查」：少一个字会像是让人点了去查。 */
+function SurveyLogo({ row, onOpen }: { row: Rental; onOpen: () => void }) {
+  const { locale } = useUiLocale();
+  if (!row.survey) return null;
+  const { on, good, bad } = row.survey;
+  const label = locale === "ja" ? `詳しく調査済み · ${dayName(on, locale)}：良い点 ${good.length}、注意点 ${bad.length}`
+    : `已深入调查 · ${dayName(on, locale)}：优点 ${good.length} 条，要留意 ${bad.length} 条`;
+  return <button type="button" className="rent-survey-logo" onClick={onOpen} title={label} aria-label={`${label} · ${row.name}`}>
+    <SurveyIcon size={30} />{locale === "ja" ? "調査済" : "已深查"}
+  </button>;
 }
 
 /** 只有照着户型图搭过的才有，所以没有时不占位置。 */
@@ -133,13 +151,14 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
   ];
   return <article className="rent-card" data-status={row.status} data-selected={checked}>
     <RentalCover row={row} onOpen={onPhoto} />
+    <SurveyLogo row={row} onOpen={onDetail} />
     {row.found && <time className="rent-found" dateTime={row.found}>{dayName(row.found, locale)}{ja ? "に発見" : "找到"}</time>}
     <div className="rent-card-body">
       <header>
         <button type="button" className="rent-score" data-grade={scoreGrade(row.score)} onClick={onDetail}
           title={ja ? "点数の内訳を見る" : "看分数怎么来的"} aria-label={(ja ? "おすすめ度 " : "推荐分 ") + row.score + " · " + row.name}>{row.score}<small>分</small></button>
         <div>
-          <h3><span>{String(row.rank).padStart(2, "0")}</span> <a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a> <SurveyMark row={row} /></h3>
+          <h3><span>{String(row.rank).padStart(2, "0")}</span> <a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a></h3>
           <p>{row.station}</p>
         </div>
         {row.priority !== "待看" && <span className="rent-priority" data-status={row.status}>{row.priority}</span>}
@@ -156,9 +175,6 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
       <p className="rent-card-facts">{facts.join(" · ")}{row.twoRooms && <span>{fieldLabel("twoRooms", locale)}：{row.twoRooms}</span>}</p>
       <dl className="rent-card-conditions">{conditions.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
       {row.merit && <p className="rent-card-merit">{row.merit}</p>}
-      {row.survey && <button type="button" className="rent-card-survey" onClick={onDetail}>
-        {ja ? `詳しく調査済み：良い点 ${row.survey.good.length}、注意点 ${row.survey.bad.length}` : `已深入调查：优点 ${row.survey.good.length} 条，要留意 ${row.survey.bad.length} 条`}
-      </button>}
       {row.verify && <p className="rent-card-verify"><b>{ja ? "要確認" : "先问"}</b>{row.verify}</p>}
       <footer>
         {row.checked && <p>{row.checked.replace(/^\d{4}-\d{2}-\d{2}/, day => dayName(day, locale))}</p>}
