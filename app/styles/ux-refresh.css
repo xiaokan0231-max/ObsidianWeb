@@ -1,6 +1,6 @@
 /* 桌面端 UX 收敛层：只放跨页面原语与本轮新增组件，不再用页面私有 catch-all。 */
 
-/* 顶栏高度同时用于吸顶组件和沉浸舞台。两级导航占位与工作区留白分开定义。 */
+/* 顶栏高度同时用于吸顶组件和沉浸舞台；桌面端没有顶栏，值为 0px（带单位，calc 才成立）。两级导航占位与工作区留白分开定义。 */
 :root {
   --chrome-top: 76px;
 }
@@ -10,8 +10,9 @@
 
 @media (min-width: 821px) {
   /* --section-nav-h：二级导航带的高度。页面内的吸顶元素要叠在顶栏＋导航带下面，单用 --chrome-top 会被导航带盖住。 */
-  :root { --chrome-top: 64px; --section-nav-h: 56px; }
-  .topbar { height: var(--chrome-top); }
+  :root { --chrome-top: 0px; --section-nav-h: 56px; }
+  /* 状态、搜索、主题和语言都在侧栏左下角，正文从视口最上沿开始。 */
+  .topbar { display: none; }
   .section-nav { top: var(--chrome-top); min-height: var(--section-nav-h); }
   .section-nav-tabs > a { height: 48px; }
 
@@ -21,7 +22,7 @@
     flex-direction: column;
   }
 
-  .main-stage > :is(.topbar, .section-nav) { flex: none; }
+  .main-stage > .section-nav { flex: none; }
   .view-container { flex: 1 0 auto; min-width: 0; }
   .view-container:has(> :is(.selection-view, .calendar-view, .stage-immersive)) { padding: 0; }
 }

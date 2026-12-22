@@ -2,32 +2,9 @@
 
 /* ===== 侧栏折叠（图标条） ===== */
 
-.rail-toggle {
-  margin-top: 12px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-tertiary);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
-}
-
-.rail-toggle:hover {
-  border-color: var(--line-strong);
-  background: color-mix(in oklab, var(--surface-overlay) 55%, transparent);
-  color: var(--ink);
-}
-
+/* 按钮的大小与底色在 sidebar-footer.css，和同一排的其他图标一致。 */
 .rail-toggle i {
   font-style: normal;
-  font-size: 15px;
   line-height: 1;
   transition: transform 200ms ease;
 }
@@ -37,15 +14,14 @@
 }
 
 :root[data-rail="collapsed"] .sidebar {
-  padding: 30px 13px 24px;
+  padding-inline: 13px;
 }
 
 :root[data-rail="collapsed"] .brand {
   justify-content: center;
 }
 
-:root[data-rail="collapsed"] .brand-copy,
-:root[data-rail="collapsed"] .rail-toggle span {
+:root[data-rail="collapsed"] .brand-copy {
   display: none;
 }
 

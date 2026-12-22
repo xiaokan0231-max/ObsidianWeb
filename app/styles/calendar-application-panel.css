@@ -1,5 +1,5 @@
 /* 非模态详情低于原笔记抽屉；不设遮罩，不抢占第二套焦点陷阱。 */
-.calendar-application-panel { position: fixed; z-index: calc(var(--z-drawer, 60) - 1); top: 76px; right: 16px; bottom: 16px; width: 500px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-raised-solid); color: var(--ink); box-shadow: 0 16px 50px color-mix(in oklab, var(--shadow-color) 24%, transparent); }
+.calendar-application-panel { position: fixed; z-index: calc(var(--z-drawer, 60) - 1); top: calc(var(--chrome-top) + 16px); right: 16px; bottom: 16px; width: 500px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-raised-solid); color: var(--ink); box-shadow: 0 16px 50px color-mix(in oklab, var(--shadow-color) 24%, transparent); }
 .calendar-application-panel > header { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding: 20px 22px 16px; border-bottom: 1px solid var(--line); }
 .calendar-application-panel > header h2 { margin: 5px 0 9px; font-size: 21px; }
 .calendar-application-panel > header small { color: var(--muted); font-size: 12px; }

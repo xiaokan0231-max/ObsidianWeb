@@ -134,6 +134,13 @@ function ramp(value: number, best: number, worst: number, points: number) {
   return points * Math.min(1, Math.max(0, (worst - value) / (worst - best)));
 }
 
+/** 图纸写明可以、附条件，或没写要问。打分和筛选用同一个判断。 */
+function foreignPolicy(text: string) {
+  if (/未写|没写|要问|冲突/.test(text)) return "unknown";
+  if (/须|需|仅|限|条件/.test(text)) return "limited";
+  return /可/.test(text) ? "open" : "unknown";
+}
+
 /**
  * 推荐分只用来排先后，不是客观评价。用时都取上限，与排序同一口径。
  * 交通占得最多，并单列最远一程：有一处特别远的，要输给三处都中等的。
@@ -144,7 +151,7 @@ function scoreRental(row: Listing, average: number, budget: number): RentalScore
     + ramp(Math.max(near.max, row.work.max, row.friend.max), 35, 60, 10);
   // 比两年折下来的月成本，不比房租：礼金、保证费和退房费都摊在里面。
   const value = ramp(average / budget, 0.9, 1.5, 15) + ramp(row.area, 26, 14, 10);
-  const foreign = /未写|没写|要问|冲突/.test(row.foreign) ? 4 : /须|需|仅|限|条件/.test(row.foreign) ? 6 : /可/.test(row.foreign) ? 10 : 4;
+  const foreign = { open: 10, limited: 6, unknown: 4 }[foreignPolicy(row.foreign)];
   const entry = /即/.test(row.entry) || !/待|相談|商量|未定/.test(row.entry) ? 5 : 2;
   const bath = /待核/.test(row.bath) ? 2 : row.bath.startsWith("分离") ? 5 : 0;
   const build = (/RC/.test(row.structure) ? 1 : 0) + (row.year ? ramp(row.year, 2002, 1975, 2) : 0);
@@ -214,11 +221,11 @@ export function routeLink(row: Listing, key: "office" | "work" | "friend", catal
 
 export type RentalFilter = {
   query: string; group: "all" | "candidate" | "hold" | "favorite"; cap: "fixed" | "monthly" | "off";
-  found: string; office: number; work: number; friend: number; separate: boolean; upstairs: boolean; free: boolean; noKey: boolean;
+  found: string; office: number; work: number; friend: number; foreign: boolean; separate: boolean; free: boolean; noKey: boolean;
 };
 export const defaultFilters: RentalFilter = {
   query: "", group: "all", cap: "off", found: "", office: 0, work: 0, friend: 0,
-  separate: false, upstairs: false, free: false, noKey: false,
+  foreign: false, separate: false, free: false, noKey: false,
 };
 export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, stars: string[]) {
   const tokens = f.query.normalize("NFKC").toLowerCase().trim().split(/\s+/);
@@ -229,9 +236,11 @@ export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, s
     if (f.office && !(row.office && row.office.max <= f.office)) return false;
     if (f.work && row.work.max > f.work || f.friend && row.friend.max > f.friend) return false;
     if (f.separate && (!row.bath.includes("分离") || row.bath.includes("待核"))) return false;
-    if (f.upstairs && (typeof row.floor !== "number" || row.floor < 2)) return false;
+    if (f.foreign && foreignPolicy(row.foreign) !== "open") return false;
     if (f.free && !row.included || f.noKey && row.keyMoney > 0) return false;
-    const search = [row.name, row.address, row.station, row.layout, row.url, row.merit].join(" ").normalize("NFKC").toLowerCase();
-    return tokens.every(token => search.includes(token));
+    // 卡片上看得到的字都能搜。网址里有长串数字，短词会误中，只有像房源编号那么长时才去比。
+    const search = ["#" + row.rank, row.name, row.address, row.station, row.layout, row.structure, row.bath, row.foreign, row.entry, row.merit, row.verify,
+      ...(row.scoreNotes ?? []).map(note => note.text)].join(" ").normalize("NFKC").toLowerCase();
+    return tokens.every(token => search.includes(token) || token.length > 5 && row.url.toLowerCase().includes(token));
   });
 }

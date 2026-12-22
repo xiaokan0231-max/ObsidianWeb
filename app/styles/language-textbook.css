@@ -5,7 +5,7 @@
 .textbook-heading small, .textbook-chapter-heading > small { color: var(--green); font-size: 12px; }
 .textbook-heading > button, .textbook-practice button, .textbook-return button { padding: 11px 15px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--green); cursor: pointer; font-size: 13px; line-height: 1.5; flex-shrink: 0; }
 .textbook-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 26px; align-items: start; }
-.textbook-catalog { position: sticky; top: 82px; max-height: calc(100dvh - 110px); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.textbook-catalog { position: sticky; top: calc(var(--chrome-top) + 16px); max-height: calc(100dvh - var(--chrome-top) - 40px); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .textbook-catalog > h2 { display: flex; justify-content: space-between; margin: 0; padding: 17px; font-size: 14px; border-bottom: 1px solid var(--line); }
 .textbook-catalog > h2 span { color: var(--muted); }
 .textbook-catalog section { padding: 14px 9px 6px; }

@@ -810,7 +810,8 @@ function DocReader({
       const body = bodyRef.current;
       const bar = document.querySelector<HTMLElement>(".prep-doc-bar");
       if (!body) return;
-      const offset = 76 + (bar?.getBoundingClientRect().height ?? 0) + 8;
+      const chrome = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--chrome-top")) || 0;
+      const offset = chrome + (bar?.getBoundingClientRect().height ?? 0) + 8;
       window.scrollTo({ top: body.getBoundingClientRect().top + window.scrollY - offset });
     }, 0);
   }, []);

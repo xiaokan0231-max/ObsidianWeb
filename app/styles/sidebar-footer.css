@@ -1,16 +1,46 @@
 /*
- * 侧栏底部入口：margin-top:auto 把它和下面的「收起」一起压到侧栏底部，
- * 主导航那段的大留白（clamp 8vh）与折叠态的 36px 都不该作用到这里。
- * 选择器带上 .side-nav 与折叠态前缀，特异性高过 base.css / shell.css 里 .side-nav 的 margin-top。
+ * 侧栏左下角的一小块：margin-top:auto 把它压到侧栏底部，主导航放不下时先滚主导航。
+ * 选择器带上 .side-dock 前缀，特异性高过 base.css / shell.css 里 .side-nav 的留白与项高。
  */
-.sidebar > .side-nav.side-nav-footer {
-  flex: none;
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  overflow: visible;
-}
+.sidebar { padding-bottom: 14px; }
+.side-dock { flex: none; display: grid; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+.side-dock button { padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.side-dock button:disabled { cursor: progress; }
+.side-dock button:enabled:hover { color: var(--ink); }
 
-:root[data-rail="collapsed"] .sidebar > .side-nav.side-nav-footer {
-  margin-top: auto;
-}
+/* 「下一场」是这里唯一有时限的信息，只有它带边框和朱色。 */
+.side-dock .dock-next { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line-strong); border-left: 3px solid var(--orange); border-radius: var(--radius-control); background: var(--surface-raised); text-align: left; }
+.side-dock .dock-next:hover { border-color: var(--orange); }
+.dock-next > span:first-child { flex: none; color: var(--orange); line-height: 0; }
+.dock-next svg { width: 16px; height: 16px; }
+.dock-next > span:last-child { min-width: 0; }
+.dock-next em, .dock-next strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-support); line-height: 1.5; }
+.dock-next em { color: var(--orange); font-style: normal; font-weight: 700; }
+.dock-next strong { color: var(--ink); font-weight: 600; }
+
+.dock-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.side-dock .dock-source { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 26px; padding: 0 6px; font-size: var(--font-support); }
+.dock-source > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-source .status-dot { width: 7px; height: 7px; box-shadow: none; }
+/* 超过 10 分钟没同步：状态点转金色，悬停标题里有具体时刻。 */
+.dock-source .status-dot.aged { background: var(--gold); }
+.side-dock .dock-stats { flex: none; padding: 2px 8px; border: 1px solid color-mix(in oklab, var(--brand) 45%, transparent); border-radius: 999px; background: color-mix(in oklab, var(--brand) 8%, transparent); color: var(--orange); font-size: var(--font-support); }
+
+.dock-tools { display: flex; align-items: center; gap: 1px; }
+.dock-tools > button { flex: none; display: grid; place-items: center; width: 26px; height: 30px; border-radius: 6px; font-size: 13px; line-height: 1; }
+.dock-tools > button:hover { background: color-mix(in oklab, var(--surface-overlay) 58%, transparent); }
+.dock-tools > .rail-toggle i { font-size: 17px; }
+.side-dock .side-nav.side-nav-footer { flex: 1; min-width: 0; margin: 0; overflow: visible; }
+.side-dock .side-nav-footer a { min-height: 32px; gap: 5px; padding: 0 0 0 5px; white-space: nowrap; }
+.side-dock .side-nav-footer a:hover { transform: none; }
+.side-dock .side-nav-footer .nav-glyph { width: 17px; }
+.side-dock .side-nav-footer svg { width: 16px; height: 16px; }
+
+/* 折叠态竖排图标；主题与语言不常切，展开或进设置页再改。 */
+:root[data-rail="collapsed"] .side-dock { justify-items: center; }
+:root[data-rail="collapsed"] .side-dock :is(.dock-next > span:last-child, .dock-source > span:last-child, .dock-stats),
+:root[data-rail="collapsed"] .dock-tools > button:not(.dock-search, .rail-toggle) { display: none; }
+:root[data-rail="collapsed"] .side-dock .dock-next { padding: 8px; }
+:root[data-rail="collapsed"] .dock-tools { flex-direction: column; }
+:root[data-rail="collapsed"] .dock-tools > button { width: 34px; }
+:root[data-rail="collapsed"] .side-dock .side-nav-footer a { width: 40px; padding: 0; }

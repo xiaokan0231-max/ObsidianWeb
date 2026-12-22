@@ -102,7 +102,7 @@ export type SettingsConnection = {
 
 export type SettingsViewProps = {
   connection: SettingsConnection;
-  /** 写回后自动重算派生统计（外壳的 autoStats，与顶栏「统计 · 自动」同一个开关）。 */
+  /** 写回后自动重算派生统计（外壳的 autoStats；桌面端只在这里开关，左下角过期时才提示）。 */
   autoStats: boolean;
   onToggleAutoStats: () => void;
   /** 与 JobsAnalytics 同名的三项：派生统计是否追上事实、上次失败原因、立即重算。 */

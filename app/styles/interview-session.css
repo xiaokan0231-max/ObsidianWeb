@@ -500,9 +500,9 @@
 }
 .shared-asset-index {
   position: sticky;
-  top: 86px;
+  top: calc(var(--chrome-top) + 16px);
   overflow: hidden;
-  max-height: calc(100vh - 106px);
+  max-height: calc(100vh - var(--chrome-top) - 36px);
   border: 1px solid var(--line);
   background: var(--surface-overlay);
 }
@@ -518,7 +518,7 @@
 .shared-asset-index > header small { color: var(--muted); font-size: 9px; }
 .shared-asset-index nav {
   overflow-y: auto;
-  max-height: calc(100vh - 154px);
+  max-height: calc(100vh - var(--chrome-top) - 84px);
 }
 .shared-asset-index nav button {
   display: grid;
@@ -850,7 +850,7 @@ button.prep-doc-ref.card::after { content: " →"; font-size: 0.85em; }
 
 .expression-catalog {
   position: sticky;
-  top: 84px;
+  top: calc(var(--chrome-top) + 16px);
   border: 1px solid var(--line);
   background: color-mix(in oklab, var(--surface) 88%, transparent);
 }

@@ -117,8 +117,8 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     ["favorite", ja ? "お気に入り" : "收藏", stars.length],
   ];
   const checks = [
+    ["foreign", ja ? "外国籍可" : "收外籍"],
     ["separate", ja ? "バス・トイレ別" : "浴厕分离"],
-    ["upstairs", ja ? "2階以上" : "二楼以上"],
     ["free", ja ? "ネット無料" : "免网费"],
     ["noKey", ja ? "礼金なし" : "免礼金"],
   ] as const;
@@ -140,9 +140,9 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const days = [...new Set(rows.flatMap(row => row.found ?? []))].sort().reverse();
   const places = (["office", "work", "friend"] as const).filter(key => key !== "office" || catalog.officeLabel);
   const limits = [10, 15, 20, 25, 30, 35, 40, 45];
+  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
   function reset() {
     setFilters(defaultFilters);
-    setSort(newest);
     scroll.current?.scrollTo({ top: 0, left: 0 });
   }
   function heading(key: SortKey) {
@@ -176,77 +176,36 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   }
 
   return <section className="rent-board">
-    <header className="rent-head">
-      <div><h1>{ja ? "部屋探し" : "找房"}</h1>
-        <span>{ja ? "最新の追加" : "最近新增"} {days[0] ?? catalog.asOf}</span>
-        <span>{ja ? "入居希望" : "计划入住"} {catalog.moveIn}</span>
-        <span>{ja ? "退去日" : "退房日"} {catalog.moveOut}</span>
-      </div>
-      <div className="rent-actions">
-        <button className="rent-setup" onClick={() => setDialog("settings")}>
-          <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" stroke="currentColor" strokeWidth="1.6" fill="none">
-            <path d="M2 6h8m4 0h4M2 14h4m4 0h8"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>
-          </svg>
-          {ja ? "試算条件" : "费用设置"}
-        </button>
-        {selected.length > 0 && <button className="rent-reset" onClick={() => save({selected: []})}>{ja ? "選択解除" : "取消勾选"}</button>}
-        <button className="rent-primary" disabled={selected.length < 2} onClick={() => setDialog("compare")}
-          title={ja ? "比較する物件を2〜6件選択" : "勾选 2–6 套房源进行对比"}>{ja ? "比較" : "并排对比"} {selected.length} / 6</button>
-      </div>
-    </header>
+    <h1 className="sr-only">{ja ? "部屋探し" : "找房"}</h1>
     {unsaved && <p role="alert">{ja ? "変更はこのページでのみ有効です。" : "浏览器存储不可用，修改只在本页生效。"}</p>}
-    <div className="rent-tools">
+    {/* 顶部只有两行：范围、搜索与显示方式一行，筛选一行。房源从这里往下占满。 */}
+    <div className="rent-bar">
       <div className="rent-tabs" role="group" aria-label={ja ? "対象" : "房源范围"}>
         {tabs.map(([key, text, count]) => <button key={key} aria-pressed={filters.group === key} onClick={() => apply({group:key})}>
           {text} <span>{count}</span>
         </button>)}
       </div>
       <label className="rent-search">
-        <svg viewBox="0 0 20 20" aria-hidden="true" width="16" height="16" stroke="currentColor" fill="none" strokeWidth="1.7">
+        <svg viewBox="0 0 20 20" aria-hidden="true" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.7">
           <circle cx="8" cy="8" r="5.6"/><path d="m12 12 5.5 5.5"/>
         </svg>
-        <input type="search" placeholder={ja ? "物件名、駅、住所" : "搜房名、车站或地址"} aria-label={ja ? "物件検索" : "搜索房源"}
+        <input type="search" placeholder={ja ? "物件名、駅、長所・短所" : "搜房名、车站、优缺点"} aria-label={ja ? "物件検索" : "搜索房源"}
+          title={ja ? "スペース区切りで複数語、#43 で番号検索" : "可以用空格隔开几个词一起搜，#43 按编号找"}
           value={filters.query} onChange={e => apply({query:e.target.value})}/>
       </label>
-    </div>
-    <div className="rent-filters">
-      <select aria-label={ja ? "予算" : "预算筛选"} value={filters.cap} onChange={e => apply({cap:e.target.value as RentalFilter["cap"]})}>
-        <option value="off">{ja ? "予算指定なし" : "不限预算"}</option>
-        <option value="fixed">{ja ? "固定費" : "固定月费"} ≤ {yen(settings.budget)}</option>
-        <option value="monthly">{ja ? "回線込み" : "含网月付"} ≤ {yen(settings.budget)}</option>
-      </select>
-      {places.map(key =>
-        <select key={key} aria-label={label(key) + (ja ? "上限" : "时间上限")} title={key === "office" ? catalog.officeLabel : key === "work" ? catalog.workLabel : catalog.friendLabel}
-          value={filters[key]} onChange={e => apply({[key]: Number(e.currentTarget.value)})}>
-          <option value={0}>{label(key)} · {ja ? "指定なし" : "不限"}</option>
-          {limits.map(n => <option key={n} value={n}>{label(key)} ≤ {n} 分</option>)}
-        </select>)}
-      {checks.map(([key, label]) => <label key={key}>
-        <input type="checkbox" checked={filters[key]} onChange={e => apply({[key]:e.target.checked})} />{label}
-      </label>)}
-      <button className="rent-reset" onClick={reset}>{ja ? "リセット" : "重置"}</button>
-    </div>
-    <div className="rent-modes">
-      <div className="rent-layout" role="group" aria-label={ja ? "表示形式" : "显示方式"}>
+      <div className="rent-segment" role="group" aria-label={ja ? "表示形式" : "显示方式"}>
         {(["cards", "table"] as const).map(mode => <button key={mode} aria-pressed={layout === mode} onClick={() => {
           save({ layout: mode });
           scroll.current?.scrollTo({ top: 0, left: 0 });
         }}>{mode === "cards" ? ja ? "カード" : "卡片" : ja ? "表" : "表格"}</button>)}
       </div>
-      {layout === "table" && <div role="group" aria-label={ja ? "表示項目" : "对比维度"}>
+      {/* 表格点表头就能排序，这个位置改放列的分组。 */}
+      {layout === "table" ? <div className="rent-segment" role="group" aria-label={ja ? "表示項目" : "对比维度"}>
         {views.map(mode => <button key={mode} aria-pressed={view === mode} onClick={() => {
           setView(mode);
           scroll.current?.scrollTo({ left: 0 });
         }}>{groupLabels[mode][ja ? 1 : 0]}</button>)}
-      </div>}
-      <span aria-live="polite"><b>{filtered.length}</b> {ja ? "件" : "套"}</span>
-      {days.length > 1 && <select className="rent-sort" aria-label={ja ? "見つけた日" : "找到日期"} value={filters.found} onChange={e => apply({found:e.target.value})}>
-        <option value="">{ja ? "見つけた日 · すべて" : "找到日期 · 不限"}</option>
-        {days.map(day => <option key={day} value={day}>{dayName(day, locale)}{ja ? "" : "找到"}（{rows.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
-      </select>}
-      {layout === "table" ? <button type="button" className="rent-sort-label" onClick={() => order(sort.key)}>
-        {label(sort.key)} {sort.descending ? "↓" : "↑"}
-      </button> : <select className="rent-sort" aria-label={ja ? "並び順" : "排序"} value={sort.key} onChange={e => {
+      </div> : <select className="rent-sort" aria-label={ja ? "並び順" : "排序"} value={sort.key} onChange={e => {
         const key = e.target.value as SortKey;
         setSort({ key, descending: largestFirst(key) });
         scroll.current?.scrollTo({ top: 0 });
@@ -254,6 +213,39 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         {/* 从表格带过来的排序也要能显示，否则下拉框会停在别的选项上。 */}
         {(cardSorts.includes(sort.key) ? cardSorts : [sort.key, ...cardSorts]).map(key => <option key={key} value={key}>{sortName(key)}</option>)}
       </select>}
+      <button className="rent-setup" onClick={() => setDialog("settings")} title={ja ? "予算、ネット代、仲介手数料などの試算条件" : "预算、网费、中介费等估算条件"}>
+        <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" stroke="currentColor" strokeWidth="1.6" fill="none">
+          <path d="M2 6h8m4 0h4M2 14h4m4 0h8"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>
+        </svg>
+        {ja ? "試算条件" : "费用"}
+      </button>
+      {/* 勾选了才出现，平时不占位置。 */}
+      {selected.length > 0 && <div className="rent-picked">
+        <button className="rent-primary" disabled={selected.length < 2} onClick={() => setDialog("compare")}
+          title={ja ? "比較する物件を2〜6件選択" : "勾选 2–6 套房源进行对比"}>{ja ? "比較" : "并排对比"} {selected.length} / 6</button>
+        <button onClick={() => save({selected: []})} aria-label={ja ? "選択解除" : "取消勾选"} title={ja ? "選択解除" : "取消勾选"}>×</button>
+      </div>}
+    </div>
+    <div className="rent-filters">
+      <select aria-label={ja ? "予算" : "预算筛选"} data-on={filters.cap !== "off"} value={filters.cap} onChange={e => apply({cap:e.target.value as RentalFilter["cap"]})}>
+        <option value="off">{ja ? "予算" : "预算"}</option>
+        <option value="fixed">{ja ? "固定費" : "固定月费"} ≤ {yen(settings.budget)}</option>
+        <option value="monthly">{ja ? "回線込み" : "含网月付"} ≤ {yen(settings.budget)}</option>
+      </select>
+      {places.map(key =>
+        <select key={key} aria-label={label(key) + (ja ? "上限" : "时间上限")} title={key === "office" ? catalog.officeLabel : key === "work" ? catalog.workLabel : catalog.friendLabel}
+          data-on={filters[key] > 0} value={filters[key]} onChange={e => apply({[key]: Number(e.currentTarget.value)})}>
+          <option value={0}>{label(key)}</option>
+          {limits.map(n => <option key={n} value={n}>{label(key)} ≤ {n} 分</option>)}
+        </select>)}
+      {days.length > 1 && <select aria-label={ja ? "見つけた日" : "找到日期"} data-on={filters.found !== ""} value={filters.found} onChange={e => apply({found:e.target.value})}>
+        <option value="">{ja ? "見つけた日" : "找到日期"}</option>
+        {days.map(day => <option key={day} value={day}>{dayName(day, locale)}{ja ? "" : "找到"}（{rows.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
+      </select>}
+      {checks.map(([key, label]) => <button key={key} className="rent-chip" aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>{label}</button>)}
+      {/* 没有筛选时，总数已经写在「全部」旁边。 */}
+      <span className="rent-count" aria-live="polite">{narrowed && <><b>{filtered.length}</b> {ja ? "件" : "套符合"}</>}</span>
+      {narrowed && <button className="rent-reset" onClick={reset}>{ja ? "条件をクリア" : "清除筛选"}</button>}
     </div>
     <div ref={scroll} className="rent-list-scroll" data-layout={layout}>
       {filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}

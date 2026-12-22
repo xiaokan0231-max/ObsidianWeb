@@ -109,9 +109,19 @@ test("以退房日和最早可交房日为准，含糊的条件不会误删", ()
 test("通勤按上限，候选、预算及收藏分别筛选，未写国籍不自动排除", () => {
   const r = priceRental(fixture, defaults);
   const keep = (f, stars=[]) => filterRentals([r], {...defaultFilters,...f}, r.fixed, stars).length;
-  assert.equal(keep({group:"candidate", cap:"fixed",work:18,friend:11,query:"公寓 ２",separate:true,upstairs:true,noKey:true}),1);
+  assert.equal(keep({group:"candidate", cap:"fixed",work:18,friend:11,query:"公寓 ２",separate:true,noKey:true}),1);
   for (const f of [{cap:"monthly"},{work:17},{friend:10},{group:"favorite"},{free:true}]) assert.equal(keep(f),0);
   assert.equal(keep({group:"favorite"},[r.url]),1);
+});
+
+test("搜索能找到编号、外籍条件和优缺点；「收外籍」只留写明可以的", () => {
+  const rows = [{foreign:"外籍可"}, {foreign:"外籍可，联系人须日本籍"}, {foreign:"未写明，要问", scoreNotes:[{text:"洗衣机在阳台", points:-2}]}]
+    .map((change, i) => priceRental({...fixture, ...change, rank:i+41, url:"https://itandibb.com/rent_rooms/9004" + i + "777"}, defaults));
+  const show = f => filterRentals(rows, {...defaultFilters, ...f}, 0, []).map(r => r.rank);
+  assert.deepEqual(show({foreign:true}), [41]);
+  assert.deepEqual(show({query:"阳台 要问"}), [43]);
+  assert.deepEqual(show({query:"#42"}), [42]);
+  assert.deepEqual([show({query:"777"}), show({query:"90041777"})], [[], [42]]);
 });
 
 const PHOTO = "0123456789abcdef01234567.jpg";

@@ -68,7 +68,8 @@ export function RentalGallery({ row, start, onClose }: { row: Rental; start: num
   </RentalDialog>;
 }
 
-export const scoreGrade = (score: number) => score >= 68 ? "high" : score >= 58 ? "middle" : "low";
+/** 高分档只留给前四分之一左右，都标绿就等于没标。 */
+export const scoreGrade = (score: number) => score >= 73 ? "high" : score >= 62 ? "middle" : "low";
 const tripScale = 60;
 export function RentalTrips({ row, catalog }: { row: Rental; catalog: RentalCatalog }) {
   const { locale } = useUiLocale();

@@ -17,43 +17,49 @@
 .rent-board :is(input, select) { font: inherit; color: inherit; }
 .rent-board input[type="checkbox"] { accent-color: var(--green); width: 15px; height: 15px; cursor: pointer; flex-shrink: 0; }
 .rent-board input[type="checkbox"]:disabled { cursor: not-allowed; }
-.rent-head, .rent-head > div, .rent-tools, .rent-tabs, .rent-filters, .rent-modes, .rent-modes > div, .rent-filters label,
+.rent-bar, .rent-tabs, .rent-filters, .rent-segment, .rent-picked,
 .rent-dialog header, .rent-dialog header label, .rent-quote, .rent-status, .rent-foot, .rent-setup, .rent-search {
   display: flex; align-items: center; gap: 10px;
 }
-.rent-head, .rent-tools, .rent-filters, .rent-modes { flex-wrap: wrap; }
-.rent-head { justify-content: space-between; margin: 3px 0 15px; }
-.rent-head h1 { font-size: 1.65rem; font-weight: 660; letter-spacing: .015em; line-height: 1.35; margin: 0 6px 0 0; }
-.rent-head > div:first-child > span { color: var(--muted); font-size: .8125rem; }
-.rent-head > div:first-child > span + span { border-left: 1px solid var(--line-strong); padding-left: 10px; }
-.rent-actions button, .rent-assumptions button, .rent-quote button, .rent-status button, .rent-empty button {
+.rent-assumptions button, .rent-quote button, .rent-status button, .rent-empty button {
   padding: 7px 13px; border: 1px solid var(--line-strong); background: var(--surface); font-size: .875rem; font-weight: 550; border-radius: 7px;
 }
-.rent-board .rent-primary { background: var(--green); border-color: var(--green); color: var(--on-fill); min-width: 124px; font-weight: 600; }
+.rent-board .rent-primary { background: var(--green); border-color: var(--green); color: var(--on-fill); font-weight: 600; }
 .rent-board .rent-primary:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--muted); opacity: 1; }
 .rent-board .rent-primary:enabled:hover { filter: brightness(1.12); }
 .rent-setup:hover, .rent-dialog button:not(.rent-primary):hover, .rent-status button:hover, .rent-empty button:hover { background: var(--rent-tint, var(--surface-sunken)); }
-.rent-tools { justify-content: space-between; padding: 12px 14px 10px; border: 1px solid var(--line); border-radius: 10px 10px 0 0; border-bottom: 0; background: var(--surface); }
-.rent-tabs { gap: 4px; }
-.rent-tabs button { padding: 6px 12px; border-radius: 6px; color: var(--text-secondary); white-space: nowrap; font-size: .9375rem; }
-.rent-tabs button span { font-size: .8125rem; margin-left: 3px; }
-.rent-tabs button:hover, .rent-modes button:hover { color: var(--green); }
-.rent-tabs button[aria-pressed="true"] { font-weight: 620; color: var(--on-fill); background: var(--green); }
-.rent-search { gap: 7px; padding: 6px 11px; color: var(--muted); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
+/* 顶部两行高度一致：每个控件 32px，窄了才换行。 */
+.rent-bar, .rent-filters { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: .84375rem; }
+.rent-bar > *, .rent-filters > * { flex: none; }
+.rent-bar button, .rent-filters button { white-space: nowrap; }
+.rent-segment, .rent-tabs { gap: 0; height: 32px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+.rent-segment button, .rent-tabs button { height: 100%; padding: 0 10px; color: var(--text-secondary); }
+.rent-segment button:hover, .rent-tabs button:hover { color: var(--green); }
+.rent-segment button[aria-pressed="true"] { color: var(--green); font-weight: 620; background: var(--rent-tint); }
+.rent-tabs button[aria-pressed="true"] { color: var(--on-fill); font-weight: 620; background: var(--green); }
+.rent-tabs button span { margin-left: 2px; font-size: .78rem; opacity: .85; }
+.rent-search { gap: 7px; height: 32px; padding: 0 10px; color: var(--muted); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
+.rent-bar > .rent-search { flex: 1 1 170px; }
 .rent-search:focus-within { border-color: var(--green); }
-.rent-search input[type="search"] { outline: none; border: none; width: clamp(165px, 16vw, 275px); color: var(--ink); }
+.rent-search input[type="search"] { outline: none; border: none; background: none; width: 100%; min-width: 0; color: var(--ink); }
 .rent-search input::placeholder { color: var(--muted); }
-.rent-filters { background: var(--surface); border: 1px solid var(--line); border-top: none; padding: 2px 14px 13px; gap: 8px 13px; border-radius: 0 0 10px 10px; font-size: .84375rem; color: var(--text-secondary); }
-.rent-filters select { background: var(--surface-raised-solid); border: 1px solid var(--line); padding: 6px; border-radius: 6px; height: 34px; }
-.rent-filters label, .rent-dialog header label { white-space: nowrap; gap: 6px; }
+.rent-setup { gap: 6px; height: 32px; padding: 0 10px; border-radius: 7px; }
+.rent-board .rent-setup, .rent-board .rent-chip { border: 1px solid var(--line); color: var(--text-secondary); background: var(--surface); }
+.rent-picked { gap: 2px; }
+.rent-picked .rent-primary { height: 32px; padding: 0 12px; border-radius: 7px; }
+.rent-picked button + button { width: 26px; height: 32px; font-size: 1.1rem; color: var(--muted); }
+.rent-filters { gap: 6px 8px; margin-bottom: 10px; }
+.rent-filters select, .rent-sort { height: 32px; padding: 0 6px; font-size: .84375rem; color: var(--text-secondary); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
+.rent-filters select { max-width: 150px; }
+/* 正在起作用的条件要一眼看得出来。 */
+.rent-filters select[data-on="true"], .rent-board .rent-chip[aria-pressed="true"] { color: var(--green); font-weight: 600; border-color: color-mix(in oklab, var(--green) 55%, var(--line)); background: var(--rent-tint); }
+.rent-chip { height: 32px; padding: 0 11px; border-radius: 16px; }
+.rent-board .rent-chip:hover { color: var(--green); }
+.rent-count { margin-left: auto; color: var(--text-secondary); }
+.rent-count b { font-size: 1rem; color: var(--ink); }
+.rent-dialog header label { white-space: nowrap; gap: 6px; }
 .rent-board .rent-reset { color: var(--green); font-weight: 550; background: transparent; padding: 4px; border: 0; }
-.rent-filters .rent-reset { margin-left: auto; }
 .rent-reset:hover, .rent-table a:hover, .rent-dialog a:hover, .rent-detail:hover { text-decoration: underline; text-underline-offset: 3px; }
-.rent-modes { margin: 10px 3px 6px; gap: 12px; color: var(--muted); font-size: .8125rem; }
-.rent-modes > div { margin-right: auto; gap: 18px; }
-.rent-modes > div button { padding: 6px 1px; border-bottom: 2px solid transparent; font-size: .92rem; color: var(--text-secondary); }
-.rent-modes > div button[aria-pressed="true"] { color: var(--green); font-weight: 650; border-color: currentColor; }
-.rent-modes .rent-sort-label { min-width: 58px; text-align: right; color: var(--green); }
 .rent-list-scroll, .rent-compare-scroll {
   min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; background: var(--surface-raised-solid);
 }
@@ -102,11 +108,6 @@
 
 /* 卡片：图在上，三处用时紧跟着，认房和比远近不用点开。 */
 .rent-list-scroll[data-layout="cards"] { border: 0; border-radius: 0; background: none; padding: 0 4px 12px 0; }
-.rent-modes .rent-layout { margin-right: 0; gap: 0; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
-.rent-modes .rent-layout button { padding: 5px 14px; border: 0; font-size: .875rem; }
-.rent-modes .rent-layout button[aria-pressed="true"] { background: var(--rent-tint); }
-.rent-modes .rent-layout + span { margin-left: auto; }
-.rent-sort { height: 34px; padding: 6px; font-size: .84375rem; color: var(--ink); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 6px; }
 .rent-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: 16px; padding-top: 2px; }
 .rent-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised-solid); }
 .rent-card[data-selected="true"] { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }

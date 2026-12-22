@@ -13,7 +13,7 @@
 .language-dimensions small { color: var(--muted); font-size: 12px; line-height: 1.7; }
 .language-dimensions button[aria-current], .language-point-nav button[aria-current] { border-color: var(--green); background: var(--success-wash); }
 .language-learning-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; align-items: start; }
-.language-point-nav { position: sticky; top: 82px; max-height: calc(100dvh - 110px); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 14px 10px; }
+.language-point-nav { position: sticky; top: calc(var(--chrome-top) + 16px); max-height: calc(100dvh - var(--chrome-top) - 40px); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 14px 10px; }
 .language-point-nav h2 { font-size: 13px; margin: 4px 8px 15px; }
 .language-point-nav button { display: grid; gap: 7px; width: 100%; text-align: left; border-color: transparent; border-left-width: 3px; color: var(--ink); background: transparent; margin-top: 4px; }
 .language-point-nav strong { font-size: 13px; line-height: 1.8; font-weight: 550; }

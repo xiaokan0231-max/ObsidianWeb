@@ -171,10 +171,10 @@
    軌道＋滑走する現在地バーは、灰色の枠とスクロールバーより現在地がよく見える */
 @media (min-width: 1480px) {
   .prep-doc-main:has(.prep-doc-subnav) { grid-template-columns: 212px minmax(0, 1fr); gap: 20px; }
-  /* top はほぼ topbar(76)＋二段の章ナビの実測≒最大値。ずれても余白が増えるだけで隠れない */
+  /* top はほぼ --chrome-top＋二段の章ナビの実測≒最大値。ずれても余白が増えるだけで隠れない */
   .prep-doc-subnav {
-    position: sticky; top: 182px;
-    max-height: calc(100vh - 206px); overflow-y: auto; overflow-x: hidden;
+    position: sticky; top: calc(var(--chrome-top) + 118px);
+    max-height: calc(100vh - var(--chrome-top) - 142px); overflow-y: auto; overflow-x: hidden;
     scrollbar-width: none;
     padding: 2px 0; background: none; border: 0;
   }

@@ -268,9 +268,9 @@ function RailToggle() {
       onClick={toggle}
       aria-expanded={!collapsed}
       aria-label={collapsed ? ui.expandRail : ui.collapseRail}
+      title={collapsed ? ui.expandRail : ui.collapseRail}
     >
       <i aria-hidden="true">‹</i>
-      <span>{ui.collapse}</span>
     </button>
   );
 }
@@ -1585,16 +1585,38 @@ function MemoryAtlasContent({ initialView = "calendar", initialSummary, initialC
           onNavigate={navigateToView}
           onPreload={preloadView}
           renderIcon={(name) => <NavigationIcon name={name} />}
-        />
-
-        <RailToggle />
+          source={{
+            // 这一行只放得下一句：正常时报新不新，读取中或出错时报状态。
+            label: error || loading || !fetchedAt ? sourceLabel : syncedLabel,
+            title: `${sourceLabel} · ${sourceDetail}（${ui.reloadHint}）`,
+            state: error ? "error" : loading ? "loading" : syncAged ? "aged" : "",
+          }}
+          onReload={() => void loadVault({ fresh: true })}
+          // 自动重算且没有积压时不占位置；开关本身在设置页。
+          stats={derivedState === "fresh" ? undefined : {
+            label: derivedState === "stale" ? ui.rebuild : ui.rebuilding,
+            title: statsError || ui.rebuildHint,
+            busy: derivedState === "rebuilding",
+          }}
+          onRebuildStats={() => void rebuildStats()}
+          // 本场面试页有自己的倒计时，日历页本身就是日程，都不再重复下一场。
+          next={nextEvent && view !== "session" && view !== "calendar" ? {
+            when: `${countdownLabel(nextEvent.date, new Date(`${calendarToday}T00:00:00`), locale)}${nextEvent.time ? ` ${calendarEventTime(nextEvent)}` : ""}`,
+            company: nextEvent.company,
+            title: `${ui.nextEvent}：${nextEvent.date}${nextEvent.time ? ` ${calendarEventTime(nextEvent)}` : ""} JST ${nextEvent.label}`,
+          } : undefined}
+          onOpenNext={openNextEvent}
+          searchLabel={`${ui.searchCommands}（⌘K）`}
+          onSearch={() => setSearchOpen(true)}
+        >
+          <RailToggle />
+        </SidebarFooter>
       </aside>
 
       <main className="main-stage">
         {/*
-          这一行原来是「全局搜索框 + 刷新按钮」，两个都是工具而不是信息，去掉后就空了。
-          现在放三样每一页都成立的东西：我在哪、下一件有时限的事、数据源是不是新的。
-          两个动作降级为快捷键（⌘K 搜索 / R 重读），提示就写在右侧状态旁边。
+          只在没有侧栏的窄窗口里出现（见 ux-refresh.css）。桌面端每页都让出这一行：
+          「我在哪」侧栏已经高亮，数据源、搜索、主题与语言在侧栏左下角（sidebar-footer.tsx）。
         */}
         <header className="topbar">
           <div className="mobile-brand">

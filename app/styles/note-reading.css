@@ -2206,12 +2206,12 @@
 .language-scan-overview-toggle button { padding: 7px 12px; border: 0; background: transparent; color: var(--muted); font-size: 9px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .language-scan-table.compact { margin-top: 12px; }
 .language-scan-complete { max-width: 980px; margin: 16px auto 0; padding: 11px 16px; border: 1px solid var(--success-line); background: var(--success-wash); color: var(--green); font-size: 11px; font-weight: 750; text-align: center; }
-.language-shortcuts { position: sticky; top: 68px; z-index: 10; display: grid; grid-template-columns: repeat(4,1fr); gap: 1px; margin-bottom: 12px; background: var(--line-strong); border: 1px solid var(--line-strong); }
+.language-shortcuts { position: sticky; top: calc(var(--chrome-top) + 4px); z-index: 10; display: grid; grid-template-columns: repeat(4,1fr); gap: 1px; margin-bottom: 12px; background: var(--line-strong); border: 1px solid var(--line-strong); }
 .language-shortcuts button { padding: 10px; border: 0; background: var(--surface); font-size: 11px; font-weight: 750; cursor: pointer; }
 .language-shortcuts kbd { margin-right: 8px; padding: 2px 6px; background: var(--ink); color: var(--on-fill); border-radius: 2px; font-size: 9px; }
 .language-scan-table { border: 1px solid var(--line); background: var(--surface); }
 .language-scan-table .head, .language-scan-table article { display: grid; grid-template-columns: 44px 110px minmax(220px,.8fr) minmax(280px,1.2fr) 74px; gap: 14px; align-items: center; }
-.language-scan-table .head { position: sticky; top: 106px; z-index: 8; padding: 8px 13px; background: var(--paper-deep); color: var(--muted); font-size: 8px; font-weight: 800; letter-spacing: .09em; }
+.language-scan-table .head { position: sticky; top: calc(var(--chrome-top) + 42px); z-index: 8; padding: 8px 13px; background: var(--paper-deep); color: var(--muted); font-size: 8px; font-weight: 800; letter-spacing: .09em; }
 .language-scan-table article { min-height: 62px; padding: 9px 13px; border-top: 1px solid var(--line-soft); cursor: pointer; transition: background 100ms ease; }
 .language-scan-table article.current { background: var(--warning-wash-soft); box-shadow: inset 4px 0 var(--orange); }
 .language-scan-table article.marked { opacity: .56; }
