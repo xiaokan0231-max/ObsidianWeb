@@ -4,6 +4,10 @@ import { appViewFromPathname, appViewHref } from "../app/app-route.ts";
 import { NAVIGATION, getPageCommands } from "../app/navigation.ts";
 import { allColumns } from "../app/housing-fields.ts";
 import { compareRentals, defaultFilters, filterRentals, priceRental, readRentals } from "../lib/housing.ts";
+import { mergeListings } from "../scripts/housing-add.mjs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadAppModule } from "./helpers/render-tsx.mjs";
 
 const defaults = { budget: 80000, internet: 3000, brokerPercent: 100, guaranteePercent: 50, insurance: 14000, renewal: 10000 };
 const fixture = {
@@ -16,9 +20,9 @@ const fixture = {
   desk:"", merit:"", verify:"", roomNotes:"", feeNotes:"", travelNotes:"",
   url:"https://example.org/rooms/2", map:"https://example.org/map", evidence:[],
 };
-function note(listings) {
+function note(listings, dates = {}) {
   return "# 测试\n\n" + "\x60\x60\x60json\n" + JSON.stringify({
-    defaults, asOf:"2025-01-01", workLabel:"工作", friendLabel:"朋友", moveIn:"未定", moveOut:"未定", listings,
+    defaults, asOf:"2025-01-01", workLabel:"工作", friendLabel:"朋友", moveIn:"未定", moveOut:"未定", ...dates, listings,
   }) + "\n\x60\x60\x60\n";
 }
 test("找房是独立一级入口，可从中日文命令面板打开", () => {
@@ -65,10 +69,107 @@ test("按实际金额、分钟、面积以及带数字的中日文房名排序�
   assert.deepEqual(order("floor",true),[first.url,second.url]);
 });
 
+test("明确不可的房源从目录移除，收藏、搜索、重置和不限预算都没有例外", () => {
+  const entries = [
+    { status: "excluded" }, { foreign: "明确外籍不可" }, { foreign: "外国籍 不可" },
+    { foreign: "不接受外国人" }, { status: "hold", entry: "2月下旬" }, { entry: "3月中旬" },
+    { entry: "2025-02-07" }, { entry: "2月7日" },
+    { foreign: "外籍标签与图冲突", rent: 110000 }, { foreign: "外籍可谈，留学生不可" },
+    { status: "hold", entry: "2月上旬" }, { status: "hold", entry: "2月，日期未定" },
+    { entry: "2月6日" }, { entry: "2月下旬，提前交房待谈" }, { entry: "12月下旬" },
+  ].map((change, i) => ({ ...fixture, ...change, rank:i+1, url:fixture.url + "/" + i }));
+  const catalog = readRentals(note(entries, {asOf:"2024-12-15",moveOut:"2025-02-06"}));
+  const rows = catalog.listings.map(r => priceRental(r, defaults));
+  assert.deepEqual(rows.map(r => r.rank), [9,10,11,12,13,14,15]);
+  const stars = [entries[0].url, entries[4].url, entries[8].url];
+  const show = f => filterRentals(rows, {...defaultFilters, ...f}, defaults.budget, stars).map(r => r.rank);
+  assert.deepEqual(show({group:"favorite"}), [9]);
+  assert.deepEqual(show({query:entries[4].url}), []);
+  assert.deepEqual(show({cap:"fixed"}), [10,11,12,13,14,15]);
+  assert.deepEqual(show({}), [9,10,11,12,13,14,15]);
+  assert.equal(readRentals(note([{...fixture,entry:"3月中旬"}])).listings.length, 1);
+});
+
+test("以退房日和最早可交房日为准，含糊的条件不会误删", () => {
+  const dates = { asOf:"2024-11-01", moveOut:"2025-02-11" };
+  const visible = change => readRentals(note([{...fixture, ...change}], dates)).listings.length === 1;
+  for (const entry of ["2月中旬", "２０２５年２月１１日", "2025/02/11", "2025-02-30", "交房待谈", "2月下旬，系统写相談"]) {
+    assert.equal(visible({entry}), true, entry);
+  }
+  for (const entry of ["3月", "02/12", "2025年2月下旬", "2025-02-12"]) assert.equal(visible({entry}), false, entry);
+  for (const foreign of ["未写明", "未写外国籍不可", "外国籍可，留学生不可", "外国籍不可？", "外籍有条件"]) {
+    assert.equal(visible({foreign}), true, foreign);
+  }
+  for (const foreign of ["外国籍：不可。", "外国人ＮＧ", "明确不接受外籍"]) assert.equal(visible({foreign}), false, foreign);
+});
+
 test("通勤按上限，候选、预算及收藏分别筛选，未写国籍不自动排除", () => {
   const r = priceRental(fixture, defaults);
   const keep = (f, stars=[]) => filterRentals([r], {...defaultFilters,...f}, r.fixed, stars).length;
   assert.equal(keep({group:"candidate", cap:"fixed",work:18,friend:11,query:"公寓 ２",separate:true,upstairs:true,noKey:true}),1);
-  for (const f of [{cap:"monthly"},{work:17},{friend:10},{group:"excluded"},{group:"favorite"},{free:true}]) assert.equal(keep(f),0);
+  for (const f of [{cap:"monthly"},{work:17},{friend:10},{group:"favorite"},{free:true}]) assert.equal(keep(f),0);
   assert.equal(keep({group:"favorite"},[r.url]),1);
+});
+
+const PHOTO = "0123456789abcdef01234567.jpg";
+const photo = (kind, file = PHOTO) => ({ kind, file, source: "https://example.org/photo/" + kind });
+
+test("近期办公地、找到日期和图片都可省略；填了就要合格，没记录的排在最后", () => {
+  assert.equal(readRentals(note([fixture])).listings.length, 1);
+  for (const change of [{office:{mode:"电车",min:9,max:3}}, {found:"12月1日"}, {checked:3}, {photos:[photo("garden")]},
+    {photos:[photo("plan", "../secret.jpg")]}, {photos:[{...photo("plan"), source:"http://example.org/a"}]}]) {
+    assert.throws(() => readRentals(note([{...fixture, ...change}])), JSON.stringify(change));
+  }
+  const rows = [{}, {office:{mode:"电车",min:30,max:39},found:"2025-01-01"}, {office:{mode:"电车",min:10,max:19},found:"2025-01-03"}]
+    .map((change, i) => priceRental({...fixture, ...change, rank:i+1, url:fixture.url + "/" + i}, defaults));
+  const order = (key, descending) => [...rows].sort((a, b) => compareRentals(a, b, {key, descending})).map(r => r.rank);
+  assert.deepEqual(order("office", false), [3,2,1]);
+  assert.deepEqual(order("office", true), [2,3,1]);
+  assert.deepEqual(order("found", true), [3,2,1]);
+  const keep = f => filterRentals(rows, {...defaultFilters, ...f}, 0, []).map(r => r.rank);
+  assert.deepEqual(keep({office:20}), [3]);
+  assert.deepEqual(keep({found:"2025-01-01"}), [2]);
+  assert.deepEqual(rows.map(r => r.longest), [18,39,19]);
+});
+
+test("加房源只需几项必填，自动编号记日期；同一网址是更新，漏项不写入", () => {
+  const start = "---\nupdated: 2025-01-01\n---\n说明 $1 保留\n" + note([{...fixture, rank:7}]) + "\n文末\n";
+  const extra = { name:"虚构公寓 301", address:"测试街 3", station:"测试站3分", walk:3, area:22, rent:80000, url:"https://example.org/rooms/301",
+    office:17, work:26, friend:{mode:"步行",min:5,max:8} };
+  const first = mergeListings(start, [extra], "2025-01-05");
+  const added = readRentals(first.markdown).listings.find(r => r.url === extra.url);
+  assert.deepEqual([added.rank, added.found, added.foreign, added.status], [8, "2025-01-05", "未写明", "candidate"]);
+  assert.deepEqual([added.office, added.friend], [{mode:"电车",min:17,max:26}, extra.friend]);
+  assert.match(first.markdown, /^---\nupdated: 2025-01-05\n---\n说明 \$1 保留\n[^]*\n文末\n$/);
+  assert.equal(readRentals(first.markdown).asOf, "2025-01-05");
+  const second = mergeListings(first.markdown, [{url:extra.url, foreign:"明确外籍不可"}], "2025-01-06");
+  assert.deepEqual([second.added.length, second.updated[0].rank, second.updated[0].found], [0, 8, "2025-01-05"]);
+  assert.deepEqual(second.visible.map(r => r.rank), [7]);
+  assert.throws(() => mergeListings(start, [{url:"https://example.org/new", name:"缺项"}], "2025-01-05"), /缺项 缺少：address、station/);
+  assert.throws(() => mergeListings(start, [{...extra, url:"http://example.org/plain"}], "2025-01-05"));
+});
+
+test("卡片写明哪天找到、到三处要多久，配户型图和一张实拍", async () => {
+  const { RentalCard } = await loadAppModule("app/housing-card.tsx");
+  const catalog = readRentals(note([{...fixture, office:{mode:"电车",min:12,max:21}, found:"2025-01-03", checked:"2025-01-04 仍在募集",
+    photos:[photo("exterior", PHOTO.replace("jpg","png")), photo("plan"), photo("bath", PHOTO.replace("jpg","gif")), photo("room", PHOTO.replace("jpg","webp"))]}],
+  { officeLabel:"东站 · 甲大楼", workLabel:"西站 · 乙大楼" }));
+  const html = change => renderToStaticMarkup(createElement(RentalCard, { row:priceRental({...catalog.listings[0], ...change}, defaults), catalog, budget:80000,
+    starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {} }));
+  const full = html({});
+  assert.match(full, /1 月 3 日找到/);
+  assert.match(full, /1 月 4 日 仍在募集/);
+  assert.match(full, /东站<\/dt><dd><strong>12–21<\/strong>[^]*西站<\/dt><dd><strong>9–18<\/strong>[^]*朋友家<\/dt><dd><strong>6–11<\/strong> 分<small> 步行/);
+  assert.deepEqual([...full.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]), ["jpg","webp"].map(type => "/api/housing/photo?image=" + PHOTO.replace("jpg", type)));
+  assert.match(html({photos:[photo("exterior")]}), /data-count="1"/);
+  assert.match(html({photos:undefined}), /没有找到图片/);
+});
+
+test("房源图只在本机提供", async () => {
+  const { GET } = await loadAppModule("app/api/housing/photo/route.ts", { stubs: { "@/lib/server/obsidian": {
+    readRentalPhoto: async name => name === PHOTO ? { bytes:new Uint8Array([1]).buffer, type:"image/jpeg" } : null } } });
+  const status = async url => (await GET(new Request(url))).status;
+  assert.equal(await status("http://localhost/api/housing/photo?image=" + PHOTO), 200);
+  assert.equal(await status("http://localhost/api/housing/photo?image=nope"), 404);
+  assert.equal(await status("https://example.com/api/housing/photo?image=" + PHOTO), 404);
 });

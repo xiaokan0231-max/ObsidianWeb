@@ -135,16 +135,18 @@ export async function readInterviewAudio(clip: string) {
 const ILLUSTRATION_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 
 /**
- * 入职分册的配图，存成私有附件（官网一改版原地址就失效）。文件名固定为来源地址的哈希，
+ * 入职分册和房源的配图，存成私有附件（官网改版、房源下架后原地址就失效）。文件名固定为来源地址的哈希，
  * 目录和扩展名都不由请求决定；不收 svg，它能带脚本。发布快照不包含附件。
  */
-export async function readIllustration(name: string) {
+async function readPrivateImage(folder: string, name: string) {
   const extension = name.match(/^[a-f0-9]{24}\.(png|jpg|gif|webp)$/)?.[1];
   if (usesPublishedVault() || !extension) return null;
   const type = ILLUSTRATION_TYPES[extension];
-  const response = await request(`/vault/${encodeURIComponent(`20_求職/_入职图/${name}`)}`, { headers: headers(type) });
+  const response = await request(`/vault/${encodeURIComponent(`${folder}/${name}`)}`, { headers: headers(type) });
   return { bytes: await response.arrayBuffer(), type };
 }
+export const readIllustration = (name: string) => readPrivateImage("20_求職/_入职图", name);
+export const readRentalPhoto = (name: string) => readPrivateImage("80_AI分析/_找房图", name);
 
 /**
  * 全库 mtime 一次拿齐（POST /search/ + JsonLogic，实测 320 文件 12ms）。

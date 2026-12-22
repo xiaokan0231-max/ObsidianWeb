@@ -21,6 +21,7 @@
     "test:built": "node --test tests/rendered-html*.test.mjs",
     "lint": "eslint . --max-warnings 0",
     "db:generate": "drizzle-kit generate",
+    "housing:add": "node scripts/housing-add.mjs",
     "vault:check": "node scripts/vault-check.mjs",
     "vault:stats": "node scripts/vault-stats.mjs",
     "vault:compact": "node scripts/vault-compact.mjs",

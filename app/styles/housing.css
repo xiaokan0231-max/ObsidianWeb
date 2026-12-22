@@ -99,7 +99,76 @@
 .rent-table [data-format="long"] { color: var(--text-secondary); font-size: .84375rem; }
 .rent-priority { color: var(--green); background: var(--success-wash); border: 1px solid var(--success-line); border-radius: 5px; padding: 3px 6px; font-size: .8rem; white-space: nowrap; }
 .rent-priority[data-status="hold"], .rent-priority[data-over="true"] { color: var(--warning-strong); background: var(--warning-wash); border-color: var(--warning-line); }
-.rent-priority[data-status="excluded"] { color: var(--danger-strong); background: var(--danger-wash); border-color: var(--danger-line); }
+
+/* 卡片：图在上，三处用时紧跟着，认房和比远近不用点开。 */
+.rent-list-scroll[data-layout="cards"] { border: 0; border-radius: 0; background: none; padding: 0 4px 12px 0; }
+.rent-modes .rent-layout { margin-right: 0; gap: 0; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.rent-modes .rent-layout button { padding: 5px 14px; border: 0; font-size: .875rem; }
+.rent-modes .rent-layout button[aria-pressed="true"] { background: var(--rent-tint); }
+.rent-modes .rent-layout + span { margin-left: auto; }
+.rent-sort { height: 34px; padding: 6px; font-size: .84375rem; color: var(--ink); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 6px; }
+.rent-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: 16px; padding-top: 2px; }
+.rent-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised-solid); }
+.rent-card[data-selected="true"] { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.rent-cover { display: grid; grid-template-columns: 5fr 6fr; gap: 1px; height: 208px; background: var(--line); }
+.rent-cover[data-count="1"], .rent-cover[data-count="0"] { grid-template-columns: 1fr; }
+.rent-cover button { position: relative; min-width: 0; min-height: 0; padding: 0; cursor: zoom-in; overflow: hidden; background: var(--surface); }
+.rent-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* 户型图多是白底黑线，深色皮肤下也垫白，线条才看得清。 */
+.rent-cover [data-kind="plan"], .rent-gallery figure[data-kind="plan"] { background: #fff; }
+.rent-cover [data-kind="plan"] img { object-fit: contain; padding: 8px 8px 26px; }
+.rent-cover button > span:last-child { position: absolute; left: 7px; bottom: 7px; padding: 1px 7px; border-radius: 4px; font-size: .75rem; color: var(--ink); background: color-mix(in oklab, var(--surface-raised-solid) 88%, transparent); }
+.rent-found { position: absolute; top: 8px; right: 8px; padding: 2px 9px; border-radius: 5px; font-size: .78rem; font-weight: 600; color: var(--on-fill); background: var(--green); pointer-events: none; }
+.rent-photo-missing { display: grid; place-items: center; height: 100%; padding: 12px; font-size: .8125rem; color: var(--muted); background: var(--surface); }
+.rent-card-body { display: flex; flex: 1; flex-direction: column; gap: 11px; padding: 13px 15px 12px; }
+.rent-card p { margin: 0; }
+.rent-card header { display: flex; align-items: flex-start; gap: 8px; }
+.rent-card header > div { flex: 1; min-width: 0; }
+.rent-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.4; }
+.rent-card h3 span { font-weight: 400; color: var(--muted); }
+.rent-card h3 a { color: var(--ink); }
+.rent-card a:hover, .rent-card footer button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rent-card header p { margin-top: 1px; font-size: .84375rem; color: var(--text-secondary); }
+.rent-card .rent-star { padding: 3px; line-height: 0; }
+.rent-trips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; }
+.rent-trips dt { font-size: .8125rem; color: var(--text-secondary); }
+.rent-trips dd { margin: 0 0 5px; font-size: .8125rem; white-space: nowrap; }
+.rent-trips strong { font-size: 1.125rem; font-weight: 650; }
+.rent-trips small { color: var(--muted); }
+.rent-trips svg { display: block; width: 100%; height: 5px; border-radius: 3px; }
+.rent-trips > div { --reach: var(--muted); }
+.rent-trips [data-reach="near"] { --reach: var(--green); }
+.rent-trips [data-reach="far"] { --reach: var(--warning); }
+.rent-trips [data-reach="near"] strong { color: var(--green); }
+.rent-trips rect { fill: var(--line-soft); }
+.rent-trips rect + rect { fill: color-mix(in oklab, var(--reach) 38%, var(--line-soft)); }
+.rent-trips rect + rect + rect { fill: var(--reach); }
+.rent-card-price { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 11px; border-top: 1px solid var(--line-soft); font-size: .8125rem; color: var(--text-secondary); }
+.rent-card-price strong { font-size: 1.25rem; font-weight: 660; color: var(--ink); }
+.rent-card-price strong[data-over="true"] { color: var(--danger-strong); }
+.rent-card-facts { font-size: .84375rem; color: var(--text-secondary); }
+.rent-card-conditions { display: grid; grid-template-columns: 1fr .85fr 1.25fr; gap: 14px; margin: 0; font-size: .84375rem; line-height: 1.45; }
+.rent-card-conditions dt { font-size: .75rem; color: var(--muted); }
+.rent-card-conditions dd { margin: 0; }
+.rent-card-merit { font-size: .90625rem; line-height: 1.6; }
+.rent-card-verify { font-size: .84375rem; line-height: 1.6; color: var(--text-secondary); }
+.rent-card-verify b { margin-right: 7px; font-weight: 600; color: var(--warning-strong); }
+.rent-card footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: .8125rem; }
+.rent-card footer p { color: var(--muted); }
+.rent-card footer div { display: flex; align-items: center; gap: 13px; margin-left: auto; }
+.rent-card footer label { display: flex; align-items: center; gap: 5px; }
+.rent-card footer :is(a, button) { padding: 0; color: var(--info); white-space: nowrap; }
+
+.rent-gallery { display: flex; flex-direction: column; min-height: 0; }
+.rent-gallery figure { display: grid; place-items: center; height: min(62dvh, 620px); margin: 0; padding: 12px; background: var(--surface-sunken); }
+.rent-gallery figure img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; height: 100%; }
+.rent-gallery nav { display: flex; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); }
+.rent-gallery nav button { width: 104px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; font-size: .78rem; overflow: hidden; }
+.rent-gallery nav button[aria-current="true"] { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.rent-gallery nav img { display: block; width: 100%; height: 64px; object-fit: cover; border-radius: 3px; background: #fff; }
+.rent-gallery nav span { display: block; padding-top: 2px; }
+.rent-compare .rent-cover { height: 150px; margin-bottom: 9px; border-radius: 6px; overflow: hidden; }
+
 .rent-foot { justify-content: space-between; padding: 10px 46px 0 0; font-size: .78rem; color: var(--muted); }
 /* 把交流入口收在页脚，避免挡住最后一套的详情。 */
 body:has(.rent-board) .feedback-floating { bottom: 7px; right: 14px; }

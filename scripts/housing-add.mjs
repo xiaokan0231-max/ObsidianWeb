@@ -1,0 +1,107 @@
+// 往找房笔记里加房源，或按网址更新已有的一套，连图片一起存进 Vault。
+// 用法：npm run housing:add -- 房源.json（一套写成对象，多套写成数组）
+//
+// 单独做成脚本，是因为手改那段 JSON 时最容易漏字段、撞编号，漏一处整页就读不出来。
+// 没填的说明项写成「未写明」，页面照样能显示，之后带同一个 url 再跑一次即可补上。
+
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { HOUSING_PATH, readRentals } from "../lib/housing.ts";
+import { VAULT } from "./vault-lib.mjs";
+
+const PHOTO_FOLDER = join(VAULT, "80_AI分析/_找房图");
+const BLOCK = /^```json\s*\n([\s\S]*?)^```\s*$/m;
+const REQUIRED = ["name", "address", "station", "walk", "area", "rent", "url", "work", "friend"];
+const BLANK = {
+  priority: "待看", status: "candidate", floor: "待核", layout: "未写明", year: 0, structure: "未写明", facing: "未写明", bath: "待核",
+  management: 0, surcharge: 0, depositMonths: 0, keyMonths: 0, guarantee: null, insurance: null, renewal: null,
+  signing: 0, cleaning: 0, included: false, network: "网费待查", networkTerms: "自付估算", entry: "待核", foreign: "未写明",
+  student: "另核", smoke: "未写明", road: "待实看", trash: "未确认", elevator: "待核", bicycle: "未写明", visitor: "未写明",
+  contract: "未写明", penalty: "待核", desk: "待量", merit: "", verify: "", roomNotes: "", feeNotes: "", travelNotes: "", evidence: [],
+};
+
+/** 只写一个数字时当作赶上车的最短用时，上限加 9 分钟等车余量，和已有房源同一口径。 */
+const journey = (value) => typeof value === "number" ? { mode: "电车", min: value, max: value + 9 } : value;
+
+export function mergeListings(markdown, entries, today) {
+  const block = markdown.match(BLOCK);
+  if (!block) throw new Error("找房笔记里没有房源列表");
+  const { listings, ...catalog } = JSON.parse(block[1]);
+  const added = [], updated = [];
+  for (const entry of entries) {
+    const change = { ...entry };
+    for (const key of ["office", "work", "friend"]) if (key in change) change[key] = journey(change[key]);
+    const old = listings.findIndex((row) => row.url === entry.url);
+    if (old >= 0) {
+      listings[old] = { ...listings[old], ...change, rank: listings[old].rank };
+      updated.push(listings[old]);
+      continue;
+    }
+    const missing = REQUIRED.filter((key) => change[key] === undefined);
+    if (missing.length) throw new Error(`${entry.name ?? entry.url ?? "这套房源"} 缺少：${missing.join("、")}`);
+    const row = {
+      rank: Math.max(0, ...listings.map((item) => item.rank)) + 1, ...BLANK, found: today,
+      map: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(change.address), ...change,
+    };
+    listings.push(row);
+    added.push(row);
+  }
+  const head = JSON.stringify({ ...catalog, asOf: today }, null, 2).replace(/\n\}$/, "");
+  const json = `${head},\n  "listings": [\n${listings.map((row) => "    " + JSON.stringify(row)).join(",\n")}\n  ]\n}\n`;
+  const next = markdown.replace(BLOCK, () => "```json\n" + json + "```").replace(/^updated: .*$/m, `updated: ${today}`);
+  // 用页面自己的读取规则验一遍，写进去的一定读得出来。
+  return { markdown: next, added, updated, visible: readRentals(next).listings };
+}
+
+function imageType(bytes) {
+  const head = bytes.subarray(0, 12).toString("latin1");
+  return head.startsWith("\xff\xd8") ? "jpg" : head.startsWith("\x89PNG") ? "png" : head.startsWith("GIF8") ? "gif"
+    : head.startsWith("RIFF") && head.endsWith("WEBP") ? "webp" : null;
+}
+
+/** 图片写 from：网址或本机文件。文件名取来源地址的哈希，同一张图重跑不会存两份。 */
+async function savePhotos(entry) {
+  if (!entry.photos) return entry;
+  const photos = [];
+  for (const { kind, from, source = /^https:/.test(from ?? "") ? from : entry.url, ...rest } of entry.photos) {
+    if (!from) { photos.push({ kind, source, ...rest }); continue; }
+    let bytes;
+    if (/^https:/.test(from)) {
+      const response = await fetch(from);
+      if (!response.ok) throw new Error(`图片取不到（${response.status}）：${from}`);
+      bytes = Buffer.from(await response.arrayBuffer());
+    } else bytes = await readFile(from);
+    const type = imageType(bytes);
+    if (!type) throw new Error(`不是图片：${from}`);
+    const file = createHash("sha256").update(source === entry.url ? bytes : source).digest("hex").slice(0, 24) + "." + type;
+    await mkdir(PHOTO_FOLDER, { recursive: true });
+    await writeFile(join(PHOTO_FOLDER, file), bytes);
+    photos.push({ kind, file, source });
+  }
+  return { ...entry, photos };
+}
+
+async function main(input) {
+  if (!input) throw new Error("请给出房源 JSON 文件：npm run housing:add -- 房源.json");
+  const note = join(VAULT, HOUSING_PATH);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
+  const entries = [JSON.parse(await readFile(input, "utf8"))].flat();
+  // 先不带图验一遍，字段不对就不去下载。
+  mergeListings(await readFile(note, "utf8"), entries.map((entry) => ({ ...entry, photos: undefined })), today);
+  const ready = [];
+  for (const entry of entries) ready.push(await savePhotos(entry));
+  // 下载图片要时间，笔记可能已被别的工具改过，写之前重新读。
+  const { markdown, added, updated, visible } = mergeListings(await readFile(note, "utf8"), ready, today);
+  await writeFile(note, markdown);
+  for (const row of added) console.log(`新增 ${row.rank} ${row.name}（图 ${row.photos?.length ?? 0} 张）`);
+  if (updated.length) console.log(`更新 ${updated.length} 套`);
+  const hidden = [...added, ...updated].filter((row) => !visible.some((item) => item.url === row.url));
+  if (hidden.length) console.log(`页面不显示（已排除、不收外籍或入住太晚）：${hidden.map((row) => row.name).join("、")}`);
+  console.log(`页面共 ${visible.length} 套`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv[2]).catch((error) => { console.error(error.message); process.exitCode = 1; });
+}

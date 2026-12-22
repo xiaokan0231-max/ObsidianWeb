@@ -9,8 +9,9 @@ import {
 import { readNoteDetail } from "./note-detail-resource";
 import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
-import { allColumns, details, fieldFormat, fieldLabel, fieldWidth, formatRental, groupLabels, sections, yen, type RentalView } from "./housing-fields";
+import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, groupLabels, placeName, sections, yen, type RentalView } from "./housing-fields";
 import { Assumptions, RentalComparison, SourceLink } from "./housing-dialog";
+import { RentalCard, RentalCover, RentalGallery } from "./housing-card";
 
 export default function HousingView({ revision }: { revision: number }) {
   const ja = useUiLocale().locale === "ja";
@@ -38,15 +39,15 @@ export default function HousingView({ revision }: { revision: number }) {
       {catalog && (ja ? "前回の内容を表示中です。" : "正在显示上次读取的内容。")}
       <button onClick={() => setAttempt(n => n + 1)}>{ja ? "再読み込み" : "重新读取"}</button>
     </div>}
-    {catalog ? <RentalBoard key={catalog.asOf} catalog={catalog} /> :
+    {catalog ? <RentalBoard key={JSON.stringify([catalog.asOf, ...catalog.listings.map(row => row.url)])} catalog={catalog} /> :
       !failure && <p className="rent-status" role="status">{ja ? "物件を読み込んでいます…" : "正在读取房源…"}</p>}
   </>;
 }
 
 const storageKey = "echo:housing:v1";
-type Preferences = { stars: string[]; selected: string[]; settings: RentalDefaults; quotes: Record<string, number> };
+type Preferences = { stars: string[]; selected: string[]; settings: RentalDefaults; quotes: Record<string, number>; layout: "cards" | "table" };
 function preferences(catalog: RentalCatalog): Preferences {
-  const blank: Preferences = { stars: [], selected: [], settings: catalog.defaults, quotes: {} };
+  const blank: Preferences = { stars: [], selected: [], settings: catalog.defaults, quotes: {}, layout: "cards" };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
     if (!saved) return blank;
@@ -62,16 +63,18 @@ function preferences(catalog: RentalCatalog): Preferences {
       const value = saved.settings?.[key];
       if (Number.isFinite(value) && value >= (key === "budget" ? 1 : 0)) settings[key] = value;
     }
-    return { stars: known(saved.stars), selected: known(saved.selected).slice(0, 6), settings, quotes };
+    return { stars: known(saved.stars), selected: known(saved.selected).slice(0, 6), settings, quotes, layout: saved.layout === "table" ? "table" : "cards" };
   } catch { return blank; }
 }
 
 const toggle = (list: string[], url: string) => list.includes(url) ? list.filter(id => id !== url) : [...list, url];
-const byRank: RentalSort = { key: "rank", descending: false };
+// 再找一轮时，新房源要一打开就在最上面。同一天找到的按推荐顺序。
+const newest: RentalSort = { key: "found", descending: true };
+const cardSorts: SortKey[] = ["found", "office", "work", "friend", "longest", "fixed", "upfront", "area", "rank"];
 const views: RentalView[] = ["overview", ...details, "all"];
 // 综合页在展开侧栏后也能看到最后的取舍。明细表保留完整列宽。
 const compactWidths: Partial<Record<SortKey, number>> = {
-  name: 215, fixed: 94, monthly: 94, area: 81, work: 91, friend: 94, priority: 96, merit: 140,
+  name: 215, fixed: 94, monthly: 94, area: 81, office: 94, work: 91, friend: 94, priority: 96, merit: 140,
 };
 
 function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
@@ -79,11 +82,12 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const ja = locale === "ja";
   const [prefs, setPrefs] = useState(() => preferences(catalog));
   const [unsaved, setUnsaved] = useState(false);
-  const { settings, quotes, stars, selected } = prefs;
+  const { settings, quotes, stars, selected, layout } = prefs;
   const [filters, setFilters] = useState(defaultFilters);
-  const [sort, setSort] = useState(byRank);
+  const [sort, setSort] = useState(newest);
   const [view, setView] = useState<RentalView>("overview");
   const [dialog, setDialog] = useState<"settings" | "compare" | string | null>(null);
+  const [gallery, setGallery] = useState<{ row: Rental; start: number }>();
   const scroll = useRef<HTMLDivElement>(null);
 
   function save(change: Partial<Preferences>) {
@@ -95,8 +99,9 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     setFilters(f => ({ ...f, ...patch }));
     scroll.current?.scrollTo({ top: 0 });
   }
+  const largestFirst = (key: SortKey) => key === "area" || key === "year" || key === "found";
   function order(key: SortKey) {
-    setSort({ key, descending: sort.key === key ? !sort.descending : key === "area" || key === "year" });
+    setSort({ key, descending: sort.key === key ? !sort.descending : largestFirst(key) });
     scroll.current?.scrollTo({ top: 0 });
   }
   const rows = catalog.listings.map(row => priceRental(row, settings, quotes[row.url]));
@@ -108,7 +113,6 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     ["all", ja ? "全件" : "全部", rows.length],
     ["candidate", ja ? "候補" : "候选", rows.filter(r => r.status === "candidate").length],
     ["hold", ja ? "保留" : "暂缓", rows.filter(r => r.status === "hold").length],
-    ["excluded", ja ? "対象外" : "排除", rows.filter(r => r.status === "excluded").length],
     ["favorite", ja ? "お気に入り" : "收藏", stars.length],
   ];
   const checks = [
@@ -117,21 +121,38 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     ["free", ja ? "ネット無料" : "免网费"],
     ["noKey", ja ? "礼金なし" : "免礼金"],
   ] as const;
+  const openPhoto = (row: Rental, start: number) => setGallery({ row, start });
+  function label(key: SortKey) {
+    if (key !== "office" && key !== "work" && key !== "friend") return fieldLabel(key, locale);
+    return ja ? placeName(key, catalog, locale) + "まで" : "到" + placeName(key, catalog, locale);
+  }
+  function sortName(key: SortKey) {
+    if (key === "found") return ja ? "新しく見つけた順" : "最新找到";
+    if (key === "longest") return ja ? "3か所すべてに近い" : "三处都近";
+    if (key === "rank") return ja ? "おすすめ順" : "推荐顺序";
+    if (key === "fixed") return ja ? "月額が安い" : "月费最低";
+    if (key === "upfront") return ja ? "初期費用が安い" : "签约最省";
+    if (key === "area") return ja ? "面積が広い" : "面积最大";
+    if (key === "office" || key === "work" || key === "friend") return (ja ? "" : "离") + placeName(key, catalog, locale) + (ja ? "に近い" : "最近");
+    return fieldLabel(key, locale);
+  }
+  const days = [...new Set(rows.flatMap(row => row.found ?? []))].sort().reverse();
+  const places = (["office", "work", "friend"] as const).filter(key => key !== "office" || catalog.officeLabel);
   const limits = [10, 15, 20, 25, 30, 35, 40, 45];
   function reset() {
     setFilters(defaultFilters);
-    setSort(byRank);
+    setSort(newest);
     scroll.current?.scrollTo({ top: 0, left: 0 });
   }
   function heading(key: SortKey) {
     const current = sort.key === key;
-    const label = fieldLabel(key, locale);
-    const time = key === "work" || key === "friend";
+    const text = label(key);
+    const time = key === "work" || key === "friend" || key === "office";
     return <th key={key} scope="col" data-field={key} data-format={fieldFormat(key)}
       aria-sort={current ? sort.descending ? "descending" : "ascending" : "none"}>
-      <button onClick={() => order(key)} aria-label={label}
-        title={time ? (ja ? "最長時間、最短時間の順に比較" : "按时间上限排序，相同时比较下限") : label}>
-        {label}<svg aria-hidden="true" viewBox="0 0 10 16" width="10" height="16">
+      <button onClick={() => order(key)} aria-label={text}
+        title={time ? (ja ? "最長時間、最短時間の順に比較" : "按时间上限排序，相同时比较下限") : text}>
+        {text}<svg aria-hidden="true" viewBox="0 0 10 16" width="10" height="16">
           <path d="M1 6 5 1l4 5Z" opacity={!current || sort.descending ? 0.32 : 1} />
           <path d="M1 10 5 15l4-5Z" opacity={!current || !sort.descending ? 0.32 : 1} />
         </svg>
@@ -142,9 +163,10 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     const cell = formatRental(row, field, locale);
     if (field === "url") return <a className="rent-url" href={row.url} target="_blank" rel="noopener noreferrer">{row.url}</a>;
     if (field === "priority") return <span className="rent-priority" data-status={row.status} data-over={row.fixed > settings.budget}>{row.priority}</span>;
-    if (field === "work" || field === "friend") return <div className="rent-trip" data-near={row[field].max <= 15}>
-      {row[field].min}–{row[field].max} <small>分</small><span>{row[field].mode}</span>
-    </div>;
+    if (field === "work" || field === "friend" || field === "office") {
+      const trip = row[field];
+      return trip ? <div className="rent-trip" data-near={trip.min <= 20}>{trip.min}–{trip.max} <small>分</small><span>{trip.mode}</span></div> : cell;
+    }
     if (field === "fixed" || field === "monthly") return <strong data-over={row[field] > settings.budget}>{cell}</strong>;
     return cell;
   }
@@ -152,8 +174,9 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   return <section className="rent-board">
     <header className="rent-head">
       <div><h1>{ja ? "部屋探し" : "找房"}</h1>
-        <span>{catalog.asOf} {ja ? "の記録" : "记录"}</span>
+        <span>{ja ? "最新の追加" : "最近新增"} {days[0] ?? catalog.asOf}</span>
         <span>{ja ? "入居希望" : "计划入住"} {catalog.moveIn}</span>
+        <span>{ja ? "退去日" : "退房日"} {catalog.moveOut}</span>
       </div>
       <div className="rent-actions">
         <button className="rent-setup" onClick={() => setDialog("settings")}>
@@ -188,11 +211,11 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         <option value="fixed">{ja ? "固定費" : "固定月费"} ≤ {yen(settings.budget)}</option>
         <option value="monthly">{ja ? "回線込み" : "含网月付"} ≤ {yen(settings.budget)}</option>
       </select>
-      {(["work", "friend"] as const).map(key =>
-        <select key={key} aria-label={fieldLabel(key, locale) + (ja ? "上限" : "时间上限")} title={key === "work" ? catalog.workLabel : catalog.friendLabel}
+      {places.map(key =>
+        <select key={key} aria-label={label(key) + (ja ? "上限" : "时间上限")} title={key === "office" ? catalog.officeLabel : key === "work" ? catalog.workLabel : catalog.friendLabel}
           value={filters[key]} onChange={e => apply({[key]: Number(e.currentTarget.value)})}>
-          <option value={0}>{fieldLabel(key, locale)} · {ja ? "指定なし" : "不限"}</option>
-          {limits.map(n => <option key={n} value={n}>{fieldLabel(key, locale)} ≤ {n} 分</option>)}
+          <option value={0}>{label(key)} · {ja ? "指定なし" : "不限"}</option>
+          {limits.map(n => <option key={n} value={n}>{label(key)} ≤ {n} 分</option>)}
         </select>)}
       {checks.map(([key, label]) => <label key={key}>
         <input type="checkbox" checked={filters[key]} onChange={e => apply({[key]:e.target.checked})} />{label}
@@ -200,19 +223,39 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       <button className="rent-reset" onClick={reset}>{ja ? "リセット" : "重置"}</button>
     </div>
     <div className="rent-modes">
-      <div role="group" aria-label={ja ? "表示項目" : "对比维度"}>
+      <div className="rent-layout" role="group" aria-label={ja ? "表示形式" : "显示方式"}>
+        {(["cards", "table"] as const).map(mode => <button key={mode} aria-pressed={layout === mode} onClick={() => {
+          save({ layout: mode });
+          scroll.current?.scrollTo({ top: 0, left: 0 });
+        }}>{mode === "cards" ? ja ? "カード" : "卡片" : ja ? "表" : "表格"}</button>)}
+      </div>
+      {layout === "table" && <div role="group" aria-label={ja ? "表示項目" : "对比维度"}>
         {views.map(mode => <button key={mode} aria-pressed={view === mode} onClick={() => {
           setView(mode);
           scroll.current?.scrollTo({ left: 0 });
         }}>{groupLabels[mode][ja ? 1 : 0]}</button>)}
-      </div>
+      </div>}
       <span aria-live="polite"><b>{filtered.length}</b> {ja ? "件" : "套"}</span>
-      <button type="button" className="rent-sort-label" onClick={() => order(sort.key)}>
-        {fieldLabel(sort.key, locale)} {sort.descending ? "↓" : "↑"}
-      </button>
+      {days.length > 1 && <select className="rent-sort" aria-label={ja ? "見つけた日" : "找到日期"} value={filters.found} onChange={e => apply({found:e.target.value})}>
+        <option value="">{ja ? "見つけた日 · すべて" : "找到日期 · 不限"}</option>
+        {days.map(day => <option key={day} value={day}>{dayName(day, locale)}{ja ? "" : "找到"}（{rows.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
+      </select>}
+      {layout === "table" ? <button type="button" className="rent-sort-label" onClick={() => order(sort.key)}>
+        {label(sort.key)} {sort.descending ? "↓" : "↑"}
+      </button> : <select className="rent-sort" aria-label={ja ? "並び順" : "排序"} value={sort.key} onChange={e => {
+        const key = e.target.value as SortKey;
+        setSort({ key, descending: largestFirst(key) });
+        scroll.current?.scrollTo({ top: 0 });
+      }}>
+        {/* 从表格带过来的排序也要能显示，否则下拉框会停在别的选项上。 */}
+        {(cardSorts.includes(sort.key) ? cardSorts : [sort.key, ...cardSorts]).map(key => <option key={key} value={key}>{sortName(key)}</option>)}
+      </select>}
     </div>
-    <div ref={scroll} className="rent-list-scroll">
-      {filtered.length ? <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
+    <div ref={scroll} className="rent-list-scroll" data-layout={layout}>
+      {filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
+        starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6}
+        onStar={() => save({stars:toggle(stars, row.url)})} onCheck={() => save({selected:toggle(selected, row.url)})}
+        onDetail={() => setDialog(row.url)} onPhoto={openPhoto} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
         style={{ minWidth: 43 + width("rank") + width("name") + columns.reduce((n, key) => n + width(key), 0) }}>
         <colgroup>
           <col style={{width:43}}/><col style={{width:width("rank")}}/><col style={{width:width("name")}}/>
@@ -247,16 +290,18 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       </div>}
     </div>
     <footer className="rent-foot">
-      <span>{catalog.workLabel} · {catalog.friendLabel}</span>
-      <span>{ja ? "移動は上限で比較。空室・入居日は要確認。" : "通勤按预计最长时间排序。空房与交钥匙日期需再确认。"}</span>
+      <span>{[catalog.officeLabel, catalog.workLabel, catalog.friendLabel].filter(Boolean).join(" ／ ")}</span>
+      <span>{ja ? "所要時間はドアツードアの目安。空室・入居日は要確認。" : "用时是门到门估算。空房与交钥匙日期需再确认。"}</span>
     </footer>
     {dialog === "settings" && <Assumptions settings={settings} catalog={catalog} onSave={settings => save({settings})} onClose={() => setDialog(null)}/>}
-    {focusRows.length > 0 && <RentalComparison rows={focusRows} onClose={() => setDialog(null)} quotes={quotes}
+    {focusRows.length > 0 && <RentalComparison rows={focusRows} onClose={() => setDialog(null)} quotes={quotes} label={label}
+      cover={row => <RentalCover row={row} onOpen={openPhoto} />}
       onQuote={(url, amount) => {
         const updated = { ...quotes };
         if (amount === undefined) delete updated[url];
         else updated[url] = amount;
         save({ quotes: updated });
       }} />}
+    {gallery && <RentalGallery row={gallery.row} start={gallery.start} onClose={() => setGallery(undefined)} />}
   </section>;
 }

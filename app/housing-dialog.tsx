@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
-import { details, fieldLabel, formatRental, groupLabels, sections, yen } from "./housing-fields";
+import { details, formatRental, groupLabels, sections, yen } from "./housing-fields";
 import type { Rental, RentalCatalog, RentalDefaults, SortKey } from "../lib/housing";
 
 export function SourceLink({ row }: { row: Rental }) {
@@ -67,14 +67,15 @@ export function Assumptions({ catalog, settings, onSave, onClose }: {
   </RentalDialog>;
 }
 
-export function RentalComparison({ rows, onClose, quotes, onQuote }: {
+export function RentalComparison({ rows, onClose, quotes, onQuote, label, cover }: {
   rows: Rental[]; onClose: () => void; quotes: Record<string, number>; onQuote: (url: string, amount?: number) => void;
+  label: (key: SortKey) => string; cover: (row: Rental) => ReactNode;
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
   const [different, setDifferent] = useState(false);
   const single = rows.length === 1;
-  const summary: SortKey[] = ["priority", "merit", "verify", "fixed", "monthly", "average", "work", "friend", "area", "entry"];
+  const summary: SortKey[] = ["priority", "merit", "verify", "fixed", "monthly", "average", "office", "work", "friend", "area", "entry", "found", "checked"];
   const columnGroups = ["overview" as const, ...details].map(key => ({
     key, items: (key === "overview" ? summary : sections[key].filter(k => !summary.includes(k)))
       .filter(field => !different || new Set(rows.map(row => formatRental(row, field, locale))).size > 1),
@@ -85,20 +86,22 @@ export function RentalComparison({ rows, onClose, quotes, onQuote }: {
       <table className="rent-compare" style={{ minWidth: 135 + (single ? 360 : 250 * rows.length) }}>
         <thead><tr><th scope="col">{ja ? "項目" : "对比项目"}</th>{rows.map(r =>
           <th scope="col" key={r.url}>
+            {cover(r)}
             <strong>{String(r.rank).padStart(2, "0")} · {single ? r.station : r.name}</strong>
             <SourceLink row={r} /><a href={r.map} target="_blank" rel="noopener noreferrer">{ja ? "地図" : "地图"} ↗</a>
           </th>)}</tr></thead>
         {columnGroups.map(group => group.items.length > 0 && <tbody key={group.key}>
           <tr className="rent-group"><th scope="rowgroup" colSpan={rows.length + 1}>{groupLabels[group.key][ja ? 1 : 0]}</th></tr>
           {group.items.map(key => {
-            const lower = ["fixed", "monthly", "upfront", "average", "total", "work", "friend", "longest", "walk", "areaCost"].includes(key);
+            const lower = ["fixed", "monthly", "upfront", "average", "total", "office", "work", "friend", "longest", "walk", "areaCost"].includes(key);
             const values = rows.map(row => {
               const v = row[key];
-              return typeof v === "object" ? v.max : Number(v);
+              return v === undefined ? NaN : typeof v === "object" ? v.max : Number(v);
             });
-            const best = key === "area" ? Math.max(...values) : Math.min(...values);
-            return <tr key={key}><th scope="row">{fieldLabel(key, locale)}</th>
-              {rows.map((row, i) => <td key={row.url} className={!single && (lower || key === "area") && values[i] === best && values.some(v => v !== best) ? "rent-best" : undefined}>
+            const known = values.filter(v => !Number.isNaN(v));
+            const best = key === "area" ? Math.max(...known) : Math.min(...known);
+            return <tr key={key}><th scope="row">{label(key)}</th>
+              {rows.map((row, i) => <td key={row.url} className={!single && (lower || key === "area") && values[i] === best && known.some(v => v !== best) ? "rent-best" : undefined}>
                 {formatRental(row, key, locale)}
               </td>)}
             </tr>;

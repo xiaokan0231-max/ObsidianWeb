@@ -117,6 +117,7 @@ npm run dev          # 带 Obsidian 的开发服务器（启动时顺带体检 v
 npm run vault:check  # 校验 vault frontmatter（status 枚举・owns 唯一性等）
 npm run vault:stats  # 重算台帳・数据字典的 generated 区块
 npm run vault:verify # 上面两个的只读版，不写文件
+npm run housing:add -- 房源.json  # 往找房笔记加房源或按网址更新，图片一起存进 vault
 npm test             # build + node --test（不含 vault 检查，见下）
 npm run lint
 ```

@@ -1,4 +1,4 @@
-import type { Rental, SortKey } from "../lib/housing.ts";
+import type { Rental, RentalCatalog, RentalPhoto, SortKey } from "../lib/housing.ts";
 import type { UiLocale } from "../lib/ui-locale.ts";
 
 type Format = "yen" | "minutes" | "trip" | "area" | "months" | "long" | "url";
@@ -17,7 +17,7 @@ const fields = {
   renewal: ["次年保证费", "次年度保証料", 133, "yen"], insurance: ["保险", "保険", 103, "yen"],
   broker: ["中介费", "仲介手数料", 120, "yen"], signing: ["签约杂费", "契約諸費用", 116, "yen"],
   cleaning: ["另计退房费", "退去時費用", 124, "yen"],
-  work: ["到公司", "勤務先まで", 115, "trip"], friend: ["到朋友家", "友人宅まで", 115, "trip"],
+  office: ["到近期办公地", "当面の勤務先まで", 115, "trip"], work: ["到公司", "勤務先まで", 115, "trip"], friend: ["到朋友家", "友人宅まで", 115, "trip"],
   longest: ["较远一程", "長い方", 114, "minutes"], station: ["车站与步行", "最寄り駅", 190],
   walk: ["到最近站", "駅徒歩", 112, "minutes"], address: ["地址", "所在地", 232],
   area: ["面积", "面積", 98, "area"], floor: ["楼层", "階", 86], layout: ["户型", "間取り", 161],
@@ -26,6 +26,7 @@ const fields = {
   network: ["网络条件", "ネット環境", 184], networkTerms: ["网费依据", "回線料金", 132],
   trash: ["24h 可燃垃圾", "24時間ゴミ出し", 165], elevator: ["电梯", "エレベーター", 126],
   bicycle: ["自行车位", "駐輪場", 159], road: ["主干道", "幹線道路", 160],
+  found: ["找到日期", "見つけた日", 112], checked: ["最近核对", "最終確認", 190],
   entry: ["入住时间", "入居時期", 183], foreign: ["外国籍", "外国籍", 173],
   student: ["留学生申请", "留学生", 166], smoke: ["吸烟限制", "喫煙", 146],
   visitor: ["访客限制", "訪問者", 158], contract: ["租约", "契約", 175], penalty: ["提前退租", "短期解約", 216],
@@ -34,12 +35,12 @@ const fields = {
 } satisfies Record<SortKey, [string, string, number, Format?]>;
 
 export const sections = {
-  overview: ["fixed", "monthly", "area", "work", "friend", "priority", "merit"],
+  overview: ["fixed", "monthly", "area", "office", "work", "friend", "priority", "merit"],
   cost: ["fixed", "monthly", "upfront", "average", "total", "areaCost", "rent", "management", "surcharge", "internet",
     "annualNet", "deposit", "keyMoney", "depositMonths", "keyMonths", "broker", "guarantee", "insurance", "signing", "cleaning", "renewal", "feeNotes"],
-  commute: ["work", "friend", "longest", "walk", "station", "road", "bicycle", "address", "travelNotes"],
+  commute: ["office", "work", "friend", "longest", "walk", "station", "road", "bicycle", "address", "travelNotes"],
   living: ["area", "layout", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
-  apply: ["entry", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
+  apply: ["entry", "found", "checked", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
   all: ["url", "priority", "merit", "verify"],
 } satisfies Record<string, SortKey[]>;
 
@@ -53,6 +54,21 @@ export const groupLabels = {
 export function fieldLabel(key: SortKey, locale: UiLocale) {
   return fields[key][locale === "ja" ? 1 : 0];
 }
+/** 地名来自私人笔记，代码里只有通用叫法。朋友家不报站名，按关系更好认。 */
+export function placeName(key: "office" | "work" | "friend", catalog: RentalCatalog, locale: UiLocale) {
+  if (key === "friend") return locale === "ja" ? "友人宅" : "朋友家";
+  return (key === "office" ? catalog.officeLabel : catalog.workLabel)?.split(" · ")[0] || fieldLabel(key, locale).replace(/^到|まで$/g, "");
+}
+const photoNames: Record<RentalPhoto["kind"], [string, string]> = {
+  plan: ["户型图", "間取り図"], room: ["室内", "室内"], kitchen: ["厨房", "キッチン"], bath: ["浴室", "浴室"], exterior: ["外观", "外観"],
+};
+export const photoName = (kind: RentalPhoto["kind"], locale: UiLocale) => photoNames[kind][locale === "ja" ? 1 : 0];
+export const photoUrl = (photo: RentalPhoto) => "/api/housing/photo?image=" + photo.file;
+export function dayName(day: string, locale: UiLocale) {
+  const [, month, date] = day.split("-").map(Number);
+  return locale === "ja" ? `${month}月${date}日` : `${month} 月 ${date} 日`;
+}
+
 export function fieldWidth(key: SortKey) { return fields[key][2]; }
 export function fieldFormat(key: SortKey) { return fields[key][3]; }
 
@@ -61,6 +77,7 @@ export const yen = (value: number) => "¥" + number.format(value);
 export function formatRental(row: Rental, key: SortKey, locale: UiLocale) {
   const value = row[key];
   const format = fieldFormat(key);
+  if (value === undefined) return "—";
   if (typeof value === "object") return value.mode + " " + value.min + "–" + value.max + " 分";
   if (format === "yen" && typeof value === "number") return yen(value);
   if (format === "area") return value + " ㎡";
