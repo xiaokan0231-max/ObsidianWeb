@@ -25,22 +25,22 @@ const BLANK = {
 /** 只写一个数字时当作赶上车的最短用时，上限加 9 分钟等车余量，和已有房源同一口径。 */
 const journey = (value) => typeof value === "number" ? { mode: "电车", min: value, max: value + 9 } : value;
 
-/** 补图时接在原有的后面，同一张不重复放。 */
-const joinPhotos = (kept = [], more) => [...new Map([...kept, ...more].map((photo) => [photo.file, photo])).values()];
+/** 补图时接在原有的后面，同一张不重复放。找到清楚的版本后，旧的糊图写进 dropPhotos 拿掉。 */
+const joinPhotos = (kept = [], more, drop = []) => [...new Map([...kept.filter((photo) => !drop.includes(photo.file)), ...more].map((photo) => [photo.file, photo])).values()];
 
 export function mergeListings(markdown, entries, today) {
   const block = markdown.match(BLOCK);
   if (!block) throw new Error("找房笔记里没有房源列表");
   const { listings, ...catalog } = JSON.parse(block[1]);
   const added = [], updated = [];
-  for (const { addPhotos = [], ...entry } of entries) {
+  for (const { addPhotos = [], dropPhotos = [], ...entry } of entries) {
     // 没给值的项当作没提。先验字段时图会写成 undefined，不能因此把已存的图抹掉，漫游数据就引用着它们。
     const change = Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined));
     for (const key of ["office", "work", "friend"]) if (key in change) change[key] = journey(change[key]);
     const old = listings.findIndex((row) => row.url === entry.url);
     if (old >= 0) {
       listings[old] = { ...listings[old], ...change, rank: listings[old].rank };
-      if (addPhotos.length) listings[old].photos = joinPhotos(listings[old].photos, addPhotos);
+      if (addPhotos.length || dropPhotos.length) listings[old].photos = joinPhotos(listings[old].photos, addPhotos, dropPhotos);
       updated.push(listings[old]);
       continue;
     }
@@ -113,7 +113,12 @@ async function main(input) {
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
   const entries = [JSON.parse(await readFile(input, "utf8"))].flat();
   // 先不带图验一遍，字段不对就不去下载。
-  mergeListings(await readFile(note, "utf8"), entries.map((entry) => ({ ...entry, photos: undefined, addPhotos: undefined })), today);
+  const { updated: known } = mergeListings(await readFile(note, "utf8"), entries.map((entry) => ({ ...entry, photos: undefined, addPhotos: undefined, dropPhotos: undefined })), today);
+  for (const { url, dropPhotos } of entries.filter((entry) => entry.dropPhotos)) {
+    const model = await readFile(join(VAULT, "80_AI分析/_找房3D", String(known.find((row) => row.url === url)?.rank), "model.json"), "utf8").catch(() => "");
+    const used = dropPhotos.filter((file) => model.includes(file));
+    if (used.length) throw new Error(`「进屋走走」正贴着这几张，先从草稿里换掉：${used.join("、")}`);
+  }
   const ready = [];
   for (const entry of entries) {
     const saved = { ...entry };

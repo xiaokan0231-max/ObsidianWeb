@@ -9,8 +9,9 @@
 所以用缩小后的明暗差（dHash）判断是不是同一张。只认几乎一样的，
 同一个房间换了角度的两张都会留下。
 
-转载时常被盖上水印。同一张有几个版本时都存下来（07.jpg、07b.jpg、07c.jpg），看得出差别的拼成
-versions.png，由看图的人挑没有水印的那张。
+转载时常被盖上水印、补上白边、裁掉一圈，有时还左右翻转。同一张有几个版本时都存下来（07.jpg、07b.jpg、
+07c.jpg），看得出差别的拼成 versions.png，由看图的人挑没有水印的那张。左右相反的标着 FLIP：只有一版是对的，
+要对着户型图看窗和门在哪边。
 """
 import concurrent.futures as cf
 import hashlib
@@ -23,7 +24,7 @@ import urllib.request
 from PIL import Image, ImageDraw, ImageOps
 
 # 256 位里差这么多以内算同一张。实测：加了水印或重新压缩的同一张差 6～36，
-# 真正不同的照片差 90 以上；裁切过的同一张也会差到 100 左右，要靠看总览图去掉
+# 真正不同的照片差 90 以上
 SAME = 40
 CELL_W, CELL_H, COLS, PER_SHEET = 380, 300, 5, 20
 
@@ -46,6 +47,29 @@ def dhash(image):
     small = image.convert("L").resize((17, 16), Image.LANCZOS)
     px = small.tobytes()
     return sum((px[y * 17 + x] > px[y * 17 + x + 1]) << (y * 16 + x) for y in range(16) for x in range(16))
+
+
+def trim(image):
+    """裁掉补上去的白边。"""
+    w, h = image.size
+    dark = image.convert("L").point(lambda v: 255 * (v < 246)).resize((64, 64), Image.BOX).load()
+    rows = [y for y in range(64) if sum(dark[x, y] for x in range(64)) > 64 * 6]
+    columns = [x for x in range(64) if sum(dark[x, y] for y in range(64)) > 64 * 6]
+    if not rows or not columns:
+        return image
+    return image.crop((columns[0] * w // 64, rows[0] * h // 64, (columns[-1] + 1) * w // 64, (rows[-1] + 1) * h // 64))
+
+
+def looks(image):
+    """同一张可能出现的几种样子：原样、去掉白边、四周少一圈。"""
+    bare = trim(image)
+    w, h = bare.size
+    cut = [bare.crop((int(w * k), int(h * k), int(w * (1 - k)), int(h * (1 - k)))) for k in (0.03, 0.06)]
+    return [dhash(view) for view in (image, bare, *cut)]
+
+
+def apart(a, b):
+    return min(bin(x ^ y).count("1") for x in a for y in b)
 
 
 def cell(sheet, column, row, image, text):
@@ -72,9 +96,12 @@ def main(listing, out):
         if error:
             failed.append(f"{label} {src} {error}")
             continue
-        mark = dhash(image)
-        shot = dict(label=label, src=src, data=data, image=image, hash=hashlib.md5(data).digest())
-        twin = next((k for k in kept if bin(k["mark"] ^ mark).count("1") <= SAME), None)
+        mark, mirrored = looks(image), looks(ImageOps.mirror(image))
+        shot = dict(label=label, src=src, data=data, image=image, hash=hashlib.md5(data).digest(), flip=False)
+        twin = next((k for k in kept if apart(k["mark"], mark) <= SAME), None)
+        if not twin:
+            twin = next((k for k in kept if apart(k["mark"], mirrored) <= SAME), None)
+            shot["flip"] = twin is not None
         if not twin:
             kept.append(dict(mark=mark, all=[shot]))
         elif all(v["hash"] != shot["hash"] for v in twin["all"]):
@@ -88,17 +115,18 @@ def main(listing, out):
         for i, v in enumerate(k["all"]):
             v["name"] = f"{n:02d}{chr(97 + i) if i else ''}.jpg"
             (out / v["name"]).write_bytes(v["data"])
-            if all(differ(v["image"], w["image"]) > 12 for w in shown):
+            if all(v["flip"] != w["flip"] or differ(trim(v["image"]), trim(w["image"])) > 12 for w in shown):
                 shown.append(v)
         if len(shown) > 1:
-            versions.append(shown[:COLS])
-        manifest.append(dict(n=n, versions=[dict(file=str(out / v["name"]), source=v["label"], url=v["src"], size=f"{v['image'].width}x{v['image'].height}") for v in k["all"]]))
+            # 左右相反的排到前面，免得版本太多时被挤掉
+            versions.append([shown[0], *sorted(shown[1:], key=lambda v: v["flip"] == shown[0]["flip"])][:COLS])
+        manifest.append(dict(n=n, versions=[dict(file=str(out / v["name"]), source=v["label"], url=v["src"], flip=v["flip"], size=f"{v['image'].width}x{v['image'].height}") for v in k["all"]]))
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
     if versions:
         sheet = Image.new("RGB", (CELL_W * max(map(len, versions)), (CELL_H + 20) * len(versions)), "white")
         for row, shown in enumerate(versions):
             for column, v in enumerate(shown):
-                cell(sheet, column, row, v["image"], f"{v['name'][:-4]} {v['label']} {v['image'].width}x{v['image'].height}")
+                cell(sheet, column, row, v["image"], f"{v['name'][:-4]} {v['label']} {v['image'].width}x{v['image'].height}" + (" FLIP" if v["flip"] else ""))
         sheet.save(out / "versions.png")
     for page in range(0, len(kept), PER_SHEET):
         part = kept[page:page + PER_SHEET]
@@ -107,7 +135,9 @@ def main(listing, out):
         for i, k in enumerate(part):
             cell(sheet, i % COLS, i // COLS, k["image"], f"{page + i + 1:02d} {k['label']} {k['image'].width}x{k['image'].height}")
         sheet.save(out / f"sheet{page // PER_SHEET + 1}.png")
-    print(f"共 {len(items)} 张，去重后 {len(kept)} 张，失败 {len(failed)} 张" + (f"；{len(versions)} 张有看得出差别的版本，见 versions.png" if versions else ""))
+    mirrored = sum(len({v["flip"] for v in k["all"]}) > 1 for k in kept)
+    print(f"共 {len(items)} 张，去重后 {len(kept)} 张，失败 {len(failed)} 张" + (f"；{len(versions)} 张有看得出差别的版本，见 versions.png" if versions else "")
+          + (f"；{mirrored} 张有左右相反的版本，对着户型图挑" if mirrored else ""))
     for line in failed:
         print("失败：", line)
 

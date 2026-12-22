@@ -250,6 +250,8 @@ test("搭过房间的房源才有「进屋走走」，能筛、能搜", async ()
   for (const wrong of [space, "昨天", true]) assert.throws(() => read({ space: wrong }));
   // 先验字段时图写成 undefined，不能把已存的图抹掉，搭好的房间就引用着它们。
   const stored = mergeListings(empty, [{ ...flat, space: built }], "2025-01-05").markdown;
+  const [clear] = mergeListings(stored, [{ url: flat.url, addPhotos: [{ kind: "room", file: "d".repeat(24) + ".jpg", source: flat.url }], dropPhotos: [flat.photos[0].file, "没有这张.jpg"] }], "2025-01-06").updated;
+  assert.deepEqual([clear.photos.map(photo => photo.file), "dropPhotos" in clear], [[...flat.photos.slice(1).map(photo => photo.file), "d".repeat(24) + ".jpg"], false], "清楚的换掉糊的");
   const [again] = mergeListings(stored, [{ url: flat.url, rent: 81000, photos: undefined, addPhotos: undefined }], "2025-01-06").updated;
   assert.deepEqual([again.rent, again.photos.length, again.space], [81000, 2, built]);
   // 71 套里只有几套搭过，要能筛出来，搜索框里也能搜到。
