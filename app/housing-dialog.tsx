@@ -68,9 +68,11 @@ export function Assumptions({ catalog, settings, onSave, onClose }: {
   </RentalDialog>;
 }
 
-export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, label, cover }: {
+export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, label, cover, tools }: {
   rows: Rental[]; catalog: RentalCatalog; onClose: () => void; quotes: Record<string, number>; onQuote: (url: string, amount?: number) => void;
   label: (key: SortKey) => string; cover: (row: Rental) => ReactNode;
+  /** 只看一套时放在标题右边。 */
+  tools?: ReactNode;
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
@@ -82,7 +84,7 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
       .filter(field => !different || new Set(rows.map(row => formatRental(row, field, locale))).size > 1),
   }));
   return <RentalDialog title={single ? rows[0].name : (ja ? "物件比較" : "并排对比") + " · " + rows.length} compact={single} onClose={onClose}
-    tools={!single && <label><input type="checkbox" checked={different} onChange={e => setDifferent(e.currentTarget.checked)} />{ja ? "違いのみ" : "只看差异"}</label>}>
+    tools={single ? tools : <label><input type="checkbox" checked={different} onChange={e => setDifferent(e.currentTarget.checked)} />{ja ? "違いのみ" : "只看差异"}</label>}>
     <div className="rent-compare-scroll">
       <table className="rent-compare" style={{ minWidth: 135 + (single ? 360 : 250 * rows.length) }}>
         <thead><tr><th scope="col">{ja ? "項目" : "对比项目"}</th>{rows.map(r =>

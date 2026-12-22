@@ -1,3 +1,5 @@
+import { validSpace, type RentalSpace } from "./housing-space.ts";
+
 /** 私人找房资料只存在 Vault。页面只读这一篇，不把个人地址打包进静态资源。 */
 export const HOUSING_PATH = "80_AI分析/_找房.md";
 
@@ -30,6 +32,8 @@ type Listing = {
   /** 家人来住时能分开睡的两个空间各多大。看过户型图才填：同样写 1DK，餐厨有的铺得下一床，有的只是过道。 */
   twoRooms?: string;
   survey?: RentalSurvey;
+  /** 按户型图和照片搭的房间，可以走进去看。由 scripts/housing-space.mjs 写入。 */
+  space?: RentalSpace;
 };
 export type RentalCatalog = {
   asOf: string; workLabel: string; friendLabel: string; moveIn: string; moveOut: string;
@@ -130,6 +134,7 @@ export function readRentals(markdown: string): RentalCatalog {
       || row.photos !== undefined && !(Array.isArray(row.photos) && row.photos.every(photo))
       || row.twoRooms !== undefined && (typeof row.twoRooms !== "string" || !row.twoRooms)
       || row.survey !== undefined && !survey(row.survey)
+      || row.space !== undefined && !validSpace(row.space, (row.photos ?? []).map(p => p.file))
       || row.scoreNotes !== undefined && !(Array.isArray(row.scoreNotes) && row.scoreNotes.every(scoreNote))
       || !Array.isArray(row.evidence) || !row.evidence.every(e => typeof e.label === "string" && validLink(e.href))) {
       throw new Error("房源字段、链接或编号有误");
@@ -203,7 +208,7 @@ export function priceRental(row: Listing, d: RentalDefaults, override?: number) 
   };
 }
 export type Rental = ReturnType<typeof priceRental>;
-export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey">;
+export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey" | "space">;
 export type RentalSort = { key: SortKey; descending: boolean };
 
 const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });

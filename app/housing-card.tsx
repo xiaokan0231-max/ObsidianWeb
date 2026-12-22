@@ -114,9 +114,16 @@ export function SurveyMark({ row }: { row: Rental }) {
   </span>;
 }
 
-export function RentalCard({ row, catalog, budget, starred, checked, full, onStar, onCheck, onDetail, onPhoto }: {
+/** 只有照着户型图搭过的才有，所以没有时不占位置。 */
+export function WalkButton({ row, onWalk }: { row: Rental; onWalk?: (row: Rental) => void }) {
+  const ja = useUiLocale().locale === "ja";
+  return row.space && onWalk && <button type="button" className="rent-walk" onClick={() => onWalk(row)} aria-label={(ja ? "室内を歩く " : "进屋走走 ") + row.name}>
+    {ja ? "室内を歩く" : "进屋走走"}</button>;
+}
+
+export function RentalCard({ row, catalog, budget, starred, checked, full, onStar, onCheck, onDetail, onPhoto, onWalk }: {
   row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean;
-  onStar: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void;
+  onStar: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void; onWalk?: (row: Rental) => void;
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
@@ -157,6 +164,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
         {row.checked && <p>{row.checked.replace(/^\d{4}-\d{2}-\d{2}/, day => dayName(day, locale))}</p>}
         <div>
           <label><input type="checkbox" checked={checked} disabled={full && !checked} onChange={onCheck} />{ja ? "比較" : "对比"}</label>
+          <WalkButton row={row} onWalk={onWalk} />
           <button type="button" onClick={onDetail} aria-label={(ja ? "詳細 " : "详情 ") + row.name}>{ja ? "詳細" : "详情"}</button>
           <a href={row.map} target="_blank" rel="noopener noreferrer">{ja ? "地図" : "地图"} <span aria-hidden="true">↗</span></a>
           <SourceLink row={row} />

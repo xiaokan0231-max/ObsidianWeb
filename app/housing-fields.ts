@@ -69,7 +69,7 @@ const photoNames: Record<RentalPhoto["kind"], [string, string]> = {
   storage: ["玄关收纳", "玄関・収納"], fitting: ["设备", "設備"], balcony: ["阳台风景", "眺望"], exterior: ["外观", "外観"], common: ["楼内周边", "共用部・周辺"],
 };
 export const photoName = (kind: RentalPhoto["kind"], locale: UiLocale) => photoNames[kind][locale === "ja" ? 1 : 0];
-export const photoUrl = (photo: RentalPhoto) => "/api/housing/photo?image=" + photo.file;
+export const photoUrl = (photo: Pick<RentalPhoto, "file">) => "/api/housing/photo?image=" + photo.file;
 export function dayName(day: string, locale: UiLocale) {
   const [, month, date] = day.split("-").map(Number);
   return locale === "ja" ? `${month}月${date}日` : `${month} 月 ${date} 日`;

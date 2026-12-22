@@ -1,0 +1,41 @@
+/* 左边看房间，右边是户型图和家具。两边一样高，右边内容多时自己滚。 */
+.rent-space { display: grid; grid-template-columns: minmax(0, 1fr) 312px; height: min(80dvh, 900px); min-height: 0; }
+.rent-space-view { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface-sunken); }
+.rent-space-view canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.rent-space-view canvas:active { cursor: grabbing; }
+.rent-space-view canvas:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.rent-space-view > p { position: absolute; z-index: 1; margin: 0; padding: 5px 11px; border-radius: 7px; font-size: .8125rem; line-height: 1.5; color: var(--ink); background: color-mix(in oklab, var(--surface-raised-solid) 90%, transparent); }
+.rent-space-view > p[role="alert"] { inset: 0; display: grid; place-items: center; }
+.rent-space-keys { top: 12px; left: 12px; pointer-events: none; }
+.rent-space-sight { bottom: 12px; left: 12px; }
+.rent-space-sight::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--green); }
+.rent-space-sight[data-source="other"]::before { background: #e0a93b; }
+.rent-space-sight[data-source="none"]::before { background: none; box-shadow: inset 0 0 0 2px var(--muted); }
+.rent-space-sight button { margin-left: 10px; padding: 0; color: var(--info); text-decoration: underline; text-underline-offset: 3px; }
+.rent-space aside { display: flex; flex-direction: column; gap: 12px; padding: 13px 15px; overflow-y: auto; border-left: 1px solid var(--line); }
+.rent-space aside > * { flex-shrink: 0; }
+/* 户型图是白底黑线，深色主题下也保持白底才看得清。 */
+.rent-space-plan { width: 100%; max-height: 260px; border: 1px solid var(--line); border-radius: 7px; background: #fff; cursor: pointer; }
+.rent-space-plan rect { fill: #4c82ad66; stroke: #2d668f; stroke-width: 2; }
+.rent-space-plan rect[data-selected="true"] { stroke-width: 5; }
+.rent-space-plan rect[data-clash="true"] { fill: #d5422f55; stroke: #b9301f; }
+.rent-space-plan path { fill: #1d8f5c55; }
+.rent-space-plan circle { fill: #1d8f5c; stroke: #fff; stroke-width: 3; }
+.rent-space :is(.rent-space-rooms, .rent-space-switches, .rent-space-pieces) { display: flex; flex-wrap: wrap; gap: 6px; }
+.rent-space aside button { padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: .8125rem; background: var(--surface); }
+.rent-space aside button[aria-pressed="true"] { color: var(--green); font-weight: 600; border-color: color-mix(in oklab, var(--green) 55%, var(--line)); background: var(--rent-tint); }
+.rent-space .rent-space-rooms button { flex: 1 1 76px; padding-inline: 8px; text-align: left; white-space: nowrap; }
+.rent-space-rooms small { display: block; font-size: .75rem; color: var(--rent-muted); }
+.rent-space section { display: grid; gap: 8px; }
+.rent-space h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: .84375rem; font-weight: 650; min-height: 27px; }
+.rent-space section p { margin: 0; font-size: .78rem; line-height: 1.55; color: var(--rent-muted); }
+.rent-space-piece { display: grid; gap: 8px; padding: 9px 11px; border-radius: 7px; background: var(--rent-tint); }
+.rent-space-piece > :is(p, div) { display: flex; align-items: center; gap: 6px; }
+.rent-space-piece > p { justify-content: space-between; color: var(--ink); }
+.rent-space-piece [role="status"] { text-align: right; color: var(--success); }
+.rent-space-piece [data-clash="true"] { color: var(--danger-strong); font-weight: 600; }
+.rent-space-piece label { display: flex; align-items: center; gap: 4px; font-size: .78rem; white-space: nowrap; }
+.rent-space-piece input { width: 40px; padding: 3px 5px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface); appearance: textfield; }
+.rent-space-piece input::-webkit-inner-spin-button { display: none; }
+.rent-space-piece span { font-size: .78rem; }
+.rent-space-margin { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: .78rem; line-height: 1.6; color: var(--rent-muted); }

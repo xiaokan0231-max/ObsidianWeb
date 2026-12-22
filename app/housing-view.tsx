@@ -1,7 +1,7 @@
 "use client";
 
 import "./styles/housing.css";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   HOUSING_PATH, readRentals, priceRental, filterRentals, compareRentals, defaultFilters, scoreLimits,
   type Rental, type RentalCatalog, type RentalDefaults, type RentalFilter, type RentalSort, type SortKey,
@@ -10,9 +10,12 @@ import { readNoteDetail } from "./note-detail-resource";
 import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
 import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, groupLabels, placeName, scoreNames, sections, yen, type RentalView } from "./housing-fields";
-import { Assumptions, RentalComparison, SourceLink } from "./housing-dialog";
-import { RentalCard, RentalCover, RentalGallery, scoreGrade, SurveyMark } from "./housing-card";
+import { Assumptions, RentalComparison, RentalDialog, SourceLink } from "./housing-dialog";
+import { RentalCard, RentalCover, RentalGallery, scoreGrade, SurveyMark, WalkButton } from "./housing-card";
 import { RouteLink } from "./housing-score";
+
+// three 很大，点了「进屋走走」才下载。
+const HousingSpace = lazy(() => import("./housing-space"));
 
 export default function HousingView({ revision }: { revision: number }) {
   const ja = useUiLocale().locale === "ja";
@@ -89,6 +92,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const [view, setView] = useState<RentalView>("overview");
   const [dialog, setDialog] = useState<"settings" | "compare" | string | null>(null);
   const [gallery, setGallery] = useState<{ row: Rental; start: number }>();
+  const [walking, setWalking] = useState<string>();
   const scroll = useRef<HTMLDivElement>(null);
 
   function save(change: Partial<Preferences>) {
@@ -125,6 +129,8 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   ] as const;
   // 光看名字猜不到标准；不影响推荐分也要说清，免得以为没标的就是差。
   const twoRoomsHint = ja ? "間取り図で確認：扉で仕切れて、どちらにも布団を敷ける。おすすめ度には影響しない" : "看过户型图：两间有门隔开，都铺得下一床被褥。不影响推荐分";
+  const walkRow = rows.find(row => row.url === walking && row.space);
+  const walk = (row: Rental) => setWalking(row.url);
   const openPhoto = (row: Rental, start: number) => setGallery({ row, start });
   function label(key: SortKey) {
     if (key !== "office" && key !== "work" && key !== "friend") return fieldLabel(key, locale);
@@ -254,7 +260,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       {filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
         starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6}
         onStar={() => save({stars:toggle(stars, row.url)})} onCheck={() => save({selected:toggle(selected, row.url)})}
-        onDetail={() => setDialog(row.url)} onPhoto={openPhoto} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
+        onDetail={() => setDialog(row.url)} onPhoto={openPhoto} onWalk={walk} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
         style={{ minWidth: 43 + width("rank") + width("name") + columns.reduce((n, key) => n + width(key), 0) }}>
         <colgroup>
           <col style={{width:43}}/><col style={{width:width("rank")}}/><col style={{width:width("name")}}/>
@@ -296,13 +302,16 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     </footer>
     {dialog === "settings" && <Assumptions settings={settings} catalog={catalog} onSave={settings => save({settings})} onClose={() => setDialog(null)}/>}
     {focusRows.length > 0 && <RentalComparison rows={focusRows} catalog={catalog} onClose={() => setDialog(null)} quotes={quotes} label={label}
-      cover={row => <RentalCover row={row} onOpen={openPhoto} />}
+      cover={row => <RentalCover row={row} onOpen={openPhoto} />} tools={<WalkButton row={focusRows[0]} onWalk={walk} />}
       onQuote={(url, amount) => {
         const updated = { ...quotes };
         if (amount === undefined) delete updated[url];
         else updated[url] = amount;
         save({ quotes: updated });
       }} />}
+    {walkRow && <Suspense fallback={<RentalDialog title={walkRow.name} compact onClose={() => setWalking(undefined)}>
+      <p className="rent-status" role="status">{ja ? "部屋を準備しています…" : "正在搭房间…"}</p>
+    </RentalDialog>}><HousingSpace key={JSON.stringify(walkRow.space)} row={walkRow} onClose={() => setWalking(undefined)} onPhoto={openPhoto} /></Suspense>}
     {gallery && <RentalGallery row={gallery.row} start={gallery.start} onClose={() => setGallery(undefined)} />}
   </section>;
 }

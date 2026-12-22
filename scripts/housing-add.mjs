@@ -34,7 +34,8 @@ export function mergeListings(markdown, entries, today) {
   const { listings, ...catalog } = JSON.parse(block[1]);
   const added = [], updated = [];
   for (const { addPhotos = [], ...entry } of entries) {
-    const change = { ...entry };
+    // 没给值的项当作没提。先验字段时图会写成 undefined，不能因此把已存的图抹掉，漫游数据就引用着它们。
+    const change = Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined));
     for (const key of ["office", "work", "friend"]) if (key in change) change[key] = journey(change[key]);
     const old = listings.findIndex((row) => row.url === entry.url);
     if (old >= 0) {
