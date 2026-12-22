@@ -97,6 +97,9 @@ test("以退房日和最早可交房日为准，含糊的条件不会误删", ()
     assert.equal(visible({entry}), true, entry);
   }
   for (const entry of ["3月", "02/12", "2025年2月下旬", "2025-02-12"]) assert.equal(visible({entry}), false, entry);
+  // 退房日之前还要留搬家时间，写了最晚入住日就以它为界。
+  const byJanuary = entry => readRentals(note([{...fixture, entry}], {...dates, moveInBy:"2025-01-31"})).listings.length === 1;
+  assert.deepEqual(["1月下旬", "2025-01-31", "相談", "2月上旬", "2月", "2025-02-01"].map(byJanuary), [true,true,true,false,false,false]);
   for (const foreign of ["未写明", "未写外国籍不可", "外国籍可，留学生不可", "外国籍不可？", "外籍有条件"]) {
     assert.equal(visible({foreign}), true, foreign);
   }

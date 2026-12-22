@@ -23,6 +23,8 @@ type Listing = {
 };
 export type RentalCatalog = {
   asOf: string; workLabel: string; friendLabel: string; moveIn: string; moveOut: string;
+  /** 最晚哪天要能入住。不写就以退房日为界。 */
+  moveInBy?: string;
   /** 刚入职时去的办公地。work 是之后可能长期去的那一处。 */
   officeLabel?: string;
   defaults: RentalDefaults; listings: Listing[];
@@ -49,10 +51,10 @@ function validDay(day: string) {
     && new Date(day).toISOString().slice(0, 10) === day;
 }
 
-function tooLate(entry: string, { asOf, moveOut }: RentalCatalog) {
-  if (!validDay(moveOut)) return false;
+function tooLate(entry: string, { asOf, moveOut, moveInBy = moveOut }: RentalCatalog) {
+  if (!validDay(moveInBy)) return false;
   const text = entry.normalize("NFKC").replace(/\s/g, "");
-  if (validDay(text)) return text > moveOut;
+  if (validDay(text)) return text > moveInBy;
   const date = text.match(/^(?:(\d{4})年)?(\d{1,2})月(上旬|中旬|下旬|\d{1,2}日?)?$/)
     ?? text.match(/^(?:(\d{4})\/)?(\d{1,2})\/(\d{1,2})$/);
   if (!date) return false;
@@ -60,10 +62,10 @@ function tooLate(entry: string, { asOf, moveOut }: RentalCatalog) {
   if (!year && !validDay(asOf)) return false;
   // 跨年找房时，记录月份之后的十二月仍属当年，一月起才进入次年。
   let y = Number(year ?? asOf.slice(0, 4));
-  if (!year && y < Number(moveOut.slice(0, 4)) && Number(month) < Number(asOf.slice(5, 7))) y++;
+  if (!year && y < Number(moveInBy.slice(0, 4)) && Number(month) < Number(asOf.slice(5, 7))) y++;
   const day = part === "上旬" ? 1 : part === "中旬" ? 11 : part === "下旬" ? 21 : parseInt(part, 10);
   const earliest = `${y}-${month.padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  return validDay(earliest) && earliest > moveOut;
+  return validDay(earliest) && earliest > moveInBy;
 }
 
 function eligible(row: Listing, catalog: RentalCatalog) {
@@ -82,7 +84,7 @@ export function readRentals(markdown: string): RentalCatalog {
   const d = catalog.defaults;
   if (!Array.isArray(catalog.listings) || !d || ![d.budget, d.internet, d.brokerPercent, d.guaranteePercent,
     d.insurance, d.renewal].every(amount) || ![catalog.asOf, catalog.workLabel, catalog.friendLabel,
-    catalog.moveIn, catalog.moveOut, catalog.officeLabel ?? ""].every(s => typeof s === "string")) throw new Error("找房资料不完整");
+    catalog.moveIn, catalog.moveOut, catalog.moveInBy ?? "", catalog.officeLabel ?? ""].every(s => typeof s === "string")) throw new Error("找房资料不完整");
 
   const urls = new Set<string>();
   const ranks = new Set<number>();
