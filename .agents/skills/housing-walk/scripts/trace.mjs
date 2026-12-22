@@ -6,7 +6,7 @@
 //        一张照片定不出远近，所以要告诉它离地多高（h=），或在哪面墙上（x= 或 y=，户型图像素）
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { boxPanels, footprint, groundAt, OVERHEAD, project, skipped, spacePanels } from "../../../../lib/housing-space.ts";
+import { boxPanels, footprint, groundAt, OVERHEAD, project, skipped, spacePanels, throughDoor } from "../../../../lib/housing-space.ts";
 import { draftPath, finishSpace, loadDraft } from "../../../../scripts/housing-space.mjs";
 import { VAULT } from "../../../../scripts/vault-lib.mjs";
 
@@ -63,11 +63,11 @@ export function samples(space) {
     const n = cross(p.across, p.up), length = Math.hypot(...n);
     return { ...p, n: n.map((v) => v / length), aa: dot(p.across, p.across), uu: dot(p.up, p.up) };
   });
-  const blocked = (room, from, to) => {
+  const blocked = (room, outside, from, to) => {
     const way = sub(to, from), far = Math.hypot(...way);
     return panels.some((p) => {
       const q = dot(way, p.n);
-      if (p.room !== room || q >= 0) return false;
+      if (p.room !== room || q === 0 || q > 0 && !(outside && p.kind === "wall" && !p.when)) return false;
       const t = dot(sub(p.origin, from), p.n) / q;
       if (t <= 0 || t * far > far - 0.06) return false;
       const hit = sub(from.map((v, i) => v + way[i] * t), p.origin), a = dot(hit, p.across) / p.aa, b = dot(hit, p.up) / p.uu;
@@ -75,19 +75,19 @@ export function samples(space) {
     });
   };
   return Object.fromEntries(space.rooms.map((room) => {
-    const shots = space.photos.map((photo, i) => ({ photo, i })).filter(({ photo }) => photo.room === room.id);
+    const shots = space.photos.map((photo, i) => ({ photo, i, outside: throughDoor(space, photo) })).filter(({ photo }) => photo.room === room.id);
     const points = panels.filter((p) => p.room === room.id).flatMap((p) => {
       const wide = Math.max(1, Math.round(Math.sqrt(p.aa) / 0.16)), tall = Math.max(1, Math.round(Math.sqrt(p.uu) / 0.16));
       return Array.from({ length: wide * tall }, (_, k) => {
         const i = k % wide, j = Math.floor(k / wide);
         const at = p.origin.map((v, axis) => v + p.across[axis] * (i + 0.5) / wide + p.up[axis] * (j + 0.5) / tall);
-        const seen = shots.flatMap(({ photo, i: index }) => {
+        const seen = shots.flatMap(({ photo, i: index, outside }) => {
           if (photo.only && !photo.only.includes(p.kind)) return [];
           const eye = [photo.camera.at[0] / scale, photo.camera.at[2], photo.camera.at[1] / scale], [w, h] = photo.size;
           const { u, v, depth } = project(photo.camera, photo.size, scale, at[0] * scale, at[2] * scale, at[1]);
           if (depth < 0.1 || u < 0 || v < 0 || u > w || v > h) return [];
           const way = sub(at, eye);
-          if (skipped(photo, u, v) || -dot(way, p.n) / Math.hypot(...way) < 0.12 || blocked(room.id, eye, at)) return [];
+          if (skipped(photo, u, v) || -dot(way, p.n) / Math.hypot(...way) < 0.12 || blocked(room.id, outside, eye, at)) return [];
           return [{ photo: index, u, v, stamp: (photo.stamp ?? []).some(([x0, y0, x1, y1]) => u > x0 && u < x1 && v > y0 && v < y1) }];
         });
         return { kind: p.kind, box: p.box, at: [at[0] * scale, at[2] * scale, at[1]], area: Math.sqrt(p.aa * p.uu) / (wide * tall), seen };
@@ -127,7 +127,7 @@ async function main([input, what = "lines", ...rest]) {
       return boxPanels(footprint(item, scale).map((v) => v / scale), ground, ground + item.size[2]).map((face) => ({ ...face, room: "", kind: "piece", color: "#a9bccb" }));
     });
     console.log(JSON.stringify({
-      scale, photos: photos.map((photo) => ({ ...photo, path: image(photo.file) })),
+      scale, photos: photos.map((photo) => ({ ...photo, path: image(photo.file), outside: throughDoor(space, photo) })),
       panels: [...spacePanels(space).map((p) => ({ ...p, hidden: Boolean(p.when) && (p.when === "open") !== openings[p.opening].open, high: p.box !== undefined && boxes[p.box].from >= OVERHEAD })), ...pieces],
       // 和页面一样站着看，眼睛离脚下 1.55 米
       views: [{ name: "一进来", at: start }, ...rooms.flatMap(({ name, view }) => view ? [{ name, at: view }] : [])]
@@ -142,7 +142,6 @@ async function main([input, what = "lines", ...rest]) {
         return { u, v, hit: [hit.u, hit.v], name: draft.photos[i].marks[k].slice(2).map((value) => typeof value === "number" ? round(value, 1) : value).join(" ") };
       }),
     }))));
-    console.error("求出的数", JSON.stringify(known));
   }
 }
 

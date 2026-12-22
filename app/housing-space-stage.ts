@@ -1,7 +1,7 @@
 // 房间漫游的 three.js 部分。只允许被 housing-space.tsx 引用，它本身按需加载，three 才不会进首屏。
 import * as THREE from "three";
 import {
-  beyond, boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, OVERHEAD, project, roomAt, skipped, spacePanels,
+  beyond, boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, OVERHEAD, project, roomAt, skipped, spacePanels, throughDoor,
   type Furniture, type FurnitureKind, type Panel, type PlanRect, type RentalSpace, type SpacePhoto, type Surface,
 } from "../lib/housing-space";
 
@@ -258,13 +258,21 @@ export class SpaceStage {
       if (opening !== undefined && when) this.leaves.push({ mesh, opening, when });
     }
     // 每张照片从它自己的位置看一遍，只看它拍的那间，门都当作关着，和拍照时一样。
-    const flat = new THREE.MeshBasicMaterial();
-    this.trash.push(flat);
-    this.scene.overrideMaterial = flat;
-    for (const shot of shots) {
-      for (const { mesh, panels: [panel] } of this.solids) mesh.visible = panel.room === shot.photo.room && panel.when !== "open";
+    const flat = new THREE.MeshBasicMaterial(), both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    this.trash.push(flat, both);
+    const look = (shot: typeof shots[number], cover: THREE.Material, shown: (panel: Panel) => boolean) => {
+      for (const { mesh, panels: [panel] } of this.solids) mesh.visible = panel.room === shot.photo.room && shown(panel);
+      this.scene.overrideMaterial = cover;
       this.renderer.setRenderTarget(shot.target);
       this.renderer.render(this.scene, shot.camera);
+    };
+    for (const shot of shots) {
+      look(shot, flat, panel => panel.when !== "open");
+      if (!throughDoor(this.space, shot.photo)) continue;
+      // 站在门外拍的：墙的背面叠在同一张深度图上，只剩门洞里看得到的部分。
+      this.renderer.autoClear = false;
+      look(shot, both, panel => panel.kind === "wall" && !panel.when);
+      this.renderer.autoClear = true;
     }
     this.renderer.setRenderTarget(null);
     this.scene.overrideMaterial = null;

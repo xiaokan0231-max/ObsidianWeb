@@ -170,7 +170,7 @@ export function faults(space, files) {
   const alone = (part) => validSpace({ ...space, openings: [], boxes: [], photos: [], furniture: [], ...part }, files);
   if (!alone({})) {
     const rooms = space.rooms.filter((room) => !alone({ rooms: [room] })).map((room) => `房间 ${room.name}`);
-    return rooms.length ? rooms : ["日期、比例、层高、起点或误差说明"];
+    return rooms.length ? rooms : ["scale、ceiling、start、margin 或 plan"];
   }
   const found = [
     ...space.openings.flatMap((item, i) => alone({ openings: [item] }) ? [] : [`第 ${i + 1} 个门窗`]),
@@ -198,7 +198,10 @@ async function main(input, write) {
   if (!input) throw new Error("请给出房源编号：node scripts/housing-space.mjs 编号 [--write]");
   const draft = await loadDraft(input);
   const { known, misses, space } = finishSpace(draft);
-  console.log("一起求出的数", known);
+  console.log("一起求出的数", Object.entries(known).map(([name, value]) => `${name} ${value}`).join("，"));
+  // 跑出允许范围，多半是标的点有错，也可能是户型图没按比例画。两种都要人看一眼。
+  const far = Object.entries(draft.unknown ?? {}).filter(([name, [guess, slack]]) => Math.abs(known[name] - guess) > slack * 1.5);
+  if (far.length) console.log(`偏得比允许的多：${far.map(([name, [guess, slack]]) => `${name} 估 ${guess}±${slack}，算出 ${known[name]}`).join("；")}`);
   space.photos.forEach((photo, i) => {
     const sorted = [...misses[i]].sort((a, b) => a - b);
     console.log(`${photo.file.slice(0, 6)} ${photo.room} 站在 ${photo.camera.at.join(", ")} 焦距 ${photo.camera.focal} 差 ${sorted[sorted.length >> 1].toFixed(1)} 像素，最多 ${sorted.at(-1).toFixed(1)}（图宽 ${photo.size[0]}）`);
@@ -206,7 +209,7 @@ async function main(input, write) {
   });
   // 不写入时也查一遍，免得到写的那步才知道草稿有错。
   const wrong = faults(space, [space.plan, ...space.photos.map((photo) => photo.file)]);
-  if (wrong.length) throw new Error(`草稿有缺项，或有名字没换成数字：${wrong.join("、")}`);
+  if (wrong.length) throw new Error(`草稿有缺项，或有名字没换成数字：${wrong.join("、")}${wrong[0].startsWith("房间") ? "。outline 要顺时针，每条边只能横或竖；层高写 1 到 4 米，没有顶写 0" : ""}`);
   if (!write) return;
   // 有一张照片站错了地方，那间房就会贴花，还会带歪大家共用的数。
   const lost = space.photos.filter((photo, i) => Math.max(...misses[i]) > photo.size[0] * 0.03);

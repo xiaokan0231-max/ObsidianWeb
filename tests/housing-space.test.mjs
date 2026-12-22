@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as THREE from "three";
-import { boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, project, roomAt, skipped, slabs, spacePanels, validSpace } from "../lib/housing-space.ts";
+import { boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, project, roomAt, skipped, slabs, spacePanels, throughDoor, validSpace } from "../lib/housing-space.ts";
 import { defaultFilters, filterRentals, priceRental, readRentals } from "../lib/housing.ts";
 import { mergeListings, updateNote } from "../scripts/housing-add.mjs";
 import { faults, finishSpace, loadDraft, saveSpace, solveCameras } from "../scripts/housing-space.mjs";
@@ -227,6 +227,14 @@ test("搭好的房间存成单独的文件，笔记里只记日期；照片对�
   assert.equal(readRentals(await readFile(note, "utf8")).listings.length, 6);
   await assert.rejects(updateNote(note, () => { throw new Error("写到一半出错"); }), /写到一半/);
   await updateNote(note, markdown => ({ markdown }));
+});
+
+test("隔着门洞拍的照片，只有门洞里的部分算数；背靠墙拍的不受影响", () => {
+  // 左间和右间隔着一道墙，门在 y 100 到 180。照片都贴在左间。
+  const between = { ...space, openings: [{ rect: [300, 100, 310, 180], from: 0, to: 2, open: true }] };
+  const at = (x, y) => throughDoor(between, { ...space.photos[0], room: "a", camera: { ...space.photos[0].camera, at: [x, y, 1.2] } });
+  assert.deepEqual({ 屋里: at(200, 140), 站在门洞里: at(305, 140), 站在隔壁: at(420, 140), 背靠隔墙算偏了一点: at(312, 40), 屋外算偏了一点: at(-20, 140) },
+    { 屋里: false, 站在门洞里: true, 站在隔壁: true, 背靠隔墙算偏了一点: false, 屋外算偏了一点: false });
 });
 
 test("房间数据只在本机提供，编号以外的写法一律当作没有", async () => {

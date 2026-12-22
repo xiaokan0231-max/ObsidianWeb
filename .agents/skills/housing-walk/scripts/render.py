@@ -36,14 +36,15 @@ def rays(turn, focal, width, height):
     return way @ turned(*turn).T
 
 
-def cast(panels, eye, way):
-    """每条视线最先碰到哪个面。way 沿镜头方向的长度是 1，所以得到的远近就是深度。"""
+def cast(panels, eye, way, outside=False):
+    """每条视线最先碰到哪个面。way 沿镜头方向的长度是 1，所以得到的远近就是深度。站在门外拍的，墙的背面也挡。"""
     depth, which = np.full(len(way), np.inf), np.full(len(way), -1)
     for i, p in enumerate(panels):
         slope = way @ p["n"]
         with np.errstate(divide="ignore", invalid="ignore"):
             t = ((p["origin"] - eye) @ p["n"]) / slope
-        hit = np.flatnonzero((slope < 0) & (t > NEAR) & (t < depth))
+        solid = outside and p["kind"] == "wall" and not p.get("when")
+        hit = np.flatnonzero(((slope < 0) | solid) & (t > NEAR) & (t < depth))
         at = eye + way[hit] * t[hit, None] - p["origin"]
         a, b = at @ p["across"] / (p["across"] @ p["across"]), at @ p["up"] / (p["up"] @ p["up"])
         hit = hit[(a >= 0) & (a <= 1) & (b >= 0) & (b <= 1)]
@@ -71,14 +72,14 @@ def ready(scene):
 
 
 def shoot(job):
-    """照片当时能看到多远。拍照时门都关着。"""
+    """照片当时能看到多远。只看它拍的那间，拍照时门都关着。"""
     panels, photo, scale = job
     width, height = photo["size"]
     k = 512 / max(width, height)
     w, h = round(width * k), round(height * k)
     x, y, up = photo["camera"]["at"]
     eye = np.array([x / scale, up, y / scale])
-    depth, _ = cast(panels, eye, rays(photo["camera"]["turn"], photo["camera"]["focal"], w, h))
+    depth, _ = cast([p for p in panels if p["room"] == photo["room"]], eye, rays(photo["camera"]["turn"], photo["camera"]["focal"], w, h), photo["outside"])
     return dict(photo, eye=eye, depth=depth.reshape(h, w), pixels=linear(np.asarray(Image.open(photo["path"]).convert("RGB"), float) / 255))
 
 

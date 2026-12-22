@@ -83,7 +83,7 @@ export function validSpace(space: RentalSpace, files: string[]) {
       const next = all[(i + 1) % all.length];
       return numbers(point, 2) && numbers(next, 2) && (point[0] === next[0]) !== (point[1] === next[1]);
     }) && turning(room.outline) > 0
-    && (room.ceiling === undefined || number(room.ceiling) && (room.ceiling === 0 || room.ceiling > 1.8 && room.ceiling < 4))
+    && (room.ceiling === undefined || number(room.ceiling) && (room.ceiling === 0 || room.ceiling >= 1 && room.ceiling < 4))
     && (room.view === undefined || numbers(room.view, 3) || numbers(room.view, 4))
     && (room.low === undefined || list(room.low) && room.low.every(i => Number.isInteger(i) && i >= 0 && i < room.outline.length)))
     && space.openings.every(item => rect(item.rect) && span(item) && typeof item.open === "boolean")
@@ -232,6 +232,21 @@ const inside = (outline: [number, number][], x: number, y: number) => slabs(outl
 export const roomAt = (space: RentalSpace, x: number, y: number) => space.rooms.find(room => inside(room.outline, x, y));
 
 const within = (rect: PlanRect, x: number, y: number) => x >= rect[0] && x <= rect[2] && y >= rect[1] && y <= rect[3];
+const apart = ([x0, y0, x1, y1]: PlanRect, x: number, y: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+
+/**
+ * 这张照片是站在门外、隔着门洞往里拍的。门洞以外拍到的是外面那间，不能贴进来，所以这时墙的背面也要挡住照片。
+ * 算出来的位置会有误差：背靠着墙拍的，常会落到墙外一点。不在门洞前、又离得不到三十厘米的，当作还在屋里，不然整张都会被挡掉。
+ */
+export function throughDoor(space: RentalSpace, photo: SpacePhoto) {
+  const [x, y] = photo.camera.at, m = space.scale, room = space.rooms.find(({ id }) => id === photo.room)!;
+  const far = Math.min(...slabs(room.outline).map(slab => apart(slab, x, y)));
+  if (far === 0) return false;
+  return far > 0.3 * m && roomAt(space, x, y) !== undefined || space.openings.some(({ rect: [x0, y0, x1, y1] }) => {
+    const wide = x1 - x0 > y1 - y0, step = 0.4 * m, touch = slabs(room.outline).some(([a, b, c, d]) => a < x1 + 1 && c > x0 - 1 && b < y1 + 1 && d > y0 - 1);
+    return touch && within(wide ? [x0, y0 - step, x1, y1 + step] : [x0 - step, y0, x1 + step, y1], x, y);
+  });
+}
 /** 脚下的地面有多高。门洞里踩的是门槛。 */
 export const groundAt = (space: RentalSpace, x: number, y: number) =>
   Math.max(0, ...space.boxes.filter(box => isStep(box) && within(box.rect, x, y)).map(box => box.to),

@@ -3,7 +3,7 @@
 
 用法：python3 -I overlay.py 编号 输出.png 照片[,照片…]            把棱线画在照片上：墙红、门窗绿、设备蓝
       python3 -I overlay.py 编号 输出.png 照片[,照片…] --marks    每个标的点放大一格：红十字是标的，蓝圈是模型算的
-照片写文件名开头几位就行，写 all 是全部。一次四到六张看得最清楚。
+照片写文件名开头几位，或写它在草稿里排第几（从 0 起，每格左上角标着），写 all 是全部。一次四到六张看得最清楚。
 """
 import json
 import subprocess
@@ -17,8 +17,10 @@ TRACE = Path(__file__).resolve().parent / "trace.mjs"
 
 def main(draft, target, which, mode=""):
     shots = json.loads(subprocess.run(["node", TRACE, draft, "lines"], check=True, stdout=subprocess.PIPE).stdout)
+    for i, shot in enumerate(shots):
+        shot["name"] = f'{i} {shot["file"][:6]} {shot["room"]}'
     if which != "all":
-        shots = [next(s for s in shots if s["file"].startswith(name)) for name in which.split(",")]
+        shots = [shots[int(name)] if len(name) < 3 else next(s for s in shots if s["file"].startswith(name)) for name in which.split(",")]
     tiles = [tile for shot in shots for tile in (marks(shot) if mode == "--marks" else [lines(shot)])]
     # 一行放不下就换行，每格仍是原来的清晰度
     rows, row, width = [], [], 0
@@ -48,7 +50,7 @@ def lines(shot):
     draw = ImageDraw.Draw(image)
     for x0, y0, x1, y1, color in shot["lines"]:
         draw.line([(x0 * k, y0 * k), (x1 * k, y1 * k)], fill=color, width=2)
-    label(draw, shot["file"][:6])
+    label(draw, shot["name"])
     return image
 
 
@@ -67,7 +69,7 @@ def marks(shot):
             draw.line([a, b], fill="#ff2020", width=2)
         a, b = (mark["hit"][0] - box[0]) * k, (mark["hit"][1] - box[1]) * k
         draw.ellipse((a - 5, b - 5, a + 5, b + 5), outline="#2060ff", width=2)
-        label(draw, f'{shot["file"][:4]} {mark["name"]}')
+        label(draw, f'{shot["name"].split()[0]}: {mark["name"]}')
         tiles.append(tile)
     return tiles
 

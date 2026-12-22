@@ -99,6 +99,14 @@ def main(draft):
             notes = pairs[kind] + [(bases[0], n, look - target, trust * busy + trust) for n, look in middle[kind].items() if n not in bases and target is not None and trust]
             start = found.get("wall") or {n: np.log(photos[n]["gain"]) if n in bases else np.zeros(3) for n in shots}
             found[kind] = fit(shots, bases, notes, start) if notes else start
+            for n in [n for n in found[kind] if n not in bases and kind in ("floor", "box") and n in looks[kind]]:
+                # 反着窗光的台面、木柜门，两张照片里本来就不是同一个颜色，硬拉会调出蓝色的柜子。比直接用墙的倍数更合，才用它
+                def miss(gain):
+                    mine = {**found[kind], n: gain}
+                    return np.median([abs(pair[2] + mine[pair[1]] - mine[pair[0]]).mean() for pair in pairs[kind] if n in pair[:2]] or [0])
+                if np.ptp(found[kind][n] - found["wall"][n]) > 0.6 or miss(found[kind][n]) > 0.3 and miss(found[kind][n]) > 0.85 * miss(found["wall"][n]):
+                    print(f'  {photos[n]["file"][:6]} 的{NAMES[kind]}拉不平，改用墙的倍数。还是偏色就在草稿里手写 gains')
+                    found[kind] = {**found[kind], n: found["wall"][n]}
             if pairs[kind]:
                 apart = np.array([pair[2] for pair in pairs[kind]])
                 after = np.array([pair[2] + found[kind][pair[1]] - found[kind][pair[0]] for pair in pairs[kind]])
