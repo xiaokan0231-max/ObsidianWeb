@@ -6,7 +6,7 @@ import { useUiLocale } from "./ui-locale";
 import { RentalDialog } from "./housing-dialog";
 import { photoUrl } from "./housing-fields";
 import { SpaceStage, type Sight } from "./housing-space-stage";
-import { conflicts, footprint, furnitureSizes, validFurniture, type Furniture, type FurnitureKind, type SpaceRoom } from "../lib/housing-space";
+import { conflicts, footprint, furnitureSizes, validFurniture, validSpace, type Furniture, type FurnitureKind, type RentalSpace, type SpaceRoom } from "../lib/housing-space";
 import type { Rental } from "../lib/housing";
 
 const names: Record<FurnitureKind, [string, string]> = {
@@ -34,10 +34,29 @@ const span = (room: SpaceRoom, scale: number) => [0, 1].map(axis => {
   return ((Math.max(...values) - Math.min(...values)) / scale).toFixed(1);
 }).join(" × ");
 
-export default function HousingSpace({ row, onClose, onPhoto }: { row: Rental; onClose: () => void; onPhoto: (row: Rental, photo: number) => void }) {
+type Walk = { row: Rental; onClose: () => void; onPhoto: (row: Rental, photo: number) => void };
+
+/** 房间数据一套十几 KB，点开这一套才取。 */
+export default function HousingSpace(props: Walk) {
+  const { row, onClose } = props, { rank } = row, ja = useUiLocale().locale === "ja";
+  // 只认打开时的那份：笔记重新读取会换一个内容相同的新对象，不该把人送回起点。
+  const [files] = useState(() => (row.photos ?? []).map(photo => photo.file));
+  const [space, setSpace] = useState<RentalSpace | null>();
+  useEffect(() => {
+    let live = true;
+    fetch("/api/housing/space?rank=" + rank).then(response => response.ok ? response.json() as Promise<RentalSpace> : null).catch(() => null)
+      .then(value => { if (live) setSpace(value && validSpace(value, files) ? value : null); });
+    return () => { live = false; };
+  }, [rank, files]);
+  if (space) return <Rooms {...props} space={space} />;
+  return <RentalDialog title={row.name} compact onClose={onClose}>
+    {space === null ? <p className="rent-status" role="alert">{ja ? "部屋のデータを読めません。写真を差し替えた場合は作り直しが必要です。" : "这套的房间数据读不出来。先确认 Obsidian 开着；换过照片的话要重新搭一次。"}</p>
+      : <p className="rent-status" role="status">{ja ? "部屋を準備しています…" : "正在搭房间…"}</p>}
+  </RentalDialog>;
+}
+
+function Rooms({ row, space, onClose, onPhoto }: Walk & { space: RentalSpace }) {
   const ja = useUiLocale().locale === "ja";
-  // 只认打开时的那份：笔记重新读取会换一个内容相同的新对象，不该把人送回起点。内容真变了由外面的 key 重开。
-  const [space] = useState(row.space!);
   const lang = ja ? 1 : 0;
   const host = useRef<HTMLDivElement>(null);
   const arrow = useRef<SVGGElement>(null);

@@ -32,10 +32,8 @@ export type SpaceCamera = {
 };
 /** 能贴照片的四种面。 */
 export type Surface = "wall" | "floor" | "ceiling" | "box";
-/** 照片上的一点对应屋里的哪里：画面 x、y，户型图 x、y，离地米数。量不出的写名字，由脚本一起求。 */
-export type SpaceMark = [number, number, number | string, number | string, number | string];
 export type SpacePhoto = {
-  file: string; room: string; size: [number, number]; camera: SpaceCamera; marks: SpaceMark[];
+  file: string; room: string; size: [number, number]; camera: SpaceCamera;
   /** 把几家中介的曝光和色温拉到一起，红绿蓝各乘多少。 */
   gain: [number, number, number];
   /** 灯照着墙、窗外的光照着地板时，一个倍数拉不平，就按面分开写。没写的用 gain。 */
@@ -52,7 +50,6 @@ export type SpacePhoto = {
   stamp?: PlanRect[];
 };
 export type RentalSpace = {
-  on: string;
   /** 描图用的那张户型图，要在这套房的 photos 里。 */
   plan: string;
   planSize: [number, number];
@@ -77,7 +74,7 @@ const list = (value: unknown) => Array.isArray(value);
 
 /** files 是这套房已有的照片。漫游里不许出现卡片上查不到来源的图。 */
 export function validSpace(space: RentalSpace, files: string[]) {
-  if (!space || !text(space.on) || !text(space.margin) || !files.includes(space.plan) || !numbers(space.planSize, 2) || !numbers(space.start, 3)
+  if (!space || !text(space.margin) || !files.includes(space.plan) || !numbers(space.planSize, 2) || !numbers(space.start, 3)
     || !number(space.scale) || space.scale <= 0 || !number(space.ceiling) || space.ceiling < 1.8 || space.ceiling > 4
     || ![space.rooms, space.openings, space.boxes, space.photos].every(list) || !space.rooms.length) return false;
   const rooms = new Set(space.rooms.map(room => room.id));
@@ -95,8 +92,7 @@ export function validSpace(space: RentalSpace, files: string[]) {
       && numbers(item.gain, 3) && Object.entries(item.gains ?? {}).every(([kind, gain]) => surfaces.includes(kind as Surface) && numbers(gain, 3)) && item.camera && numbers(item.camera.at, 3) && numbers(item.camera.turn, 3) && number(item.camera.focal) && item.camera.focal > 0
       && (item.other === undefined || typeof item.other === "boolean") && [item.hide, item.stamp].every(areas => areas === undefined || list(areas) && areas.length <= 2 && areas.every(rect))
       && (item.cut === undefined || numbers(item.cut, 4) && Math.hypot(item.cut[2] - item.cut[0], item.cut[3] - item.cut[1]) > 1)
-      && (item.only === undefined || list(item.only) && item.only.every(kind => surfaces.includes(kind)))
-      && list(item.marks))
+      && (item.only === undefined || list(item.only) && item.only.every(kind => surfaces.includes(kind))))
     // 显卡一次最多绑 16 张贴图，每张照片要用两张。墙、地板这些是分开画的，所以分开数。
     && space.rooms.every(room => surfaces.every(kind =>
       space.photos.filter(photo => photo.room === room.id && (!photo.only || photo.only.includes(kind))).length <= 8))

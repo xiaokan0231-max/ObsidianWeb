@@ -2,27 +2,27 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as THREE from "three";
 import { boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, project, roomAt, skipped, slabs, spacePanels, validSpace } from "../lib/housing-space.ts";
 import { defaultFilters, filterRentals, priceRental, readRentals } from "../lib/housing.ts";
 import { mergeListings } from "../scripts/housing-add.mjs";
-import { faults, finishSpace, loadDraft, solveCameras } from "../scripts/housing-space.mjs";
+import { faults, finishSpace, loadDraft, saveSpace, solveCameras } from "../scripts/housing-space.mjs";
 import { loadAppModule } from "./helpers/render-tsx.mjs";
 
 const PLAN = "a".repeat(24) + ".png", SHOT = "b".repeat(24) + ".jpg";
 // 虚构的两间房，100 像素一米：左边 3×3 米，右边是缺一角的 L 形，中间隔墙 10 像素厚，开一道门。
 const space = {
-  on: "2025-01-04", plan: PLAN, planSize: [700, 400], scale: 100, margin: "误差约一成", ceiling: 2.4, start: [150, 200, 0],
+  plan: PLAN, planSize: [700, 400], scale: 100, margin: "误差约一成", ceiling: 2.4, start: [150, 200, 0],
   rooms: [
     { id: "a", name: "左间", outline: [[0, 0], [300, 0], [300, 300], [0, 300]], view: [150, 200, 0], wall: "#ffffff", floor: "#aa8866" },
     { id: "b", name: "右间", outline: [[310, 0], [610, 0], [610, 200], [510, 200], [510, 300], [310, 300]], wall: "#ffffff", floor: "#aa8866" },
   ],
   openings: [{ rect: [300, 100, 310, 180], from: 0, to: 2, open: true }],
   boxes: [{ room: "a", name: "灶台", rect: [0, 0, 100, 60], from: 0, to: 0.8, color: "#cccccc" }, { room: "a", name: "梁", rect: [0, 280, 300, 300], from: 2.1, to: 2.4, color: "#cccccc" }],
-  photos: [{ file: SHOT, room: "a", size: [800, 600], camera: { at: [250, 250, 1.4], turn: [0.7, -0.1, 0.02], focal: 0.5 }, marks: [], gain: [1, 1, 1] }],
+  photos: [{ file: SHOT, room: "a", size: [800, 600], camera: { at: [250, 250, 1.4], turn: [0.7, -0.1, 0.02], focal: 0.5 }, gain: [1, 1, 1] }],
 };
 const area = panel => Math.hypot(...panel.across) * Math.hypot(...panel.up);
 const total = (panels, keep) => Number(panels.filter(keep).reduce((sum, panel) => sum + area(panel), 0).toFixed(3));
@@ -168,12 +168,12 @@ test("按对应点求出拍摄位置，量不出的高度由几张照片一起�
     ...space, ceiling: "H", unknown, photos, boxes: [{ ...space.boxes[1], rect: [0, 280, "X", 300], to: "H" }], openings: [{ ...space.openings[0], rect: ["X", 100, 310, 180], to: "H" }],
     rooms: [space.rooms[0], { ...space.rooms[1], ceiling: "H", outline: space.rooms[1].outline.map(([x, y]) => [x === 310 ? "X" : x, y]) }],
   };
-  const { known: { H, X }, space: done } = finishSpace(draft);
+  const { known: { H, X }, marks, space: done } = finishSpace(draft);
   assert.equal(X, 306, "没有照片拍到的数留在估计值");
   assert.deepEqual([done.ceiling, done.boxes[0].to, done.boxes[0].rect[2], done.openings[0].to, done.openings[0].rect[0], done.rooms[1].ceiling, done.rooms[1].outline[0][0]], [H, H, X, H, X, H, X]);
-  assert.ok(done.photos.every(photo => photo.marks.flat().every(Number.isFinite)));
+  assert.ok(marks.flat(2).every(Number.isFinite));
   assert.equal(validSpace(done, [PLAN, SHOT]), true);
-  assert.deepEqual(Object.keys(done.photos[0]).filter(key => ["from", "look"].includes(key)), []);
+  assert.deepEqual(Object.keys(done.photos[0]).filter(key => ["marks", "from", "look"].includes(key)), []);
   assert.throws(() => solveCameras({ scale: 100, photos, unknown: {} }), /没有给出 H/);
 });
 
@@ -202,25 +202,49 @@ test("厨房高一级时能走上去，家具放在台面上，跨着台阶摆�
   assert.equal(validSpace({ ...space, photos: shots }, [PLAN, SHOT]), true);
 });
 
-test("搭过房间的房源才有「进屋走走」；数据坏了读取时就报错，不会打开后才发现", async () => {
-  const empty = "\x60\x60\x60json\n" + JSON.stringify({ asOf: "2025-01-01", workLabel: "工作", friendLabel: "朋友", moveIn: "未定", moveOut: "未定", listings: [],
-    defaults: { budget: 80000, internet: 3000, brokerPercent: 100, guaranteePercent: 50, insurance: 14000, renewal: 10000 } }) + "\n\x60\x60\x60\n";
-  const flat = { name: "虚构公寓 301", address: "测试街 3", layout: "1K", structure: "钢混", bath: "分离", foreign: "可", entry: "可即住", merit: "", verify: "", station: "测试站3分", walk: 3, area: 22, rent: 80000, url: "https://example.org/rooms/301",
-    office: 17, work: 26, friend: { mode: "步行", min: 5, max: 8 }, photos: ["plan", "room"].map((kind, i) => ({ file: [PLAN, SHOT][i], kind, source: "https://example.org/rooms/301" })) };
+const empty = "\x60\x60\x60json\n" + JSON.stringify({ asOf: "2025-01-01", workLabel: "工作", friendLabel: "朋友", moveIn: "未定", moveOut: "未定", listings: [],
+  defaults: { budget: 80000, internet: 3000, brokerPercent: 100, guaranteePercent: 50, insurance: 14000, renewal: 10000 } }) + "\n\x60\x60\x60\n";
+const flat = { name: "虚构公寓 301", address: "测试街 3", layout: "1K", structure: "钢混", bath: "分离", foreign: "可", entry: "可即住", merit: "", verify: "", station: "测试站3分", walk: 3, area: 22, rent: 80000, url: "https://example.org/rooms/301",
+  office: 17, work: 26, friend: { mode: "步行", min: 5, max: 8 }, photos: ["plan", "room"].map((kind, i) => ({ file: [PLAN, SHOT][i], kind, source: "https://example.org/rooms/301" })) };
+
+test("搭好的房间存成单独的文件，笔记里只记日期；照片对不上时两边都不写", async t => {
+  const vault = await mkdtemp(join(tmpdir(), "vault-")), folder = join(vault, "80_AI分析/_找房3D/1"), note = join(vault, "80_AI分析/_找房.md");
+  t.after(() => rm(vault, { recursive: true, force: true }));
+  await mkdir(folder, { recursive: true });
+  const before = mergeListings(empty, [flat], "2025-01-05").markdown;
+  await writeFile(note, before);
+  await assert.rejects(saveSpace(1, { ...space, photos: [{ ...space.photos[0], file: "c".repeat(24) + ".jpg" }] }, vault), /照片 c{24}/);
+  await assert.rejects(saveSpace(7, space, vault), /没有 #7/);
+  assert.equal(await readFile(note, "utf8"), before);
+  await assert.rejects(readFile(join(folder, "model.json")));
+  assert.equal((await saveSpace(1, space, vault)).name, flat.name);
+  assert.deepEqual(JSON.parse(await readFile(join(folder, "model.json"), "utf8")), space);
+  const [row] = readRentals(await readFile(note, "utf8")).listings;
+  assert.match(row.space, /^\d{4}-\d\d-\d\d$/);
+});
+
+test("房间数据只在本机提供，编号以外的写法一律当作没有", async () => {
+  const { GET } = await loadAppModule("app/api/housing/space/route.ts", { stubs: { "@/lib/server/obsidian": {
+    readRentalSpace: async rank => rank === "43" ? { bytes: new TextEncoder().encode("{}").buffer, type: "application/json" } : null } } });
+  const status = async url => (await GET(new Request(url))).status;
+  assert.deepEqual([await status("http://localhost/api/housing/space?rank=43"), await status("http://localhost/api/housing/space?rank=../43"), await status("http://localhost/api/housing/space"), await status("https://example.com/api/housing/space?rank=43")], [200, 404, 404, 404]);
+});
+
+test("搭过房间的房源才有「进屋走走」，能筛、能搜", async () => {
   const read = extra => mergeListings(empty, [{ ...flat, ...extra }], "2025-01-05").added[0];
-  assert.throws(() => read({ space: { ...space, scale: 0 } }));
-  assert.throws(() => read({ space, photos: [flat.photos[0]] }));
-  // 先验字段时图写成 undefined，不能把已存的图抹掉，否则这套房再也更新不了。
-  const stored = mergeListings(empty, [{ ...flat, space }], "2025-01-05").markdown;
+  const built = "2025-01-04";
+  for (const wrong of [space, "昨天", true]) assert.throws(() => read({ space: wrong }));
+  // 先验字段时图写成 undefined，不能把已存的图抹掉，搭好的房间就引用着它们。
+  const stored = mergeListings(empty, [{ ...flat, space: built }], "2025-01-05").markdown;
   const [again] = mergeListings(stored, [{ url: flat.url, rent: 81000, photos: undefined, addPhotos: undefined }], "2025-01-06").updated;
-  assert.deepEqual([again.rent, again.photos.length, again.space.plan], [81000, 2, PLAN]);
+  assert.deepEqual([again.rent, again.photos.length, again.space], [81000, 2, built]);
   // 71 套里只有几套搭过，要能筛出来，搜索框里也能搜到。
-  const rows = [{ ...flat, rank: 1 }, { ...flat, rank: 2, space }].map(row => priceRental(row, readRentals(empty).defaults));
+  const rows = [{ ...flat, rank: 1 }, { ...flat, rank: 2, space: built }].map(row => priceRental(row, readRentals(empty).defaults));
   const show = f => filterRentals(rows, { ...defaultFilters, ...f }, 0, []).map(row => row.rank);
   assert.deepEqual([show({ space: true }), ...["3D", "3d看房", "三 D 看房", "三维", "进屋走走", "室内を歩ける"].map(query => show({ query }))], Array(7).fill([2]));
   const { WalkButton } = await loadAppModule("app/housing-card.tsx");
   const html = row => renderToStaticMarkup(createElement(WalkButton, { row: priceRental(row, readRentals(empty).defaults), onWalk() {} }));
-  assert.match(html(read({ space })), /aria-label="进屋走走 虚构公寓 301"/);
+  assert.match(html(read({ space: built })), /aria-label="进屋走走 虚构公寓 301"/);
   assert.equal(html(read({})), "");
 });
 

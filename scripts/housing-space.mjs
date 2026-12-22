@@ -1,18 +1,21 @@
-// 按照片和户型图的对应点，算出每张照片是在哪里拍的，把房间漫游写进找房笔记。
-// 用法：node scripts/housing-space.mjs 草稿          只算，列出每个点差多少
-//       node scripts/housing-space.mjs 草稿 --write  算完写进笔记
+// 按照片和户型图的对应点，算出每张照片是在哪里拍的，搭成能走进去的房间。
+// 用法：node scripts/housing-space.mjs 编号          只算，列出每个点差多少
+//       node scripts/housing-space.mjs 编号 --write  算完存好，页面上出现「进屋走走」
 //
 // 招租照片来自几家中介，角度跳得大，自动建模认不出彼此的关系。
 // 所以由人（或看得懂图的 AI）指出「照片上这个墙角是户型图上的哪里」，这里只负责解方程。
 // 草稿是 .json，或默认导出同样内容的 .mjs。怎么写见 .agents/skills/housing-walk/references/draft.md。
 
-import { readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOUSING_PATH } from "../lib/housing.ts";
+import { HOUSING_PATH, readRentals } from "../lib/housing.ts";
 import { project, validSpace } from "../lib/housing-space.ts";
 import { mergeListings } from "./housing-add.mjs";
 import { VAULT } from "./vault-lib.mjs";
+
+/** 每套一个文件夹，名字是找房页上 # 后面的编号：草稿 draft、调色 gains.json、给页面读的 model.json。看房量了尺寸，改草稿再算一次就行。 */
+const SPACES = "80_AI分析/_找房3D";
 
 /** 高斯消元，解阻尼后的正规方程。 */
 function solveLinear(matrix, vector) {
@@ -114,8 +117,8 @@ export function solveCameras({ scale, photos, unknown = {} }) {
   };
 }
 
-/** 只帮求解和调色起步的几项，算完就没用了。 */
-const HINTS = ["from", "look", "height", "focal", "base", "solo"];
+/** 只帮求解和调色的几项，页面用不着。 */
+const HINTS = ["marks", "from", "look", "height", "focal", "base", "solo"];
 
 /**
  * 墙、门窗和设备也可以用名字引用算出来的数，不用抄一遍。
@@ -130,22 +133,30 @@ export function finishSpace({ unknown, photos, layout, ...rest }) {
   const high = (value) => round(fill(value), 3);
   const measured = (list) => list.map((item) => ({ ...item, rect: flat(item.rect), from: high(item.from), to: high(item.to) }));
   return {
-    known, misses,
+    known, misses, marks: photos.map((photo) => photo.marks.map(fill)),
     space: {
       ...space, ceiling: high(space.ceiling), rooms: space.rooms.map((room) => ({ ...room, outline: flat(room.outline), ..."ceiling" in room && { ceiling: high(room.ceiling) } })),
       openings: measured(space.openings), boxes: measured(space.boxes),
       ...space.furniture && { furniture: space.furniture.map((item) => ({ ...item, at: flat(item.at) })) },
       photos: photos.map((photo, i) => {
         const kept = Object.fromEntries(Object.entries(photo).filter(([key]) => !HINTS.includes(key)));
-        return { ...kept, camera: cameras[i], marks: photo.marks.map(fill) };
+        return { ...kept, camera: cameras[i] };
       }),
     },
   };
 }
 
+/** 给编号就去那套的文件夹里找，也可以直接给草稿的路径。 */
+export async function draftPath(input) {
+  if (!/^\d+$/.test(input)) return resolve(input);
+  const folder = join(VAULT, SPACES, input), name = (await readdir(folder).catch(() => [])).find((file) => /^draft\.(mjs|json)$/.test(file));
+  if (!name) throw new Error(`没有草稿：${join(folder, "draft.mjs")}`);
+  return join(folder, name);
+}
+
 /** 没写 gain 的照片，用草稿旁边 gains.json 里算好的。还没调过色就原样。同一张照片可以贴两间房，所以按文件名加房间找。 */
 export async function loadDraft(input) {
-  const path = resolve(input);
+  const path = await draftPath(input);
   const draft = path.endsWith(".mjs") ? (await import(pathToFileURL(path).href)).default : JSON.parse(await readFile(path, "utf8"));
   const gains = JSON.parse(await readFile(join(dirname(path), "gains.json"), "utf8").catch(() => "{}"));
   return { ...draft, photos: draft.photos.map((photo) => {
@@ -170,9 +181,22 @@ export function faults(space, files) {
   return found.length || validSpace(space, files) ? found : ["有间房同一种面贴了超过 8 张照片"];
 }
 
+/** 先存房间数据，再在笔记里记下日期：笔记里有日期的，页面一定读得到数据。 */
+export async function saveSpace(rank, space, vault = VAULT) {
+  const note = join(vault, HOUSING_PATH);
+  const row = readRentals(await readFile(note, "utf8")).listings.find((item) => item.rank === rank);
+  if (!row) throw new Error(`找房页上没有 #${rank}`);
+  const wrong = faults(space, (row.photos ?? []).map((photo) => photo.file));
+  if (wrong.length) throw new Error(`没写入。草稿有缺项，或用了这套房里没有的照片：${wrong.join("、")}`);
+  await writeFile(join(vault, SPACES, String(rank), "model.json"), JSON.stringify(space) + "\n");
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
+  await writeFile(note, mergeListings(await readFile(note, "utf8"), [{ url: row.url, space: today }], today).markdown);
+  return row;
+}
+
 async function main(input, write) {
-  if (!input) throw new Error("请给出草稿：node scripts/housing-space.mjs 草稿 [--write]");
-  const { url, ...draft } = await loadDraft(input);
+  if (!input) throw new Error("请给出房源编号：node scripts/housing-space.mjs 编号 [--write]");
+  const draft = await loadDraft(input);
   const { known, misses, space } = finishSpace(draft);
   console.log("一起求出的数", known);
   space.photos.forEach((photo, i) => {
@@ -187,11 +211,10 @@ async function main(input, write) {
   // 有一张照片站错了地方，那间房就会贴花，还会带歪大家共用的数。
   const lost = space.photos.filter((photo, i) => Math.max(...misses[i]) > photo.size[0] * 0.03);
   if (lost.length) throw new Error(`没写入。这几张照片没对上，先改标的点：${lost.map((photo) => photo.file.slice(0, 6)).join("、")}`);
-  const note = join(VAULT, HOUSING_PATH);
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
-  const { markdown, updated, visible } = mergeListings(await readFile(note, "utf8"), [{ url, space }], today);
-  await writeFile(note, markdown);
-  console.log(`已写入 ${updated[0].name}，页面共 ${visible.length} 套`);
+  const rank = basename(dirname(await draftPath(input)));
+  if (!/^\d+$/.test(rank)) throw new Error(`没写入。草稿要放在 ${SPACES}/编号/ 里，看房后才找得回来`);
+  const row = await saveSpace(Number(rank), space);
+  console.log(`已写入 #${rank} ${row.name}，${(JSON.stringify(space).length / 1024).toFixed(1)} KB`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
