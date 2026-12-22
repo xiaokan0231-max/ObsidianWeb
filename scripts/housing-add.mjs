@@ -5,8 +5,8 @@
 // 没填的说明项写成「未写明」，页面照样能显示，之后带同一个 url 再跑一次即可补上。
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rmdir, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { HOUSING_PATH, readRentals } from "../lib/housing.ts";
 import { VAULT } from "./vault-lib.mjs";
@@ -61,6 +61,24 @@ export function mergeListings(markdown, entries, today) {
   return { markdown: next, added, updated, visible: readRentals(next).listings };
 }
 
+/**
+ * 读出笔记、改完、写回去，中间不让别人插进来。几套房源常常同时在查，不排队的话，后写的会把先写的盖掉。
+ * 占着不放的（中途被关掉），过半分钟就当它不在。
+ */
+export async function updateNote(note, change) {
+  const lock = join(dirname(note), ".housing.lock");
+  while (!await mkdir(lock).then(() => true, (error) => { if (error.code !== "EEXIST") throw error; })) {
+    const since = await stat(lock).then((entry) => entry.mtimeMs, () => Date.now());
+    if (Date.now() - since > 30_000) await rmdir(lock).catch(() => {});
+    else await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  try {
+    const result = change(await readFile(note, "utf8"));
+    await writeFile(note, result.markdown);
+    return result;
+  } finally { await rmdir(lock).catch(() => {}); }
+}
+
 function imageType(bytes) {
   const head = bytes.subarray(0, 12).toString("latin1");
   return head.startsWith("\xff\xd8") ? "jpg" : head.startsWith("\x89PNG") ? "png" : head.startsWith("GIF8") ? "gif"
@@ -103,8 +121,7 @@ async function main(input) {
     ready.push(saved);
   }
   // 下载图片要时间，笔记可能已被别的工具改过，写之前重新读。
-  const { markdown, added, updated, visible } = mergeListings(await readFile(note, "utf8"), ready, today);
-  await writeFile(note, markdown);
+  const { added, updated, visible } = await updateNote(note, (markdown) => mergeListings(markdown, ready, today));
   for (const row of added) console.log(`新增 ${row.rank} ${row.name}（图 ${row.photos?.length ?? 0} 张）`);
   if (updated.length) console.log(`更新 ${updated.length} 套`);
   const hidden = [...added, ...updated].filter((row) => !visible.some((item) => item.url === row.url));

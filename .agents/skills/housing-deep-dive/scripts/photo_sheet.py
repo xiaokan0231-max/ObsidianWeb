@@ -8,8 +8,12 @@
 同一批照片会被十几家中介转载，尺寸和压缩率各不相同，按文件内容比不出来，
 所以用缩小后的明暗差（dHash）判断是不是同一张。只认几乎一样的，
 同一个房间换了角度的两张都会留下。
+
+转载时常被盖上水印。同一张有几个版本时都存下来（07.jpg、07b.jpg、07c.jpg），看得出差别的拼成
+versions.png，由看图的人挑没有水印的那张。
 """
 import concurrent.futures as cf
+import hashlib
 import io
 import json
 import pathlib
@@ -44,6 +48,18 @@ def dhash(image):
     return sum((px[y * 17 + x] > px[y * 17 + x + 1]) << (y * 16 + x) for y in range(16) for x in range(16))
 
 
+def cell(sheet, column, row, image, text):
+    x, y = column * CELL_W, row * (CELL_H + 20)
+    sheet.paste(ImageOps.contain(image, (CELL_W - 8, CELL_H - 4)), (x + 4, y + 18))
+    ImageDraw.Draw(sheet).text((x + 6, y + 3), text.encode("ascii", "replace").decode(), fill="red")
+
+
+def differ(a, b):
+    """两个版本哪里差得最多。水印只盖住一块，所以看最差的那一块，不看平均。"""
+    a, b = (list(ImageOps.fit(image.convert("L"), (320, 240), Image.LANCZOS).resize((40, 30), Image.BOX).tobytes()) for image in (a, b))
+    return max(abs(x - y) for x, y in zip(a, b))
+
+
 def main(listing, out):
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -57,32 +73,41 @@ def main(listing, out):
             failed.append(f"{label} {src} {error}")
             continue
         mark = dhash(image)
+        shot = dict(label=label, src=src, data=data, image=image, hash=hashlib.md5(data).digest())
         twin = next((k for k in kept if bin(k["mark"] ^ mark).count("1") <= SAME), None)
-        if twin:
-            twin["also"].append(label)
-            # 留像素多的那张；卡片里已有的不替换
-            if twin["label"] != "have" and image.width * image.height > twin["image"].width * twin["image"].height:
-                twin.update(label=label, src=src, data=data, image=image)
-            continue
-        kept.append(dict(label=label, src=src, data=data, image=image, mark=mark, also=[]))
-    manifest = []
+        if not twin:
+            kept.append(dict(mark=mark, all=[shot]))
+        elif all(v["hash"] != shot["hash"] for v in twin["all"]):
+            twin["all"].append(shot)
+    manifest, versions = [], []
     for n, k in enumerate(kept, 1):
-        name = f"{n:02d}.jpg"
-        (out / name).write_bytes(k["data"])
-        manifest.append(dict(n=n, file=str(out / name), source=k["label"], url=k["src"], size=f"{k['image'].width}x{k['image'].height}", also=k["also"]))
+        # 卡片里已有的排最前，其余像素多的在前
+        k["all"].sort(key=lambda v: (v["label"] != "have", -v["image"].width * v["image"].height))
+        k.update(k["all"][0])
+        shown = []
+        for i, v in enumerate(k["all"]):
+            v["name"] = f"{n:02d}{chr(97 + i) if i else ''}.jpg"
+            (out / v["name"]).write_bytes(v["data"])
+            if all(differ(v["image"], w["image"]) > 12 for w in shown):
+                shown.append(v)
+        if len(shown) > 1:
+            versions.append(shown[:COLS])
+        manifest.append(dict(n=n, versions=[dict(file=str(out / v["name"]), source=v["label"], url=v["src"], size=f"{v['image'].width}x{v['image'].height}") for v in k["all"]]))
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
+    if versions:
+        sheet = Image.new("RGB", (CELL_W * max(map(len, versions)), (CELL_H + 20) * len(versions)), "white")
+        for row, shown in enumerate(versions):
+            for column, v in enumerate(shown):
+                cell(sheet, column, row, v["image"], f"{v['name'][:-4]} {v['label']} {v['image'].width}x{v['image'].height}")
+        sheet.save(out / "versions.png")
     for page in range(0, len(kept), PER_SHEET):
         part = kept[page:page + PER_SHEET]
         rows = -(-len(part) // COLS)
         sheet = Image.new("RGB", (CELL_W * COLS, (CELL_H + 20) * rows), "white")
-        draw = ImageDraw.Draw(sheet)
         for i, k in enumerate(part):
-            x, y = i % COLS * CELL_W, i // COLS * (CELL_H + 20)
-            thumb = ImageOps.contain(k["image"], (CELL_W - 8, CELL_H - 4))
-            sheet.paste(thumb, (x + 4, y + 18))
-            draw.text((x + 6, y + 3), f"{page + i + 1:02d} {k['label'].encode('ascii', 'replace').decode()} {k['image'].width}x{k['image'].height}", fill="red")
+            cell(sheet, i % COLS, i // COLS, k["image"], f"{page + i + 1:02d} {k['label']} {k['image'].width}x{k['image'].height}")
         sheet.save(out / f"sheet{page // PER_SHEET + 1}.png")
-    print(f"共 {len(items)} 张，去重后 {len(kept)} 张，失败 {len(failed)} 张")
+    print(f"共 {len(items)} 张，去重后 {len(kept)} 张，失败 {len(failed)} 张" + (f"；{len(versions)} 张有看得出差别的版本，见 versions.png" if versions else ""))
     for line in failed:
         print("失败：", line)
 

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import * as THREE from "three";
 import { boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, project, roomAt, skipped, slabs, spacePanels, validSpace } from "../lib/housing-space.ts";
 import { defaultFilters, filterRentals, priceRental, readRentals } from "../lib/housing.ts";
-import { mergeListings } from "../scripts/housing-add.mjs";
+import { mergeListings, updateNote } from "../scripts/housing-add.mjs";
 import { faults, finishSpace, loadDraft, saveSpace, solveCameras } from "../scripts/housing-space.mjs";
 import { loadAppModule } from "./helpers/render-tsx.mjs";
 
@@ -221,6 +221,12 @@ test("搭好的房间存成单独的文件，笔记里只记日期；照片对�
   assert.deepEqual(JSON.parse(await readFile(join(folder, "model.json"), "utf8")), space);
   const [row] = readRentals(await readFile(note, "utf8")).listings;
   assert.match(row.space, /^\d{4}-\d\d-\d\d$/);
+  // 几套同时在查，写笔记要排队，谁也不能把谁盖掉。
+  const more = [2, 3, 4, 5, 6].map(n => ({ ...flat, name: `虚构公寓 30${n}`, url: `https://example.org/rooms/30${n}` }));
+  await Promise.all(more.map(entry => updateNote(note, markdown => mergeListings(markdown, [entry], "2025-01-06"))));
+  assert.equal(readRentals(await readFile(note, "utf8")).listings.length, 6);
+  await assert.rejects(updateNote(note, () => { throw new Error("写到一半出错"); }), /写到一半/);
+  await updateNote(note, markdown => ({ markdown }));
 });
 
 test("房间数据只在本机提供，编号以外的写法一律当作没有", async () => {

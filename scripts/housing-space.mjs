@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { HOUSING_PATH, readRentals } from "../lib/housing.ts";
 import { project, validSpace } from "../lib/housing-space.ts";
-import { mergeListings } from "./housing-add.mjs";
+import { mergeListings, updateNote } from "./housing-add.mjs";
 import { VAULT } from "./vault-lib.mjs";
 
 /** 每套一个文件夹，名字是找房页上 # 后面的编号：草稿 draft、调色 gains.json、给页面读的 model.json。看房量了尺寸，改草稿再算一次就行。 */
@@ -190,7 +190,7 @@ export async function saveSpace(rank, space, vault = VAULT) {
   if (wrong.length) throw new Error(`没写入。草稿有缺项，或用了这套房里没有的照片：${wrong.join("、")}`);
   await writeFile(join(vault, SPACES, String(rank), "model.json"), JSON.stringify(space) + "\n");
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
-  await writeFile(note, mergeListings(await readFile(note, "utf8"), [{ url: row.url, space: today }], today).markdown);
+  await updateNote(note, (markdown) => mergeListings(markdown, [{ url: row.url, space: today }], today));
   return row;
 }
 

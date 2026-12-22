@@ -1,0 +1,40 @@
+// 这套房的房间草稿，算完由 scripts/housing-space.mjs 存成旁边的 model.json。
+// 写法见 ObsidianWeb 的 .agents/skills/housing-walk/references/draft.md。
+
+// 照片编号: [文件名, 宽, 高]
+const P = {
+//PHOTOS
+};
+
+// 户型图每米多少像素，怎么得出来的写在这里
+const S = 0;
+// 户型图上量得准的线，直接写数字
+
+// 照片编号、贴在哪间、大概站在哪、大概看向哪、对应点
+const photo = (n, room, from, look, marks, more) => ({ file: P[n][0], size: P[n].slice(1), room, from, look, marks, ...more });
+const box = (room, name, rect, from, to, color) => ({ room, name, rect, from, to, color });
+
+export default {
+  plan: P[1][0], planSize: P[1].slice(1), scale: S,
+  margin: "",
+  // 量不准的数，让照片一起定。名字: [估计值, 允许偏多少]
+  unknown: {
+    H: [2.4, 0.12],
+  },
+  // 先写的先贴
+  photos: [
+  ],
+  start: [0, 0, 0],
+  // k 里是算出来的数
+  layout: (k) => ({
+    ceiling: k.H,
+    rooms: [
+    ],
+    openings: [
+    ],
+    boxes: [
+    ],
+    furniture: [
+    ],
+  }),
+};
