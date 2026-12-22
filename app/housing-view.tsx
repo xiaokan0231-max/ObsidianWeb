@@ -119,9 +119,12 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const checks = [
     ["foreign", ja ? "外国籍可" : "收外籍"],
     ["separate", ja ? "バス・トイレ別" : "浴厕分离"],
+    ["twoRooms", fieldLabel("twoRooms", locale)],
     ["free", ja ? "ネット無料" : "免网费"],
     ["noKey", ja ? "礼金なし" : "免礼金"],
   ] as const;
+  // 光看名字猜不到标准；不影响推荐分也要说清，免得以为没标的就是差。
+  const twoRoomsHint = ja ? "間取り図で確認：扉で仕切れて、どちらにも布団を敷ける。おすすめ度には影響しない" : "看过户型图：两间有门隔开，都铺得下一床被褥。不影响推荐分";
   const openPhoto = (row: Rental, start: number) => setGallery({ row, start });
   function label(key: SortKey) {
     if (key !== "office" && key !== "work" && key !== "friend") return fieldLabel(key, locale);
@@ -240,12 +243,12 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         </select>)}
       {days.length > 1 && <select aria-label={ja ? "見つけた日" : "找到日期"} data-on={filters.found !== ""} value={filters.found} onChange={e => apply({found:e.target.value})}>
         <option value="">{ja ? "見つけた日" : "找到日期"}</option>
-        {days.map(day => <option key={day} value={day}>{dayName(day, locale)}{ja ? "" : "找到"}（{rows.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
+        {days.map(day => <option key={day} value={day}>{dayName(day, locale)}（{rows.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
       </select>}
-      {checks.map(([key, label]) => <button key={key} className="rent-chip" aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>{label}</button>)}
+      {checks.map(([key, label]) => <button key={key} className="rent-chip" title={key === "twoRooms" ? twoRoomsHint : undefined} aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>{label}</button>)}
       {/* 没有筛选时，总数已经写在「全部」旁边。 */}
-      <span className="rent-count" aria-live="polite">{narrowed && <><b>{filtered.length}</b> {ja ? "件" : "套符合"}</>}</span>
-      {narrowed && <button className="rent-reset" onClick={reset}>{ja ? "条件をクリア" : "清除筛选"}</button>}
+      <span className="rent-count" aria-live="polite">{narrowed && <><b>{filtered.length}</b> {ja ? "件" : "套"}</>}</span>
+      {narrowed && <button className="rent-reset" title={ja ? "条件をクリア" : "清除筛选"} onClick={reset}>{ja ? "クリア" : "清除"}</button>}
     </div>
     <div ref={scroll} className="rent-list-scroll" data-layout={layout}>
       {filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}

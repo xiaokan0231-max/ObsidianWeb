@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useUiLocale } from "./ui-locale";
-import { dayName, formatRental, photoName, photoUrl, placeName, yen } from "./housing-fields";
+import { dayName, fieldLabel, formatRental, photoName, photoUrl, placeName, yen } from "./housing-fields";
 import { RentalDialog, SourceLink } from "./housing-dialog";
 import { RentalScoreParts, RouteLink } from "./housing-score";
 import type { Rental, RentalCatalog, RentalPhoto } from "../lib/housing";
@@ -122,7 +122,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
         <p><strong data-over={row.fixed > budget}>{yen(row.fixed)}</strong> {ja ? "/ 月" : "/ 月固定"}</p>
         <span>{ja ? "初期費用" : "签约约"} {yen(row.upfront)}</span>
       </div>
-      <p className="rent-card-facts">{facts.join(" · ")}</p>
+      <p className="rent-card-facts">{facts.join(" · ")}{row.twoRooms && <span>{fieldLabel("twoRooms", locale)}：{row.twoRooms}</span>}</p>
       <dl className="rent-card-conditions">{conditions.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
       {row.merit && <p className="rent-card-merit">{row.merit}</p>}
       {row.verify && <p className="rent-card-verify"><b>{ja ? "要確認" : "先问"}</b>{row.verify}</p>}

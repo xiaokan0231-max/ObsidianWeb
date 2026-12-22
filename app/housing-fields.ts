@@ -21,6 +21,7 @@ const fields = {
   longest: ["较远一程", "長い方", 114, "minutes"], station: ["车站与步行", "最寄り駅", 190],
   walk: ["到最近站", "駅徒歩", 112, "minutes"], address: ["地址", "所在地", 232],
   area: ["面积", "面積", 98, "area"], floor: ["楼层", "階", 86], layout: ["户型", "間取り", 161],
+  twoRooms: ["能分两间睡", "2部屋で寝られる", 230, "long"],
   year: ["建年", "築年", 88], structure: ["结构", "構造", 92], facing: ["朝向", "向き", 90],
   bath: ["浴厕", "風呂・トイレ", 106], desk: ["宽桌摆放", "机の配置", 260, "long"],
   network: ["网络条件", "ネット環境", 184], networkTerms: ["网费依据", "回線料金", 132],
@@ -39,7 +40,7 @@ export const sections = {
   cost: ["fixed", "monthly", "upfront", "average", "total", "areaCost", "rent", "management", "surcharge", "internet",
     "annualNet", "deposit", "keyMoney", "depositMonths", "keyMonths", "broker", "guarantee", "insurance", "signing", "cleaning", "renewal", "feeNotes"],
   commute: ["office", "work", "friend", "longest", "walk", "station", "road", "bicycle", "address", "travelNotes"],
-  living: ["area", "layout", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
+  living: ["area", "layout", "twoRooms", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
   apply: ["entry", "found", "checked", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
   all: ["url", "score", "priority", "merit", "verify"],
 } satisfies Record<string, SortKey[]>;

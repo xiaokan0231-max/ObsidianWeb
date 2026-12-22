@@ -48,12 +48,12 @@
 .rent-picked { gap: 2px; }
 .rent-picked .rent-primary { height: 32px; padding: 0 12px; border-radius: 7px; }
 .rent-picked button + button { width: 26px; height: 32px; font-size: 1.1rem; color: var(--muted); }
-.rent-filters { gap: 6px 8px; margin-bottom: 10px; }
+.rent-filters { gap: 6px; margin-bottom: 10px; }
 .rent-filters select, .rent-sort { height: 32px; padding: 0 6px; font-size: .84375rem; color: var(--text-secondary); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
 .rent-filters select { max-width: 150px; }
 /* 正在起作用的条件要一眼看得出来。 */
 .rent-filters select[data-on="true"], .rent-board .rent-chip[aria-pressed="true"] { color: var(--green); font-weight: 600; border-color: color-mix(in oklab, var(--green) 55%, var(--line)); background: var(--rent-tint); }
-.rent-chip { height: 32px; padding: 0 11px; border-radius: 16px; }
+.rent-chip { height: 32px; padding: 0 9px; border-radius: 16px; }
 .rent-board .rent-chip:hover { color: var(--green); }
 .rent-count { margin-left: auto; color: var(--text-secondary); }
 .rent-count b { font-size: 1rem; color: var(--ink); }
@@ -168,6 +168,7 @@
 .rent-card-price strong { font-size: 1.25rem; font-weight: 660; color: var(--ink); }
 .rent-card-price strong[data-over="true"] { color: var(--danger-strong); }
 .rent-card-facts { font-size: .84375rem; color: var(--text-secondary); }
+.rent-card-facts span { display: block; margin-top: 3px; }
 .rent-card-conditions { display: grid; grid-template-columns: 1fr .85fr 1.25fr; gap: 14px; margin: 0; font-size: .84375rem; line-height: 1.45; }
 .rent-card-conditions dt { font-size: .75rem; color: var(--muted); }
 .rent-card-conditions dd { margin: 0; }

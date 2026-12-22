@@ -124,6 +124,16 @@ test("搜索能找到编号、外籍条件和优缺点；「收外籍」只留�
   assert.deepEqual([show({query:"777"}), show({query:"90041777"})], [[], [42]]);
 });
 
+test("「能分两间睡」只留看过户型图、写了两间大小的，不影响推荐分", () => {
+  const two = "餐厨 6 帖＋洋室 6 帖，有门隔开";
+  const rows = [{layout:"1DK"}, {layout:"1DK", twoRooms:two}].map((change, i) => priceRental({...fixture, ...change, rank:i+1, url:fixture.url + "/" + i}, defaults));
+  const show = f => filterRentals(rows, {...defaultFilters, ...f}, 0, []).map(r => r.rank);
+  assert.deepEqual([show({}), show({twoRooms:true}), show({query:"有门隔开"})], [[1,2], [2], [2]]);
+  assert.equal(rows[1].score, rows[0].score);
+  assert.equal(readRentals(note([{...fixture, twoRooms:two}])).listings[0].twoRooms, two);
+  for (const twoRooms of [true, ""]) assert.throws(() => readRentals(note([{...fixture, twoRooms}])));
+});
+
 const PHOTO = "0123456789abcdef01234567.jpg";
 const photo = (kind, file = PHOTO) => ({ kind, file, source: "https://example.org/photo/" + kind });
 

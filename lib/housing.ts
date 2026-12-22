@@ -22,6 +22,8 @@ type Listing = {
   office?: Journey; found?: string; checked?: string; photos?: RentalPhoto[];
   /** 公式算不出来的明显优缺点，看过资料后人工加减。 */
   scoreNotes?: { text: string; points: number }[];
+  /** 家人来住时能分开睡的两个空间各多大。看过户型图才填：同样写 1DK，餐厨有的铺得下一床，有的只是过道。 */
+  twoRooms?: string;
 };
 export type RentalCatalog = {
   asOf: string; workLabel: string; friendLabel: string; moveIn: string; moveOut: string;
@@ -114,6 +116,7 @@ export function readRentals(markdown: string): RentalCatalog {
       || row.office !== undefined && !journey(row.office) || row.found !== undefined && !validDay(row.found)
       || row.checked !== undefined && typeof row.checked !== "string"
       || row.photos !== undefined && !(Array.isArray(row.photos) && row.photos.every(photo))
+      || row.twoRooms !== undefined && (typeof row.twoRooms !== "string" || !row.twoRooms)
       || row.scoreNotes !== undefined && !(Array.isArray(row.scoreNotes) && row.scoreNotes.every(scoreNote))
       || !Array.isArray(row.evidence) || !row.evidence.every(e => typeof e.label === "string" && validLink(e.href))) {
       throw new Error("房源字段、链接或编号有误");
@@ -221,11 +224,11 @@ export function routeLink(row: Listing, key: "office" | "work" | "friend", catal
 
 export type RentalFilter = {
   query: string; group: "all" | "candidate" | "hold" | "favorite"; cap: "fixed" | "monthly" | "off";
-  found: string; office: number; work: number; friend: number; foreign: boolean; separate: boolean; free: boolean; noKey: boolean;
+  found: string; office: number; work: number; friend: number; foreign: boolean; separate: boolean; twoRooms: boolean; free: boolean; noKey: boolean;
 };
 export const defaultFilters: RentalFilter = {
   query: "", group: "all", cap: "off", found: "", office: 0, work: 0, friend: 0,
-  foreign: false, separate: false, free: false, noKey: false,
+  foreign: false, separate: false, twoRooms: false, free: false, noKey: false,
 };
 export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, stars: string[]) {
   const tokens = f.query.normalize("NFKC").toLowerCase().trim().split(/\s+/);
@@ -236,10 +239,11 @@ export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, s
     if (f.office && !(row.office && row.office.max <= f.office)) return false;
     if (f.work && row.work.max > f.work || f.friend && row.friend.max > f.friend) return false;
     if (f.separate && (!row.bath.includes("分离") || row.bath.includes("待核"))) return false;
+    if (f.twoRooms && !row.twoRooms) return false;
     if (f.foreign && foreignPolicy(row.foreign) !== "open") return false;
     if (f.free && !row.included || f.noKey && row.keyMoney > 0) return false;
     // 卡片上看得到的字都能搜。网址里有长串数字，短词会误中，只有像房源编号那么长时才去比。
-    const search = ["#" + row.rank, row.name, row.address, row.station, row.layout, row.structure, row.bath, row.foreign, row.entry, row.merit, row.verify,
+    const search = ["#" + row.rank, row.name, row.address, row.station, row.layout, row.structure, row.bath, row.foreign, row.entry, row.merit, row.verify, row.twoRooms ?? "",
       ...(row.scoreNotes ?? []).map(note => note.text)].join(" ").normalize("NFKC").toLowerCase();
     return tokens.every(token => search.includes(token) || token.length > 5 && row.url.toLowerCase().includes(token));
   });
