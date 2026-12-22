@@ -104,6 +104,16 @@ export function RentalTrips({ row, catalog }: { row: Rental; catalog: RentalCata
   </dl>;
 }
 
+/** 查过的房子在名字后面放一个放大镜，不写字：列表里要一眼分得出，又不能挤掉房名。没查过的不占位置。 */
+export function SurveyMark({ row }: { row: Rental }) {
+  const { locale } = useUiLocale();
+  if (!row.survey) return null;
+  const label = `${locale === "ja" ? "詳しく調査済み" : "已深入调查"} · ${dayName(row.survey.on, locale)}`;
+  return <span className="rent-surveyed" role="img" aria-label={label} title={label}>
+    <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="5" cy="5" r="3.4"/><path d="m7.6 7.6 3 3"/></svg>
+  </span>;
+}
+
 export function RentalCard({ row, catalog, budget, starred, checked, full, onStar, onCheck, onDetail, onPhoto }: {
   row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean;
   onStar: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void;
@@ -122,7 +132,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
         <button type="button" className="rent-score" data-grade={scoreGrade(row.score)} onClick={onDetail}
           title={ja ? "点数の内訳を見る" : "看分数怎么来的"} aria-label={(ja ? "おすすめ度 " : "推荐分 ") + row.score + " · " + row.name}>{row.score}<small>分</small></button>
         <div>
-          <h3><span>{String(row.rank).padStart(2, "0")}</span> <a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a></h3>
+          <h3><span>{String(row.rank).padStart(2, "0")}</span> <a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a> <SurveyMark row={row} /></h3>
           <p>{row.station}</p>
         </div>
         {row.priority !== "待看" && <span className="rent-priority" data-status={row.status}>{row.priority}</span>}

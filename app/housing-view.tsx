@@ -11,7 +11,7 @@ import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
 import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, groupLabels, placeName, scoreNames, sections, yen, type RentalView } from "./housing-fields";
 import { Assumptions, RentalComparison, SourceLink } from "./housing-dialog";
-import { RentalCard, RentalCover, RentalGallery, scoreGrade } from "./housing-card";
+import { RentalCard, RentalCover, RentalGallery, scoreGrade, SurveyMark } from "./housing-card";
 import { RouteLink } from "./housing-score";
 
 export default function HousingView({ revision }: { revision: number }) {
@@ -276,6 +276,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
             </td>
             <th scope="row" data-field="name">
               <div><a href={row.url} target="_blank" rel="noopener noreferrer" title={row.url}>{row.name}</a>
+                <SurveyMark row={row} />
                 <button className="rent-detail" onClick={() => setDialog(row.url)} aria-label={(ja ? "詳細 " : "详情 ") + row.name}>{ja ? "詳細" : "详情"}</button>
               </div>
               <div><span>{row.station}{row.status !== "candidate" && !columns.includes("priority") && <b className="rent-warning"> · {row.priority}</b>}</span><SourceLink row={row}/></div>

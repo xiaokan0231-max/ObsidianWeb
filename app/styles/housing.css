@@ -128,6 +128,10 @@
 .rent-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.4; }
 .rent-card h3 span { font-weight: 400; color: var(--muted); }
 .rent-card h3 a { color: var(--ink); }
+.rent-surveyed { display: inline-grid; place-items: center; flex: none; width: 19px; height: 19px; border-radius: 50%; background: var(--info); vertical-align: -3px; }
+.rent-surveyed svg { fill: none; stroke: var(--on-fill); stroke-width: 1.7; stroke-linecap: round; }
+/* 表格的房名和「详情」分在两头，图标要跟着房名走。 */
+.rent-table .rent-surveyed { align-self: center; margin-right: auto; }
 .rent-card a:hover, .rent-card footer button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rent-card header p { margin-top: 1px; font-size: .84375rem; color: var(--text-secondary); }
 .rent-card .rent-star { padding: 3px; line-height: 0; }

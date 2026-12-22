@@ -237,7 +237,8 @@ test("深入调查的优点和要留意的事分开列、带出处，不影响�
   const card = row => renderToStaticMarkup(createElement(RentalCard, { row, catalog:readRentals(note([fixture])), budget:80000,
     starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {} }));
   assert.match(card(checked), /已深入调查：优点 1 条，要留意 2 条/);
-  assert.doesNotMatch(card(plain), /深入调查/);
+  assert.match(card(checked), /class="rent-surveyed" role="img" aria-label="已深入调查 · 1 月 4 日"/);
+  assert.doesNotMatch(card(plain), /深入调查|rent-surveyed/);
 });
 
 test("图按类别分组，点封面打开的仍是那一张；补图接在原有的后面，不重复", async () => {
