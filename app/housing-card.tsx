@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useUiLocale } from "./ui-locale";
 import { dayName, formatRental, photoName, photoUrl, placeName, yen } from "./housing-fields";
 import { RentalDialog, SourceLink } from "./housing-dialog";
+import { RentalScoreParts, RouteLink } from "./housing-score";
 import type { Rental, RentalCatalog, RentalPhoto } from "../lib/housing";
 
 /** 图读不到时留一句话，不留破图。 */
@@ -67,6 +68,7 @@ export function RentalGallery({ row, start, onClose }: { row: Rental; start: num
   </RentalDialog>;
 }
 
+export const scoreGrade = (score: number) => score >= 68 ? "high" : score >= 58 ? "middle" : "low";
 const tripScale = 60;
 export function RentalTrips({ row, catalog }: { row: Rental; catalog: RentalCatalog }) {
   const { locale } = useUiLocale();
@@ -76,7 +78,9 @@ export function RentalTrips({ row, catalog }: { row: Rental; catalog: RentalCata
       // 下限实色、上限浅色：同一条尺上一眼看出三处谁近，也看得出估计有多宽。
       return <div key={key} data-reach={!trip ? "none" : trip.min <= 20 ? "near" : trip.min <= 35 ? "fair" : "far"}>
         <dt>{placeName(key, catalog, locale)}</dt>
-        <dd>{trip ? <><strong>{trip.min}–{trip.max}</strong> 分{trip.mode !== "电车" && <small> {trip.mode}</small>}</> : "—"}</dd>
+        <dd>{trip ? <RouteLink row={row} place={key} catalog={catalog} name={placeName(key, catalog, locale)}>
+          <strong>{trip.min}–{trip.max}</strong> 分{trip.mode !== "电车" && <small> {trip.mode}</small>}
+        </RouteLink> : "—"}</dd>
         {trip && <svg aria-hidden="true" viewBox="0 0 100 4" preserveAspectRatio="none">
           <rect width="100" height="4" /><rect width={Math.min(100, trip.max / tripScale * 100)} height="4" /><rect width={Math.min(100, trip.min / tripScale * 100)} height="4" />
         </svg>}
@@ -100,16 +104,19 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
     {row.found && <time className="rent-found" dateTime={row.found}>{dayName(row.found, locale)}{ja ? "に発見" : "找到"}</time>}
     <div className="rent-card-body">
       <header>
+        <button type="button" className="rent-score" data-grade={scoreGrade(row.score)} onClick={onDetail}
+          title={ja ? "点数の内訳を見る" : "看分数怎么来的"} aria-label={(ja ? "おすすめ度 " : "推荐分 ") + row.score + " · " + row.name}>{row.score}<small>分</small></button>
         <div>
           <h3><span>{String(row.rank).padStart(2, "0")}</span> <a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a></h3>
           <p>{row.station}</p>
         </div>
-        <span className="rent-priority" data-status={row.status} data-over={row.fixed > budget}>{row.priority}</span>
+        {row.priority !== "待看" && <span className="rent-priority" data-status={row.status}>{row.priority}</span>}
         <button className="rent-star" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} onClick={onStar}>
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="m10 1.8 2.5 5.1 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/></svg>
         </button>
       </header>
       <RentalTrips row={row} catalog={catalog} />
+      <RentalScoreParts row={row} />
       <div className="rent-card-price">
         <p><strong data-over={row.fixed > budget}>{yen(row.fixed)}</strong> {ja ? "/ 月" : "/ 月固定"}</p>
         <span>{ja ? "初期費用" : "签约约"} {yen(row.upfront)}</span>

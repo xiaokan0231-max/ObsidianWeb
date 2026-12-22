@@ -1,10 +1,10 @@
-import type { Rental, RentalCatalog, RentalPhoto, SortKey } from "../lib/housing.ts";
+import type { Rental, RentalCatalog, RentalPhoto, scoreLimits, SortKey } from "../lib/housing.ts";
 import type { UiLocale } from "../lib/ui-locale.ts";
 
 type Format = "yen" | "minutes" | "trip" | "area" | "months" | "long" | "url";
 const fields = {
-  rank: ["顺序", "順番", 68], name: ["房源 / 车站", "物件 / 駅", 244],
-  priority: ["推荐", "優先度", 102], merit: ["主要取舍", "特徴", 209, "long"], verify: ["先确认什么", "要確認", 248, "long"],
+  rank: ["编号", "番号", 68], name: ["房源 / 车站", "物件 / 駅", 244],
+  score: ["推荐分", "おすすめ度", 88], priority: ["进度", "状況", 102], merit: ["主要取舍", "特徴", 209, "long"], verify: ["先确认什么", "要確認", 248, "long"],
   url: ["房源网址", "募集ページ", 320, "url"],
   fixed: ["固定月费", "月額固定費", 110, "yen"], monthly: ["含网月付", "回線込み", 110, "yen"],
   average: ["两年折月", "月平均", 110, "yen"], upfront: ["签约现金", "初期費用", 121, "yen"],
@@ -35,13 +35,13 @@ const fields = {
 } satisfies Record<SortKey, [string, string, number, Format?]>;
 
 export const sections = {
-  overview: ["fixed", "monthly", "area", "office", "work", "friend", "priority", "merit"],
+  overview: ["score", "fixed", "monthly", "area", "office", "work", "friend", "priority", "merit"],
   cost: ["fixed", "monthly", "upfront", "average", "total", "areaCost", "rent", "management", "surcharge", "internet",
     "annualNet", "deposit", "keyMoney", "depositMonths", "keyMonths", "broker", "guarantee", "insurance", "signing", "cleaning", "renewal", "feeNotes"],
   commute: ["office", "work", "friend", "longest", "walk", "station", "road", "bicycle", "address", "travelNotes"],
   living: ["area", "layout", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
   apply: ["entry", "found", "checked", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
-  all: ["url", "priority", "merit", "verify"],
+  all: ["url", "score", "priority", "merit", "verify"],
 } satisfies Record<string, SortKey[]>;
 
 export type RentalView = keyof typeof sections;
@@ -59,6 +59,10 @@ export function placeName(key: "office" | "work" | "friend", catalog: RentalCata
   if (key === "friend") return locale === "ja" ? "友人宅" : "朋友家";
   return (key === "office" ? catalog.officeLabel : catalog.workLabel)?.split(" · ")[0] || fieldLabel(key, locale).replace(/^到|まで$/g, "");
 }
+/** 推荐分的四项，按占分从多到少。 */
+export const scoreNames: Record<keyof typeof scoreLimits, [string, string]> = {
+  travel: ["交通", "アクセス"], value: ["性价比", "割安感"], access: ["能否租下", "契約しやすさ"], home: ["房子", "部屋"],
+};
 const photoNames: Record<RentalPhoto["kind"], [string, string]> = {
   plan: ["户型图", "間取り図"], room: ["室内", "室内"], kitchen: ["厨房", "キッチン"], bath: ["浴室", "浴室"], exterior: ["外观", "外観"],
 };

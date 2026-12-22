@@ -20,6 +20,8 @@ type Listing = {
   url: string; map: string; evidence: { label: string; href: string }[];
   // 后加的字段都可省略：另一个工具按旧格式补房源时，页面照常显示，只是这几处留空。
   office?: Journey; found?: string; checked?: string; photos?: RentalPhoto[];
+  /** 公式算不出来的明显优缺点，看过资料后人工加减。 */
+  scoreNotes?: { text: string; points: number }[];
 };
 export type RentalCatalog = {
   asOf: string; workLabel: string; friendLabel: string; moveIn: string; moveOut: string;
@@ -27,6 +29,8 @@ export type RentalCatalog = {
   moveInBy?: string;
   /** 刚入职时去的办公地。work 是之后可能长期去的那一处。 */
   officeLabel?: string;
+  /** 三处的地址或坐标，点用时打开谷歌路线。不写就只显示分钟数。 */
+  officeAt?: string; workAt?: string; friendAt?: string;
   defaults: RentalDefaults; listings: Listing[];
 };
 
@@ -43,6 +47,12 @@ function journey(value: Journey) {
 
 function photo(value: RentalPhoto) {
   return value && photoKinds.includes(value.kind) && /^[a-f0-9]{24}\.(png|jpg|gif|webp)$/.test(value.file) && validLink(value.source);
+}
+
+// 单条加减封顶 10 分，免得一句印象盖过通勤和价格。
+function scoreNote(value: { text: string; points: number }) {
+  return value && typeof value.text === "string" && value.text !== "" && Number.isInteger(value.points)
+    && value.points !== 0 && Math.abs(value.points) <= 10;
 }
 
 // 只采信独立的交房日期。区间取最早一天，带“相談”等说明的原文留给人工核实。
@@ -84,7 +94,8 @@ export function readRentals(markdown: string): RentalCatalog {
   const d = catalog.defaults;
   if (!Array.isArray(catalog.listings) || !d || ![d.budget, d.internet, d.brokerPercent, d.guaranteePercent,
     d.insurance, d.renewal].every(amount) || ![catalog.asOf, catalog.workLabel, catalog.friendLabel,
-    catalog.moveIn, catalog.moveOut, catalog.moveInBy ?? "", catalog.officeLabel ?? ""].every(s => typeof s === "string")) throw new Error("找房资料不完整");
+    catalog.moveIn, catalog.moveOut, catalog.moveInBy ?? "", catalog.officeLabel ?? "",
+    catalog.officeAt ?? "", catalog.workAt ?? "", catalog.friendAt ?? ""].every(s => typeof s === "string")) throw new Error("找房资料不完整");
 
   const urls = new Set<string>();
   const ranks = new Set<number>();
@@ -103,6 +114,7 @@ export function readRentals(markdown: string): RentalCatalog {
       || row.office !== undefined && !journey(row.office) || row.found !== undefined && !validDay(row.found)
       || row.checked !== undefined && typeof row.checked !== "string"
       || row.photos !== undefined && !(Array.isArray(row.photos) && row.photos.every(photo))
+      || row.scoreNotes !== undefined && !(Array.isArray(row.scoreNotes) && row.scoreNotes.every(scoreNote))
       || !Array.isArray(row.evidence) || !row.evidence.every(e => typeof e.label === "string" && validLink(e.href))) {
       throw new Error("房源字段、链接或编号有误");
     }
@@ -111,6 +123,36 @@ export function readRentals(markdown: string): RentalCatalog {
   }
   // 在生成收藏、对比和各分组计数前处理。预算只在用户选择上限时生效。
   return { ...catalog, listings: catalog.listings.filter(row => eligible(row, catalog)) };
+}
+
+/** 四项满分合计 100。人工加减另算，最后收在 1 到 100 之间。 */
+export const scoreLimits = { travel: 50, value: 25, access: 15, home: 10 };
+export type RentalScore = Record<keyof typeof scoreLimits | "notes", number>;
+
+/** 到 best 给满分，到 worst 归零，中间按比例。越大越好的项把 best 写得比 worst 大。 */
+function ramp(value: number, best: number, worst: number, points: number) {
+  return points * Math.min(1, Math.max(0, (worst - value) / (worst - best)));
+}
+
+/**
+ * 推荐分只用来排先后，不是客观评价。用时都取上限，与排序同一口径。
+ * 交通占得最多，并单列最远一程：有一处特别远的，要输给三处都中等的。
+ */
+function scoreRental(row: Listing, average: number, budget: number): RentalScore {
+  const near = row.office ?? row.work;
+  const travel = ramp(near.max, 25, 65, 16) + ramp(row.work.max, 25, 60, 11) + ramp(row.friend.max, 15, 55, 13)
+    + ramp(Math.max(near.max, row.work.max, row.friend.max), 35, 60, 10);
+  // 比两年折下来的月成本，不比房租：礼金、保证费和退房费都摊在里面。
+  const value = ramp(average / budget, 0.9, 1.5, 15) + ramp(row.area, 26, 14, 10);
+  const foreign = /未写|没写|要问|冲突/.test(row.foreign) ? 4 : /须|需|仅|限|条件/.test(row.foreign) ? 6 : /可/.test(row.foreign) ? 10 : 4;
+  const entry = /即/.test(row.entry) || !/待|相談|商量|未定/.test(row.entry) ? 5 : 2;
+  const bath = /待核/.test(row.bath) ? 2 : row.bath.startsWith("分离") ? 5 : 0;
+  const build = (/RC/.test(row.structure) ? 1 : 0) + (row.year ? ramp(row.year, 2002, 1975, 2) : 0);
+  const place = (/南/.test(row.facing) ? 1 : 0) + (typeof row.floor === "number" && row.floor >= 3 ? 1 : 0);
+  return {
+    travel: Math.round(travel), value: Math.round(value), access: foreign + entry, home: Math.round(bath + build + place),
+    notes: (row.scoreNotes ?? []).reduce((sum, note) => sum + note.points, 0),
+  };
 }
 
 // 报价 0 表示明确免费。可退押金只占用现金，首月租金已包含在 24 个月里。
@@ -127,16 +169,18 @@ export function priceRental(row: Listing, d: RentalDefaults, override?: number) 
   const setup = keyMoney + broker + guarantee + insurance + row.signing;
   const upfront = fixed + deposit + setup;
   const total = monthly * 24 + setup + renewal + row.cleaning;
+  const average = Math.round(total / 24);
+  const scoring = scoreRental(row, average, d.budget);
   return {
-    ...row, fixed, internet, monthly, deposit, keyMoney, broker, guarantee, insurance, renewal, upfront,
-    total, average: Math.round(total / 24), annualNet: internet * 12, areaCost: Math.round(fixed / row.area),
+    ...row, scoring, score: Math.min(100, Math.max(1, Object.values(scoring).reduce((sum, n) => sum + n, 0))), fixed, internet, monthly, deposit, keyMoney, broker, guarantee, insurance, renewal, upfront,
+    total, average, annualNet: internet * 12, areaCost: Math.round(fixed / row.area),
     longest: Math.max(row.office?.max ?? 0, row.work.max, row.friend.max),
     included: override === undefined ? row.included : override === 0,
     networkTerms: override === undefined ? row.networkTerms : "自填报价",
   };
 }
 export type Rental = ReturnType<typeof priceRental>;
-export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos">;
+export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes">;
 export type RentalSort = { key: SortKey; descending: boolean };
 
 const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
@@ -150,14 +194,22 @@ export function compareRentals(a: Rental, b: Rental, { key, descending }: Rental
     // 出行方式只用于展示，先按时间上限，再按下限比较。
     const x = a[key]!, y = b[key]!;
     delta = x.max - y.max || x.min - y.min;
-  } else if (key === "priority") {
-    delta = a.rank - b.rank;
   } else {
     const x = a[key], y = b[key];
     if (key === "floor" && typeof x !== typeof y) return typeof x === "number" ? -1 : 1;
     delta = typeof x === "number" && typeof y === "number" ? x - y : collator.compare(String(x), String(y));
   }
-  return (descending ? -delta : delta) || a.rank - b.rank;
+  // 同一天找到的有十几套，按推荐分排开。
+  return (descending ? -delta : delta) || key === "found" && b.score - a.score || a.rank - b.rank;
+}
+
+const travelModes: Record<string, string> = { 电车: "transit", 步行: "walking", 骑车: "bicycling" };
+/** 谷歌地图路线：从这套房到三处之一，方式与页面上写的一致。 */
+export function routeLink(row: Listing, key: "office" | "work" | "friend", catalog: RentalCatalog) {
+  const trip = row[key], destination = catalog[`${key}At`];
+  if (!trip || !destination) return;
+  const query = new URLSearchParams({ api: "1", origin: row.address, destination, travelmode: travelModes[trip.mode] ?? "transit" });
+  return "https://www.google.com/maps/dir/?" + query;
 }
 
 export type RentalFilter = {

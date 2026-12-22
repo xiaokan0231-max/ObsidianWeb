@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { appViewFromPathname, appViewHref } from "../app/app-route.ts";
 import { NAVIGATION, getPageCommands } from "../app/navigation.ts";
 import { allColumns } from "../app/housing-fields.ts";
-import { compareRentals, defaultFilters, filterRentals, priceRental, readRentals } from "../lib/housing.ts";
+import { compareRentals, defaultFilters, filterRentals, priceRental, readRentals, routeLink, scoreLimits } from "../lib/housing.ts";
 import { mergeListings } from "../scripts/housing-add.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -135,6 +135,43 @@ test("近期办公地、找到日期和图片都可省略；填了就要合格�
   assert.deepEqual(rows.map(r => r.longest), [18,39,19]);
 });
 
+test("推荐分：三处都方便、便宜、写明收外籍的分高，明显缺点会扣，始终在 1 到 100 之间", () => {
+  const near = { office:{mode:"电车",min:10,max:20}, work:{mode:"电车",min:10,max:20}, friend:{mode:"步行",min:4,max:8} };
+  const best = { ...near, foreign:"外籍可", entry:"可即住", area:30, rent:60000, structure:"RC", year:2010, floor:3 };
+  const rate = change => priceRental({...fixture, ...change}, defaults);
+  assert.equal(Object.values(scoreLimits).reduce((sum, n) => sum + n, 0), 100);
+  assert.equal(rate(best).score, 100);
+  assert.equal(rate({...best, scoreNotes:[{text:"免押金", points:5}]}).score, 100);
+  assert.deepEqual(rate(best).scoring, {...scoreLimits, notes:0});
+  const far = {mode:"电车",min:60,max:70};
+  const worst = { office:far, work:far, friend:far, area:10, rent:200000, bath:"一体", facing:"北", year:1960, entry:"相談" };
+  assert.equal(rate({...worst, scoreNotes:[{text:"临大路", points:-10}]}).score, 1);
+  // 三处平均用时一样，有一处特别远的要输。
+  const trip = max => ({mode:"电车", min:max - 9, max});
+  assert.ok(rate({office:trip(35), work:trip(35), friend:trip(35)}).scoring.travel > rate({office:trip(25), work:trip(25), friend:trip(55)}).scoring.travel);
+  const access = foreign => rate({foreign, entry:"可即住"}).scoring.access;
+  assert.deepEqual(["外籍可谈（图纸写明）", "外籍可，联系人须日本籍", "未写明，要问", "外籍标签与图冲突"].map(access), [15,11,9,9]);
+  for (const scoreNotes of [[{text:"", points:3}], [{text:"吵", points:-11}], [{text:"吵", points:"-3"}], [{text:"平", points:0}], "吵"]) {
+    assert.throws(() => readRentals(note([{...fixture, scoreNotes}])), JSON.stringify(scoreNotes));
+  }
+  // 同一天找到的按分数排，不同天的仍以日期为先。
+  const rows = [{found:"2025-01-03"}, {found:"2025-01-03", ...best}, {found:"2025-01-02", ...best}]
+    .map((change, i) => rate({...change, rank:i+1, url:fixture.url + "/" + i}));
+  const order = key => [...rows].sort((a, b) => compareRentals(a, b, {key, descending:true})).map(r => r.rank);
+  assert.deepEqual([order("found"), order("score")], [[2,1,3], [2,3,1]]);
+});
+
+test("点用时打开谷歌路线，方式跟着页面走；没写目的地就不给链接", () => {
+  const catalog = { officeAt:"测试大楼", friendAt:"35.1,139.2" };
+  const row = {...fixture, office:{mode:"电车",min:10,max:19}, friend:{mode:"骑车",min:8,max:12}};
+  const read = key => { const url = new URL(routeLink(row, key, catalog)); return [url.origin + url.pathname, ...["origin","destination","travelmode"].map(k => url.searchParams.get(k))]; };
+  assert.deepEqual(read("office"), ["https://www.google.com/maps/dir/", "测试街", "测试大楼", "transit"]);
+  assert.deepEqual(read("friend").slice(2), ["35.1,139.2", "bicycling"]);
+  assert.equal(routeLink(row, "work", catalog), undefined);
+  assert.equal(routeLink({...row, office:undefined}, "office", catalog), undefined);
+  assert.throws(() => readRentals(note([fixture], {officeAt:3})));
+});
+
 test("加房源只需几项必填，自动编号记日期；同一网址是更新，漏项不写入", () => {
   const start = "---\nupdated: 2025-01-01\n---\n说明 $1 保留\n" + note([{...fixture, rank:7}]) + "\n文末\n";
   const extra = { name:"虚构公寓 301", address:"测试街 3", station:"测试站3分", walk:3, area:22, rent:80000, url:"https://example.org/rooms/301",
@@ -164,6 +201,7 @@ test("卡片写明哪天找到、到三处要多久，配户型图和一张实�
   assert.match(full, /1 月 4 日 仍在募集/);
   assert.match(full, /东站<\/dt><dd><strong>12–21<\/strong>[^]*西站<\/dt><dd><strong>9–18<\/strong>[^]*朋友家<\/dt><dd><strong>6–11<\/strong> 分<small> 步行/);
   assert.deepEqual([...full.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]), ["jpg","webp"].map(type => "/api/housing/photo?image=" + PHOTO.replace("jpg", type)));
+  assert.match(html({scoreNotes:[{text:"洗衣机在阳台", points:-2}]}), /推荐分 \d+ · 测试公寓 2[^]*交通<\/dt>[^]*<b>−2<\/b> 洗衣机在阳台/);
   assert.match(html({photos:[photo("exterior")]}), /data-count="1"/);
   assert.match(html({photos:undefined}), /没有找到图片/);
 });

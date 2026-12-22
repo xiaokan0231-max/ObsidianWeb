@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
 import { details, formatRental, groupLabels, sections, yen } from "./housing-fields";
+import { RentalScoreParts, RouteLink } from "./housing-score";
 import type { Rental, RentalCatalog, RentalDefaults, SortKey } from "../lib/housing";
 
 export function SourceLink({ row }: { row: Rental }) {
@@ -58,7 +59,7 @@ export function Assumptions({ catalog, settings, onSave, onClose }: {
         <label key={key}>{label}<input type="number" name={key} min={key === "budget" ? 1 : 0} max={key.endsWith("Percent") ? 500 : 9999999} step={key.endsWith("Percent") ? 0.1 : 1} required defaultValue={draft[key]} /></label>)}</div>
       <p>{ja ? "家賃・管理費・固定費の合計に回線料金を加えて月額を計算。物件別の提示額を優先し、保証料の基準は家賃と管理費の合計です。" : "固定月费含房租、管理费和每月附加费。含网月付再加网费。首保按房租加管理费估算，有单独报价时以该房源为准。"}</p>
       <p>{ja ? "初期費用は初月固定費と敷金を含みます。2年総額は24か月分と契約・退去費用を合算。返還予定の敷金、引越し、光熱費、未提示の費用は除外します。" : "签约现金含首月固定费用和押金。两年总成本计 24 个月含网月付、签约费用、次年保证费和已知退房费。假定押金可退，未计搬家、水电、重叠房租及未报价费用。"}</p>
-      <p>{ja ? "設定はこのブラウザに保存します。おすすめ順は変わりません。" : "设置保存在当前浏览器。费用变动后按新金额排序，原推荐顺序保留。"}</p>
+      <p>{ja ? "設定はこのブラウザに保存します。おすすめ度の割安感も計算し直します。" : "设置保存在当前浏览器。费用变动后按新金额排序，推荐分里的性价比也会重算。"}</p>
       <footer>
         <button type="button" onClick={event => { event.currentTarget.form?.reset(); setDraft(catalog.defaults); }}>{ja ? "初期値に戻す" : "恢复默认"}</button>
         <button className="rent-primary" type="submit">{ja ? "反映する" : "应用设置"}</button>
@@ -67,15 +68,15 @@ export function Assumptions({ catalog, settings, onSave, onClose }: {
   </RentalDialog>;
 }
 
-export function RentalComparison({ rows, onClose, quotes, onQuote, label, cover }: {
-  rows: Rental[]; onClose: () => void; quotes: Record<string, number>; onQuote: (url: string, amount?: number) => void;
+export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, label, cover }: {
+  rows: Rental[]; catalog: RentalCatalog; onClose: () => void; quotes: Record<string, number>; onQuote: (url: string, amount?: number) => void;
   label: (key: SortKey) => string; cover: (row: Rental) => ReactNode;
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
   const [different, setDifferent] = useState(false);
   const single = rows.length === 1;
-  const summary: SortKey[] = ["priority", "merit", "verify", "fixed", "monthly", "average", "office", "work", "friend", "area", "entry", "found", "checked"];
+  const summary: SortKey[] = ["score", "priority", "merit", "verify", "fixed", "monthly", "average", "office", "work", "friend", "area", "entry", "found", "checked"];
   const columnGroups = ["overview" as const, ...details].map(key => ({
     key, items: (key === "overview" ? summary : sections[key].filter(k => !summary.includes(k)))
       .filter(field => !different || new Set(rows.map(row => formatRental(row, field, locale))).size > 1),
@@ -99,10 +100,14 @@ export function RentalComparison({ rows, onClose, quotes, onQuote, label, cover 
               return v === undefined ? NaN : typeof v === "object" ? v.max : Number(v);
             });
             const known = values.filter(v => !Number.isNaN(v));
-            const best = key === "area" ? Math.max(...known) : Math.min(...known);
+            const largest = key === "area" || key === "score";
+            const best = largest ? Math.max(...known) : Math.min(...known);
             return <tr key={key}><th scope="row">{label(key)}</th>
-              {rows.map((row, i) => <td key={row.url} className={!single && (lower || key === "area") && values[i] === best && known.some(v => v !== best) ? "rent-best" : undefined}>
-                {formatRental(row, key, locale)}
+              {rows.map((row, i) => <td key={row.url} className={!single && (lower || largest) && values[i] === best && known.some(v => v !== best) ? "rent-best" : undefined}>
+                {key === "score" ? <><strong>{row.score} 分</strong><RentalScoreParts row={row} /></>
+                  : key === "office" || key === "work" || key === "friend"
+                    ? <RouteLink row={row} place={key} catalog={catalog} name={label(key).replace(/^到|まで$/g, "")}>{formatRental(row, key, locale)}</RouteLink>
+                    : formatRental(row, key, locale)}
               </td>)}
             </tr>;
           })}

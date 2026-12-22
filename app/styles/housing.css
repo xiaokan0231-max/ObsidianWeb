@@ -143,6 +143,26 @@
 .rent-trips rect { fill: var(--line-soft); }
 .rent-trips rect + rect { fill: color-mix(in oklab, var(--reach) 38%, var(--line-soft)); }
 .rent-trips rect + rect + rect { fill: var(--reach); }
+.rent-route { color: inherit; text-decoration: underline dotted var(--line-strong); text-underline-offset: 4px; }
+.rent-board a.rent-route:hover { color: var(--info); text-decoration: underline; }
+.rent-score { --grade: var(--text-secondary); color: var(--grade); }
+.rent-score[data-grade="high"] { --grade: var(--green); }
+.rent-score[data-grade="low"] { --grade: var(--warning-strong); }
+.rent-card .rent-score { flex: none; min-width: 58px; padding: 5px 8px 6px; border-radius: 8px; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--grade); background: color-mix(in oklab, var(--grade) 11%, var(--surface-raised-solid)); }
+.rent-card .rent-score small { margin-left: 2px; font-size: .75rem; font-weight: 500; }
+.rent-card .rent-score:hover { background: color-mix(in oklab, var(--grade) 19%, var(--surface-raised-solid)); }
+.rent-score-parts dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; font-size: .75rem; }
+.rent-score-parts dl > div { display: grid; grid-template-columns: 1fr auto; gap: 1px 4px; }
+.rent-score-parts dt { color: var(--muted); white-space: nowrap; }
+.rent-score-parts dd { margin: 0; color: var(--muted); }
+.rent-score-parts dd b { font-weight: 620; color: var(--ink); }
+.rent-score-parts svg { grid-column: 1 / -1; display: block; width: 100%; height: 3px; border-radius: 2px; }
+.rent-score-parts rect { fill: var(--line-soft); }
+.rent-score-parts rect + rect { fill: color-mix(in oklab, var(--green) 62%, var(--line-soft)); }
+.rent-score-parts ul { display: flex; flex-wrap: wrap; gap: 5px 6px; margin: 9px 0 0; padding: 0; list-style: none; }
+.rent-score-parts li { padding: 1px 8px; border-radius: 5px; font-size: .8125rem; line-height: 1.6; color: var(--warning-strong); background: var(--warning-wash); }
+.rent-score-parts li[data-good="true"] { color: var(--green); background: var(--success-wash); }
+.rent-compare .rent-score-parts { max-width: 420px; margin-top: 6px; }
 .rent-card-price { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 11px; border-top: 1px solid var(--line-soft); font-size: .8125rem; color: var(--text-secondary); }
 .rent-card-price strong { font-size: 1.25rem; font-weight: 660; color: var(--ink); }
 .rent-card-price strong[data-over="true"] { color: var(--danger-strong); }
