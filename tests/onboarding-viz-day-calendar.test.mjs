@@ -308,7 +308,8 @@ test("「现在 HH:MM」放在轴下面自己的一行：不和刻度字同一�
   assert.deepEqual(rows.slice(-2), ["var(--ob-day-axis)", "var(--ob-day-nowrow)"]);
   assert.match(html, /class="ob-day-plot ob-day-axis" aria-hidden="true" style="grid-row:5"/);
   // 「现在」线从第一条泳道画到时刻牌那一行（跨过轴），牌子在线的底端。
-  assert.match(html, /class="ob-day-plot ob-day-now-layer" aria-hidden="true" style="grid-row:2 \/ 7"><span class="ob-day-now"[^>]*><span class="ob-day-now-label">现在 \d{2}:\d{2}<\/span>/);
+  // 这里取的是真实时刻，上午 10 点前小时只有一位。
+  assert.match(html, /class="ob-day-plot ob-day-now-layer" aria-hidden="true" style="grid-row:2 \/ 7"><span class="ob-day-now"[^>]*><span class="ob-day-now-label">现在 \d{1,2}:\d{2}<\/span>/);
 
   // 样式：牌子贴着那一行的底，行高放得下牌子；刻度字垫底色叠在「现在」线上面，线从字后面穿过。
   const css = readFileSync(new URL("../app/styles/onboarding-viz-day.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
