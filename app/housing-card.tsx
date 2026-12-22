@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useUiLocale } from "./ui-locale";
 import { dayName, fieldLabel, formatRental, photoName, photoUrl, placeName, yen } from "./housing-fields";
 import { RentalDialog, SourceLink } from "./housing-dialog";
 import { RentalScoreParts, RouteLink } from "./housing-score";
-import type { Rental, RentalCatalog, RentalPhoto } from "../lib/housing";
+import { photoKinds, type Rental, type RentalCatalog, type RentalPhoto } from "../lib/housing";
 
 /** 图读不到时留一句话，不留破图。 */
 function Picture({ photo, alt, lazy = true }: { photo: RentalPhoto; alt: string; lazy?: boolean }) {
@@ -43,8 +43,10 @@ export function RentalCover({ row, onOpen }: { row: Rental; onOpen: (row: Rental
 export function RentalGallery({ row, start, onClose }: { row: Rental; start: number; onClose: () => void }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
-  const photos = row.photos ?? [];
-  const [index, setIndex] = useState(start);
+  // 按类别排，左右键的顺序才和分组后的缩略图一致。
+  const photos = photoKinds.flatMap(kind => row.photos?.filter(p => p.kind === kind) ?? []);
+  const [index, setIndex] = useState(() => photos.indexOf(row.photos![start]));
+  const thumbs = useRef<HTMLElement>(null);
   const move = (step: number) => setIndex(i => (i + step + photos.length) % photos.length);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -54,15 +56,27 @@ export function RentalGallery({ row, start, onClose }: { row: Rental; start: num
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  useEffect(() => { thumbs.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" }); }, [index]);
   const photo = photos[index];
-  return <RentalDialog title={`${row.name} · ${photoName(photo.kind, locale)}`} compact onClose={onClose}
+  // 图多时缩略图放到右侧单独滚动，堆在下面会把大图挤没。
+  const many = photos.length > 12;
+  return <RentalDialog title={`${row.name} · ${photoName(photo.kind, locale)}`} compact={!many} onClose={onClose}
     tools={<a href={photo.source} target="_blank" rel="noopener noreferrer">{ja ? "元画像" : "原图"} ↗</a>}>
-    <div className="rent-gallery">
-      <figure data-kind={photo.kind}><Picture key={photo.file} photo={photo} alt={photoName(photo.kind, locale)} lazy={false} /></figure>
-      {photos.length > 1 && <nav aria-label={ja ? "画像一覧" : "全部图片"}>
-        {photos.map((p, i) => <button type="button" key={p.file} aria-current={i === index} onClick={() => setIndex(i)}>
-          <Picture photo={p} alt="" /><span>{photoName(p.kind, locale)}</span>
-        </button>)}
+    <div className="rent-gallery" data-many={many}>
+      <figure data-kind={photo.kind}>
+        <Picture key={photo.file} photo={photo} alt={photoName(photo.kind, locale)} lazy={false} />
+        {photo.note && <figcaption>{photo.note}</figcaption>}
+      </figure>
+      {photos.length > 1 && <nav ref={thumbs} aria-label={ja ? "画像一覧" : "全部图片"}>
+        {photoKinds.map(kind => {
+          const group = photos.filter(p => p.kind === kind);
+          return group.length > 0 && <section key={kind}>
+            <h3>{photoName(kind, locale)} <span>{group.length}</span></h3>
+            {group.map(p => <button type="button" key={p.file} aria-current={p === photo} title={p.note} onClick={() => setIndex(photos.indexOf(p))}>
+              <Picture photo={p} alt={photoName(kind, locale)} />
+            </button>)}
+          </section>;
+        })}
       </nav>}
     </div>
   </RentalDialog>;
@@ -125,6 +139,9 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
       <p className="rent-card-facts">{facts.join(" · ")}{row.twoRooms && <span>{fieldLabel("twoRooms", locale)}：{row.twoRooms}</span>}</p>
       <dl className="rent-card-conditions">{conditions.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
       {row.merit && <p className="rent-card-merit">{row.merit}</p>}
+      {row.survey && <button type="button" className="rent-card-survey" onClick={onDetail}>
+        {ja ? `詳しく調査済み：良い点 ${row.survey.good.length}、注意点 ${row.survey.bad.length}` : `已深入调查：优点 ${row.survey.good.length} 条，要留意 ${row.survey.bad.length} 条`}
+      </button>}
       {row.verify && <p className="rent-card-verify"><b>{ja ? "要確認" : "先问"}</b>{row.verify}</p>}
       <footer>
         {row.checked && <p>{row.checked.replace(/^\d{4}-\d{2}-\d{2}/, day => dayName(day, locale))}</p>}

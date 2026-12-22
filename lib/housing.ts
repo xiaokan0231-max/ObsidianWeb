@@ -2,8 +2,13 @@
 export const HOUSING_PATH = "80_AI分析/_找房.md";
 
 export type Journey = { mode: string; min: number; max: number };
-export const photoKinds = ["plan", "room", "kitchen", "bath", "exterior"] as const;
-export type RentalPhoto = { kind: (typeof photoKinds)[number]; file: string; source: string };
+/** 顺序就是看图时的先后。 */
+export const photoKinds = ["plan", "room", "kitchen", "bath", "storage", "fitting", "balcony", "exterior", "common"] as const;
+/** note 写图上看不出来的事，例如拍的是同楼另一间。 */
+export type RentalPhoto = { kind: (typeof photoKinds)[number]; file: string; source: string; note?: string };
+type Finding = { text: string; href?: string };
+/** 深入调查的结果：哪天查的，查到哪些优点和要留意的事，能给出处的带链接。 */
+export type RentalSurvey = { on: string; good: Finding[]; bad: Finding[] };
 export type RentalDefaults = {
   budget: number; internet: number; brokerPercent: number;
   guaranteePercent: number; insurance: number; renewal: number;
@@ -24,6 +29,7 @@ type Listing = {
   scoreNotes?: { text: string; points: number }[];
   /** 家人来住时能分开睡的两个空间各多大。看过户型图才填：同样写 1DK，餐厨有的铺得下一床，有的只是过道。 */
   twoRooms?: string;
+  survey?: RentalSurvey;
 };
 export type RentalCatalog = {
   asOf: string; workLabel: string; friendLabel: string; moveIn: string; moveOut: string;
@@ -48,7 +54,13 @@ function journey(value: Journey) {
 }
 
 function photo(value: RentalPhoto) {
-  return value && photoKinds.includes(value.kind) && /^[a-f0-9]{24}\.(png|jpg|gif|webp)$/.test(value.file) && validLink(value.source);
+  return value && photoKinds.includes(value.kind) && /^[a-f0-9]{24}\.(png|jpg|gif|webp)$/.test(value.file) && validLink(value.source)
+    && (value.note === undefined || typeof value.note === "string" && value.note !== "");
+}
+
+function survey(value: RentalSurvey) {
+  return value && typeof value.on === "string" && validDay(value.on) && [value.good, value.bad].every(list => Array.isArray(list)
+    && list.every(f => f && typeof f.text === "string" && f.text !== "" && (f.href === undefined || validLink(f.href))));
 }
 
 // 单条加减封顶 10 分，免得一句印象盖过通勤和价格。
@@ -117,6 +129,7 @@ export function readRentals(markdown: string): RentalCatalog {
       || row.checked !== undefined && typeof row.checked !== "string"
       || row.photos !== undefined && !(Array.isArray(row.photos) && row.photos.every(photo))
       || row.twoRooms !== undefined && (typeof row.twoRooms !== "string" || !row.twoRooms)
+      || row.survey !== undefined && !survey(row.survey)
       || row.scoreNotes !== undefined && !(Array.isArray(row.scoreNotes) && row.scoreNotes.every(scoreNote))
       || !Array.isArray(row.evidence) || !row.evidence.every(e => typeof e.label === "string" && validLink(e.href))) {
       throw new Error("房源字段、链接或编号有误");
@@ -190,7 +203,7 @@ export function priceRental(row: Listing, d: RentalDefaults, override?: number) 
   };
 }
 export type Rental = ReturnType<typeof priceRental>;
-export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes">;
+export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey">;
 export type RentalSort = { key: SortKey; descending: boolean };
 
 const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });

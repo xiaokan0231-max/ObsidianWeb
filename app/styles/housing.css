@@ -173,6 +173,8 @@
 .rent-card-conditions dt { font-size: .75rem; color: var(--muted); }
 .rent-card-conditions dd { margin: 0; }
 .rent-card-merit { font-size: .90625rem; line-height: 1.6; }
+.rent-card .rent-card-survey { justify-self: start; align-self: flex-start; padding: 0; font-size: .84375rem; color: var(--info); }
+.rent-card .rent-card-survey:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rent-card-verify { font-size: .84375rem; line-height: 1.6; color: var(--text-secondary); }
 .rent-card-verify b { margin-right: 7px; font-weight: 600; color: var(--warning-strong); }
 .rent-card footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: .8125rem; }
@@ -184,12 +186,23 @@
 .rent-gallery { display: flex; flex-direction: column; min-height: 0; }
 .rent-gallery figure { display: grid; place-items: center; height: min(62dvh, 620px); margin: 0; padding: 12px; background: var(--surface-sunken); }
 .rent-gallery figure img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; height: 100%; }
-/* 图多时换行，不压窄：压窄后看不清是哪张，图名也会竖过来。 */
-.rent-gallery nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); }
+.rent-gallery figure:has(figcaption) { grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+.rent-gallery figcaption { font-size: .84375rem; line-height: 1.5; color: var(--text-secondary); }
+/* 图多时换行，不压窄：压窄后看不清是哪张。 */
+.rent-gallery nav { display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 11px 16px; border-top: 1px solid var(--line); }
+.rent-gallery nav section { display: flex; flex-wrap: wrap; align-content: start; gap: 6px; }
+.rent-gallery nav h3 { flex-basis: 100%; margin: 0; font-size: .78rem; font-weight: 600; }
+.rent-gallery nav h3 span { font-weight: 400; color: var(--muted); }
 .rent-gallery nav button { flex: none; width: 81px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; font-size: .78rem; overflow: hidden; }
 .rent-gallery nav button[aria-current="true"] { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
 .rent-gallery nav img { display: block; width: 100%; height: 50px; object-fit: cover; border-radius: 3px; background: #fff; }
-.rent-gallery nav span { display: block; padding-top: 2px; }
+.rent-gallery[data-many="true"] { flex-direction: row; }
+.rent-gallery[data-many="true"] figure { flex: 1; min-width: 0; height: min(78dvh, 860px); }
+.rent-gallery[data-many="true"] nav { flex: none; flex-direction: column; flex-wrap: nowrap; width: 302px; height: min(78dvh, 860px); overflow-y: auto; border-top: 0; border-left: 1px solid var(--line); }
+.rent-findings { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rent-findings li { padding-left: 11px; border-left: 3px solid var(--warning); }
+.rent-findings[data-side="good"] li { border-color: var(--green); }
+.rent-findings a { font-size: .8125rem; white-space: nowrap; }
 .rent-compare .rent-cover { height: 150px; margin-bottom: 9px; border-radius: 6px; overflow: hidden; }
 
 .rent-foot { justify-content: space-between; padding: 10px 46px 0 0; font-size: .78rem; color: var(--muted); }

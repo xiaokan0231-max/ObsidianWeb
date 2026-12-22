@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
-import { details, formatRental, groupLabels, sections, yen } from "./housing-fields";
+import { dayName, details, formatRental, groupLabels, sections, yen } from "./housing-fields";
 import { RentalScoreParts, RouteLink } from "./housing-score";
 import type { Rental, RentalCatalog, RentalDefaults, SortKey } from "../lib/housing";
 
@@ -91,6 +91,15 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
             <strong>{String(r.rank).padStart(2, "0")} · {single ? r.station : r.name}</strong>
             <SourceLink row={r} /><a href={r.map} target="_blank" rel="noopener noreferrer">{ja ? "地図" : "地图"} ↗</a>
           </th>)}</tr></thead>
+        {rows.some(r => r.survey) && <tbody>
+          <tr className="rent-group"><th scope="rowgroup" colSpan={rows.length + 1}>{ja ? "詳しい調査" : "深入调查"}{single && ` · ${dayName(rows[0].survey!.on, locale)}`}</th></tr>
+          {(["good", "bad"] as const).map(side => <tr key={side}>
+            <th scope="row">{side === "good" ? ja ? "良い点" : "优点" : ja ? "注意点" : "要留意"}</th>
+            {rows.map(r => <td key={r.url}>{r.survey?.[side].length ? <ul className="rent-findings" data-side={side}>
+              {r.survey[side].map(f => <li key={f.text}>{f.text}{f.href && <> <a href={f.href} target="_blank" rel="noopener noreferrer">{ja ? "出典" : "出处"} ↗</a></>}</li>)}
+            </ul> : "—"}</td>)}
+          </tr>)}
+        </tbody>}
         {columnGroups.map(group => group.items.length > 0 && <tbody key={group.key}>
           <tr className="rent-group"><th scope="rowgroup" colSpan={rows.length + 1}>{groupLabels[group.key][ja ? 1 : 0]}</th></tr>
           {group.items.map(key => {

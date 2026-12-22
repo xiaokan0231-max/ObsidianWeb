@@ -65,7 +65,8 @@ export const scoreNames: Record<keyof typeof scoreLimits, [string, string]> = {
   travel: ["交通", "アクセス"], value: ["性价比", "割安感"], access: ["能否租下", "契約しやすさ"], home: ["房子", "部屋"],
 };
 const photoNames: Record<RentalPhoto["kind"], [string, string]> = {
-  plan: ["户型图", "間取り図"], room: ["室内", "室内"], kitchen: ["厨房", "キッチン"], bath: ["浴室", "浴室"], exterior: ["外观", "外観"],
+  plan: ["户型图", "間取り図"], room: ["室内", "室内"], kitchen: ["厨房", "キッチン"], bath: ["浴室", "浴室"],
+  storage: ["玄关收纳", "玄関・収納"], fitting: ["设备", "設備"], balcony: ["阳台风景", "眺望"], exterior: ["外观", "外観"], common: ["楼内周边", "共用部・周辺"],
 };
 export const photoName = (kind: RentalPhoto["kind"], locale: UiLocale) => photoNames[kind][locale === "ja" ? 1 : 0];
 export const photoUrl = (photo: RentalPhoto) => "/api/housing/photo?image=" + photo.file;

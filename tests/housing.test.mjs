@@ -140,7 +140,7 @@ const photo = (kind, file = PHOTO) => ({ kind, file, source: "https://example.or
 test("近期办公地、找到日期和图片都可省略；填了就要合格，没记录的排在最后", () => {
   assert.equal(readRentals(note([fixture])).listings.length, 1);
   for (const change of [{office:{mode:"电车",min:9,max:3}}, {found:"12月1日"}, {checked:3}, {photos:[photo("garden")]},
-    {photos:[photo("plan", "../secret.jpg")]}, {photos:[{...photo("plan"), source:"http://example.org/a"}]}]) {
+    {photos:[photo("plan", "../secret.jpg")]}, {photos:[{...photo("plan"), source:"http://example.org/a"}]}, {photos:[{...photo("plan"), note:""}]}]) {
     assert.throws(() => readRentals(note([{...fixture, ...change}])), JSON.stringify(change));
   }
   const rows = [{}, {office:{mode:"电车",min:30,max:39},found:"2025-01-01"}, {office:{mode:"电车",min:10,max:19},found:"2025-01-03"}]
@@ -224,6 +224,35 @@ test("卡片写明哪天找到、到三处要多久，配户型图和一张实�
   assert.match(html({scoreNotes:[{text:"洗衣机在阳台", points:-2}]}), /推荐分 \d+ · 测试公寓 2[^]*交通<\/dt>[^]*<b>−2<\/b> 洗衣机在阳台/);
   assert.match(html({photos:[photo("exterior")]}), /data-count="1"/);
   assert.match(html({photos:undefined}), /没有找到图片/);
+});
+
+test("深入调查的优点和要留意的事分开列、带出处，不影响推荐分；没查过的不显示", async () => {
+  const survey = { on:"2025-01-04", good:[{text:"超市就在隔壁"}], bad:[{text:"楼下是修车店", href:"https://example.org/shop"}, {text:"没有电梯"}] };
+  const [checked, plain] = [{survey}, {}].map(change => priceRental({...readRentals(note([{...fixture, ...change}])).listings[0]}, defaults));
+  assert.equal(checked.score, plain.score);
+  for (const change of [{on:"1月4日"}, {good:undefined}, {bad:[{text:""}]}, {bad:[{text:"吵", href:"http://example.org"}]}]) {
+    assert.throws(() => readRentals(note([{...fixture, survey:{...survey, ...change}}])), JSON.stringify(change));
+  }
+  const { RentalCard } = await loadAppModule("app/housing-card.tsx");
+  const card = row => renderToStaticMarkup(createElement(RentalCard, { row, catalog:readRentals(note([fixture])), budget:80000,
+    starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {} }));
+  assert.match(card(checked), /已深入调查：优点 1 条，要留意 2 条/);
+  assert.doesNotMatch(card(plain), /深入调查/);
+});
+
+test("图按类别分组，点封面打开的仍是那一张；补图接在原有的后面，不重复", async () => {
+  const file = n => String(n).repeat(24) + ".jpg";
+  const photos = [photo("exterior", file(1)), {...photo("room", file(2)), note:"同楼另一间"}, photo("plan", file(3)), photo("room", file(4))];
+  const { RentalGallery } = await loadAppModule("app/housing-card.tsx");
+  const html = (list, start) => renderToStaticMarkup(createElement(RentalGallery, { row:priceRental({...fixture, photos:list}, defaults), start, onClose() {} }));
+  const few = html(photos, 1);
+  assert.match(few, /<figure data-kind="room"><img src="[^"]*2{24}\.jpg"[^]*<figcaption>同楼另一间/);
+  assert.deepEqual([...few.matchAll(/<h3>([^<]+) <span>(\d+)/g)].map(m => m.slice(1).join("")), ["户型图1", "室内2", "外观1"]);
+  assert.match(few, /data-many="false"/);
+  assert.match(html(Array.from({length:13}, (_, i) => photo("room", String(i).padStart(24, "0") + ".jpg")), 0), /data-many="true"/);
+  const merged = mergeListings(note([{...fixture, photos}]), [{url:fixture.url, addPhotos:[photo("room", file(4)), photo("bath", file(5))]}], "2025-01-06");
+  assert.deepEqual(merged.updated[0].photos.map(p => p.file), [1,2,3,4,5].map(file));
+  assert.equal("addPhotos" in merged.updated[0], false);
 });
 
 test("房源图只在本机提供", async () => {

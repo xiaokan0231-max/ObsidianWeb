@@ -25,17 +25,21 @@ const BLANK = {
 /** 只写一个数字时当作赶上车的最短用时，上限加 9 分钟等车余量，和已有房源同一口径。 */
 const journey = (value) => typeof value === "number" ? { mode: "电车", min: value, max: value + 9 } : value;
 
+/** 补图时接在原有的后面，同一张不重复放。 */
+const joinPhotos = (kept = [], more) => [...new Map([...kept, ...more].map((photo) => [photo.file, photo])).values()];
+
 export function mergeListings(markdown, entries, today) {
   const block = markdown.match(BLOCK);
   if (!block) throw new Error("找房笔记里没有房源列表");
   const { listings, ...catalog } = JSON.parse(block[1]);
   const added = [], updated = [];
-  for (const entry of entries) {
+  for (const { addPhotos = [], ...entry } of entries) {
     const change = { ...entry };
     for (const key of ["office", "work", "friend"]) if (key in change) change[key] = journey(change[key]);
     const old = listings.findIndex((row) => row.url === entry.url);
     if (old >= 0) {
       listings[old] = { ...listings[old], ...change, rank: listings[old].rank };
+      if (addPhotos.length) listings[old].photos = joinPhotos(listings[old].photos, addPhotos);
       updated.push(listings[old]);
       continue;
     }
@@ -45,6 +49,7 @@ export function mergeListings(markdown, entries, today) {
       rank: Math.max(0, ...listings.map((item) => item.rank)) + 1, ...BLANK, found: today,
       map: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(change.address), ...change,
     };
+    if (addPhotos.length) row.photos = joinPhotos(row.photos, addPhotos);
     listings.push(row);
     added.push(row);
   }
@@ -62,25 +67,25 @@ function imageType(bytes) {
 }
 
 /** 图片写 from：网址或本机文件。文件名取来源地址的哈希，同一张图重跑不会存两份。 */
-async function savePhotos(entry) {
-  if (!entry.photos) return entry;
+async function savePhotos(list, url) {
   const photos = [];
-  for (const { kind, from, source = /^https:/.test(from ?? "") ? from : entry.url, ...rest } of entry.photos) {
+  for (const { kind, from, source = /^https:/.test(from ?? "") ? from : url, ...rest } of list) {
     if (!from) { photos.push({ kind, source, ...rest }); continue; }
+    const online = /^https:/.test(from);
     let bytes;
-    if (/^https:/.test(from)) {
+    if (online) {
       const response = await fetch(from);
       if (!response.ok) throw new Error(`图片取不到（${response.status}）：${from}`);
       bytes = Buffer.from(await response.arrayBuffer());
     } else bytes = await readFile(from);
     const type = imageType(bytes);
     if (!type) throw new Error(`不是图片：${from}`);
-    const file = createHash("sha256").update(source === entry.url ? bytes : source).digest("hex").slice(0, 24) + "." + type;
+    const file = createHash("sha256").update(online ? from : bytes).digest("hex").slice(0, 24) + "." + type;
     await mkdir(PHOTO_FOLDER, { recursive: true });
     await writeFile(join(PHOTO_FOLDER, file), bytes);
-    photos.push({ kind, file, source });
+    photos.push({ kind, file, source, ...rest });
   }
-  return { ...entry, photos };
+  return photos;
 }
 
 async function main(input) {
@@ -89,9 +94,13 @@ async function main(input) {
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
   const entries = [JSON.parse(await readFile(input, "utf8"))].flat();
   // 先不带图验一遍，字段不对就不去下载。
-  mergeListings(await readFile(note, "utf8"), entries.map((entry) => ({ ...entry, photos: undefined })), today);
+  mergeListings(await readFile(note, "utf8"), entries.map((entry) => ({ ...entry, photos: undefined, addPhotos: undefined })), today);
   const ready = [];
-  for (const entry of entries) ready.push(await savePhotos(entry));
+  for (const entry of entries) {
+    const saved = { ...entry };
+    for (const key of ["photos", "addPhotos"]) if (entry[key]) saved[key] = await savePhotos(entry[key], entry.url);
+    ready.push(saved);
+  }
   // 下载图片要时间，笔记可能已被别的工具改过，写之前重新读。
   const { markdown, added, updated, visible } = mergeListings(await readFile(note, "utf8"), ready, today);
   await writeFile(note, markdown);
