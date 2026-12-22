@@ -2,13 +2,16 @@
 """查地址在不在河川洪水和土砂灾害的预想范围里，数据来自国土地理院「重ねるハザードマップ」。
 
 用法：python3 -I flood_check.py "東京都千代田区千代田1-1" ["第二个地址" …]
+      python3 -I flood_check.py 35.68400,139.75280      知道准确位置时直接写纬度,经度
 
-只能说明那一格地图上的颜色；地址解析会有十几米误差，紧挨色块边缘时以官网地图为准。
+只能说明那一格地图上的颜色。地址常常只解析到街区，可能偏一百多米：把打印出来的坐标放到地图上看一眼，
+偏了就改写坐标再查。紧挨色块边缘时以官网地图为准。
 下水道排不及的内水没有全国统一的图层，这里查不到，要看区役所自己的浸水图。
 """
 import io
 import json
 import math
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -59,11 +62,15 @@ def tile_pixel(layer, lon, lat):
 
 
 for address in sys.argv[1:]:
-    found = json.loads(get("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + urllib.parse.quote(address)))
-    if not found:
-        print(address, "→ 地址没解析出来")
-        continue
-    lon, lat = found[0]["geometry"]["coordinates"]
-    print(f"{address} → {found[0]['properties']['title']}（{lat:.5f}, {lon:.5f}）")
+    if re.fullmatch(r"\d+\.\d+,\s*\d+\.\d+", address):
+        lat, lon = map(float, address.split(","))
+        print(address)
+    else:
+        found = json.loads(get("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + urllib.parse.quote(address)))
+        if not found:
+            print(address, "→ 地址没解析出来")
+            continue
+        lon, lat = found[0]["geometry"]["coordinates"]
+        print(f"{address} → {found[0]['properties']['title']}（{lat:.5f}, {lon:.5f}）")
     for label, layer in LAYERS.items():
         print("  ", label, "：", tile_pixel(layer, lon, lat))
