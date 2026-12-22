@@ -243,15 +243,18 @@ export function routeLink(row: Listing, key: "office" | "work" | "friend", catal
 export type RentalFilter = {
   query: string; group: "all" | "candidate" | "hold" | "favorite"; cap: "fixed" | "monthly" | "off";
   found: string; office: number; work: number; friend: number; foreign: boolean; separate: boolean; twoRooms: boolean; free: boolean; noKey: boolean;
+  /** 搭过房间、能进去走的。 */
+  space: boolean;
   /** 深入调查过没有。两边都要能单独看：查过的拿来比，没查的拿来挑下一批。 */
   survey: "" | "done" | "none";
 };
 export const defaultFilters: RentalFilter = {
   query: "", group: "all", cap: "off", found: "", office: 0, work: 0, friend: 0,
-  foreign: false, separate: false, twoRooms: false, free: false, noKey: false, survey: "",
+  foreign: false, separate: false, twoRooms: false, free: false, noKey: false, space: false, survey: "",
 };
 export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, stars: string[]) {
-  const tokens = f.query.normalize("NFKC").toLowerCase().trim().split(/\s+/);
+  // 「三 D」「3 D」「三维」说的都是 3D。语音输入常出这几种写法。
+  const tokens = f.query.normalize("NFKC").toLowerCase().replace(/(?<!\d)[3三]\s*d(?![a-z])|三[维維]/g, "3d").trim().split(/\s+/);
   return rows.filter(row => {
     if (f.group === "favorite" ? !stars.includes(row.url) : f.group !== "all" && f.group !== row.status) return false;
     if (f.cap !== "off" && row[f.cap] > budget) return false;
@@ -259,12 +262,13 @@ export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, s
     if (f.office && !(row.office && row.office.max <= f.office)) return false;
     if (f.work && row.work.max > f.work || f.friend && row.friend.max > f.friend) return false;
     if (f.separate && (!row.bath.includes("分离") || row.bath.includes("待核"))) return false;
-    if (f.twoRooms && !row.twoRooms) return false;
+    if (f.twoRooms && !row.twoRooms || f.space && !row.space) return false;
     if (f.survey && (f.survey === "done") !== Boolean(row.survey)) return false;
     if (f.foreign && foreignPolicy(row.foreign) !== "open") return false;
     if (f.free && !row.included || f.noKey && row.keyMoney > 0) return false;
     // 卡片上看得到的字都能搜。网址里有长串数字，短词会误中，只有像房源编号那么长时才去比。
     const search = ["#" + row.rank, row.name, row.address, row.station, row.layout, row.structure, row.bath, row.foreign, row.entry, row.merit, row.verify, row.twoRooms ?? "",
+      row.space ? "可进屋走走 可进去走走 可以3D看房 3D模型 3D建模 室内を歩く 室内を歩ける 3D内見" : "",
       row.survey ? "已深查 已深入调查 深度调查 深度调研 深度搜索 調査済み" : "",
       ...(row.scoreNotes ?? []).map(note => note.text)].join(" ").normalize("NFKC").toLowerCase();
     return tokens.every(token => search.includes(token) || token.length > 5 && row.url.toLowerCase().includes(token));

@@ -1,8 +1,8 @@
 // 房间漫游的 three.js 部分。只允许被 housing-space.tsx 引用，它本身按需加载，three 才不会进首屏。
 import * as THREE from "three";
 import {
-  boxPanels, canStand, conflicts, footprint, OVERHEAD, project, roomAt, spacePanels,
-  type Furniture, type FurnitureKind, type Panel, type PlanRect, type RentalSpace, type SpacePhoto,
+  beyond, boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, OVERHEAD, project, roomAt, skipped, spacePanels,
+  type Furniture, type FurnitureKind, type Panel, type PlanRect, type RentalSpace, type SpacePhoto, type Surface,
 } from "../lib/housing-space";
 
 const EYE = 1.55, WALK = 1.5, TURN = 1.9, DOWN = -0.2;
@@ -29,16 +29,21 @@ const vertex = `
 
 /**
  * 每个像素自己去问：哪张照片拍到了我？排在前面的照片优先，边缘淡出后由下一张补。
+ * 有水印的部分不算数，但整张照片另记在 spare 里垫底，没有干净的照片时才露出来。
  * 深度图记着每张照片当时能看到多远，被灶台、梁挡住的墙就不会贴上灶台的样子。
  * 没有照片的地方留底色，画淡斜线；用了别的房间的照片，盖一层淡黄。
  */
 const fragment = (count: number) => `
   varying vec3 vWorld; varying vec3 vNormal2; varying vec3 vTint;
   uniform float uMarks;
-  ${count ? `uniform mat4 uView[${count}]; uniform vec3 uFrom[${count}]; uniform vec3 uGain[${count}]; uniform float uOther[${count}]; uniform vec4 uHide[${count * 2}];` : ""}
+  ${count ? `uniform mat4 uView[${count}]; uniform vec3 uFrom[${count}]; uniform vec3 uGain[${count}]; uniform float uOther[${count}]; uniform vec4 uHide[${count * 2}]; uniform vec4 uStamp[${count * 2}]; uniform vec3 uCut[${count}];` : ""}
   ${Array.from({ length: count }, (_, i) => `uniform sampler2D uPhoto${i}; uniform sampler2D uDepth${i};`).join("\n")}
   ${count ? `
-  float hidden(vec2 uv, vec4 box) { return step(box.x, uv.x) * step(uv.x, box.z) * step(box.y, uv.y) * step(uv.y, box.w); }
+  // 框里全不用，框外一小圈慢慢淡出，两张照片交界的地方才不会有一条硬边。
+  float hidden(vec2 uv, vec4 box) {
+    vec2 in0 = smoothstep(box.xy - 0.02, box.xy, uv), in1 = 1.0 - smoothstep(box.zw, box.zw + 0.02, uv);
+    return in0.x * in0.y * in1.x * in1.y;
+  }
   float seen(int i, mat4 view, vec3 from, sampler2D depth, out vec2 uv) {
     vec4 clip = view * vec4(vWorld, 1.0);
     if (clip.w < ${NEAR.toFixed(2)}) return 0.0;
@@ -55,18 +60,23 @@ const fragment = (count: number) => `
     vec3 light = normalize(vec3(0.35, 0.9, 0.5));
     vec3 plain = vTint * (0.86 + 0.14 * dot(vNormal2, light));
     vec3 color = vec3(0.0); float left = 1.0; float borrowed = 0.0;
+    vec3 spare = vec3(0.0); float bare = 1.0; float lent = 0.0;
     ${Array.from({ length: count }, (_, i) => `{
       vec2 uv; float a = seen(${i}, uView[${i}], uFrom[${i}], uDepth${i}, uv);
       if (a > 0.0) {
         a *= 1.0 - max(hidden(uv, uHide[${i * 2}]), hidden(uv, uHide[${i * 2 + 1}]));
-        color += left * a * min(texture2D(uPhoto${i}, uv).rgb * uGain[${i}], vec3(1.0));
-        borrowed += left * a * uOther[${i}]; left *= 1.0 - a;
+        a *= 1.0 - smoothstep(-0.015, 0.0, dot(uCut[${i}], vec3(uv, 1.0)));
+        vec3 shot = min(texture2D(uPhoto${i}, uv).rgb * uGain[${i}], vec3(1.0));
+        float b = a; a *= 1.0 - max(hidden(uv, uStamp[${i * 2}]), hidden(uv, uStamp[${i * 2 + 1}]));
+        color += left * a * shot; borrowed += left * a * uOther[${i}]; left *= 1.0 - a;
+        spare += bare * b * shot; lent += bare * b * uOther[${i}]; bare *= 1.0 - b;
       }
     }`).join("\n")}
     float stripe = fract((vWorld.x + vWorld.y + vWorld.z) * 7.0);
     float width = fwidth((vWorld.x + vWorld.y + vWorld.z) * 7.0);
     float line = 1.0 - smoothstep(0.09, 0.09 + width, stripe);
-    color += left * plain * (1.0 - 0.13 * uMarks * line * (1.0 - smoothstep(0.2, 0.7, width)));
+    color += left * (spare + bare * plain * (1.0 - 0.13 * uMarks * line * (1.0 - smoothstep(0.2, 0.7, width))));
+    borrowed += left * lent;
     color = mix(color, color * vec3(1.0, 0.86, 0.6), 0.55 * uMarks * borrowed);
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
@@ -137,6 +147,8 @@ export class SpaceStage {
   private x: number;
   private y: number;
   private turn: number;
+  /** 视线跟着的地面高度。上台阶、过门槛时慢慢赶上脚下，不会一下子跳起来。 */
+  private ground: number;
   private pitch = DOWN;
   private above = false;
   private orbit = { turn: 0, tilt: 1.15, far: 9 };
@@ -170,6 +182,7 @@ export class SpaceStage {
     this.outline.visible = false;
     this.scene.add(this.outline);
     [this.x, this.y, this.turn] = space.start;
+    this.ground = groundAt(space, this.x, this.y);
     this.doors = space.openings.map(o => o.open);
     this.build(photoUrl);
     this.showDoors();
@@ -191,13 +204,13 @@ export class SpaceStage {
       const [w, h] = photo.size, k = 1024 / Math.max(w, h);
       const target = new THREE.WebGLRenderTarget(Math.round(w * k), Math.round(h * k), { depthTexture: new THREE.DepthTexture(Math.round(w * k), Math.round(h * k), THREE.UnsignedIntType) });
       this.trash.push(target);
-      const [a, b] = [0, 1].map(i => {
-        const box = photo.hide?.[i];
-        return box ? new THREE.Vector4(box[0] / w, 1 - box[3] / h, box[2] / w, 1 - box[1] / h) : new THREE.Vector4(2, 2, 2, 2);
-      });
+      const areas = (list: PlanRect[] = []) => [0, 1].map(i => list[i]
+        ? new THREE.Vector4(list[i][0] / w, 1 - list[i][3] / h, list[i][2] / w, 1 - list[i][1] / h) : new THREE.Vector4(2, 2, 2, 2));
+      // 到斜线的距离在画面上是线性的，取三个角的值就能还原出系数。
+      const cut = (x: number, y: number) => photo.cut ? beyond(photo.cut, x * w, (1 - y) * h) / w : -1;
       const shot = {
-        photo, camera, target, hide: [a, b], map: { value: empty as THREE.Texture },
-        view: new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), gain: new THREE.Vector3(),
+        photo, camera, target, hide: areas(photo.hide), stamp: areas(photo.stamp), cut: new THREE.Vector3(cut(1, 0) - cut(0, 0), cut(0, 1) - cut(0, 0), cut(0, 0)), map: { value: empty as THREE.Texture },
+        view: new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       };
       // 读到之前当作没有照片，读不到就一直留底色。
       loader.load(photoUrl(photo.file), texture => {
@@ -207,7 +220,6 @@ export class SpaceStage {
         this.trash.push(texture);
         shot.map.value = texture;
         shot.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-        shot.gain.fromArray(photo.gain);
         this.draw();
       }, undefined, () => {});
       // 没读到图时让它什么都看不见。必须连 w 也清零，只缩成一点的话整间会变黑。
@@ -221,8 +233,8 @@ export class SpaceStage {
       const own = kind === "frame" ? [] : shots.filter(({ photo }) => photo.room === room && (!photo.only || photo.only.includes(kind)));
       const uniforms: Record<string, THREE.IUniform> = { uMarks: this.uMarks };
       if (own.length) Object.assign(uniforms, {
-        uView: { value: own.map(s => s.view) }, uFrom: { value: own.map(s => s.camera.position) }, uGain: { value: own.map(s => s.gain) },
-        uOther: { value: own.map(s => s.photo.other ? 1 : 0) }, uHide: { value: own.flatMap(s => s.hide) },
+        uView: { value: own.map(s => s.view) }, uFrom: { value: own.map(s => s.camera.position) }, uGain: { value: own.map(({ photo }) => new THREE.Vector3(...photo.gains?.[kind as Surface] ?? photo.gain)) },
+        uOther: { value: own.map(s => s.photo.other ? 1 : 0) }, uHide: { value: own.flatMap(s => s.hide) }, uStamp: { value: own.flatMap(s => s.stamp) }, uCut: { value: own.map(s => s.cut) },
       });
       own.forEach((s, i) => { uniforms["uPhoto" + i] = s.map; uniforms["uDepth" + i] = { value: s.target.depthTexture }; });
       const result = new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment(own.length), uniforms });
@@ -270,6 +282,7 @@ export class SpaceStage {
     if (!canStand(this.space, open, this.x, this.y)) Object.assign(this, this.nearest(this.x, this.y));
     this.events.onDoors(open);
     this.draw();
+    this.wake();
   }
   /** 只管能走人的门，柜门和窗不跟着一起开。 */
   setDoors(open: boolean) {
@@ -304,7 +317,8 @@ export class SpaceStage {
       if (!piece) return;
       this.select(piece.index);
       // 指针常落在柜子上半截，那条视线要到很远才碰到地面，甚至碰不到。所以跟着正下方的地面走。
-      const box = c.getBoundingClientRect(), foot = new THREE.Vector3(piece.point.x, 0, piece.point.z), [x, y] = this.items[piece.index].at;
+      const box = c.getBoundingClientRect(), [x, y] = this.items[piece.index].at;
+      const foot = new THREE.Vector3(piece.point.x, groundAt(this.space, piece.point.x * this.space.scale, piece.point.z * this.space.scale), piece.point.z);
       const ahead = foot.clone().applyMatrix4(this.camera.matrixWorldInverse).z < -NEAR;
       foot.project(this.camera);
       if (ahead) this.drag.grab = {
@@ -363,10 +377,14 @@ export class SpaceStage {
   /** 指着的地面。隔着墙的不算，否则家具会被拖到隔壁或屋外，再也点不到。 */
   private floorAt(e: { clientX: number; clientY: number }) {
     this.aim(e);
-    const spot = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-    if (!spot) return;
-    const x = spot.x * this.space.scale, y = spot.z * this.space.scale, wall = this.above ? undefined : this.hitSolid();
-    return roomAt(this.space, x, y) && (!wall || wall.distance > spot.distanceTo(this.camera.position) - 0.02) ? { x, y } : undefined;
+    const wall = this.above ? undefined : this.hitSolid();
+    // 地面有高低，从高的那层找起，先碰到哪层就是哪层。
+    for (const high of groundLevels(this.space)) {
+      const spot = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -high), new THREE.Vector3());
+      if (!spot || wall && wall.distance <= spot.distanceTo(this.camera.position) - 0.02) continue;
+      const x = spot.x * this.space.scale, y = spot.z * this.space.scale;
+      if (roomAt(this.space, x, y) && groundAt(this.space, x, y) === high) return { x, y };
+    }
   }
   private click(e: PointerEvent) {
     this.select(null);
@@ -375,10 +393,11 @@ export class SpaceStage {
     if (!hit) return;
     const { panels } = this.solids.find(s => s.mesh === hit.object)!, [panel] = panels;
     const x = hit.point.x * this.space.scale, y = hit.point.z * this.space.scale;
+    const step = panel.kind === "box" && hit.face!.normal.y > 0.5 && Math.abs(hit.point.y - groundAt(this.space, x, y)) < 0.01;
     // 点关着的门打开，点开着的门框关上。门洞的地面算地板。
     if (panel.opening !== undefined && !(panel.kind === "frame" && hit.face!.normal.y > 0.5)) {
       this.changeDoors(this.doors.map((open, i) => i === panel.opening ? !open : open));
-    } else if (panel.kind === "floor" || panel.kind === "frame") {
+    } else if (panel.kind === "floor" || panel.kind === "frame" || step) {
       if (this.above) return this.stand(x, y);
       this.target = { x, y };
       this.wake();
@@ -393,10 +412,12 @@ export class SpaceStage {
     let go = has("go") - has("back"), side = has("right") - has("left"), pace = WALK * this.space.scale * dt;
     if (this.target) {
       const dx = this.target.x - this.x, dy = this.target.y - this.y, far = Math.hypot(dx, dy);
-      if (far < 2) { this.target = undefined; return false; }
-      pace = Math.min(pace, far);
-      go = (-Math.sin(this.turn) * dx - Math.cos(this.turn) * dy) / far;
-      side = (Math.cos(this.turn) * dx - Math.sin(this.turn) * dy) / far;
+      if (far < 2) this.target = undefined;
+      else {
+        pace = Math.min(pace, far);
+        go = (-Math.sin(this.turn) * dx - Math.cos(this.turn) * dy) / far;
+        side = (Math.cos(this.turn) * dx - Math.sin(this.turn) * dy) / far;
+      }
     }
     const length = Math.hypot(go, side);
     if (length > 0) {
@@ -409,7 +430,10 @@ export class SpaceStage {
       if (canStand(this.space, this.doors, this.x, this.y + dy, items)) this.y += dy;
       if (this.target && Math.hypot(this.x - before[0], this.y - before[1]) < pace * 0.2) this.target = undefined;
     }
-    return this.keys.size > 0 || this.target !== undefined;
+    const under = groundAt(this.space, this.x, this.y);
+    this.ground += (under - this.ground) * (1 - Math.exp(-10 * dt));
+    if (Math.abs(under - this.ground) < 0.002) this.ground = under;
+    return this.keys.size > 0 || this.target !== undefined || this.ground !== under;
   }
   private wake() {
     if (this.frame) return;
@@ -433,7 +457,7 @@ export class SpaceStage {
       this.camera.position.set(cx + far * Math.cos(tilt) * Math.sin(turn), far * Math.sin(tilt), cz + far * Math.cos(tilt) * Math.cos(turn));
       this.camera.lookAt(cx, 0, cz);
     } else {
-      this.camera.position.set(this.x / scale, EYE, this.y / scale);
+      this.camera.position.set(this.x / scale, EYE + this.ground, this.y / scale);
       this.camera.rotation.set(this.pitch, this.turn, 0, "YXZ");
     }
     this.camera.updateMatrixWorld();
@@ -452,7 +476,9 @@ export class SpaceStage {
       const hit = this.hitSolid(false);
       if (hit) {
         const [{ room, kind }] = this.solids.find(s => s.mesh === hit.object)!.panels;
-        const photo = this.space.photos.find(p => p.room === room && kind !== "frame" && (!p.only || p.only.includes(kind)) && this.shows(p, hit.point, hit.face!.normal));
+        const seen = this.space.photos.filter(p => p.room === room && kind !== "frame" && (!p.only || p.only.includes(kind)))
+          .map(p => ({ photo: p, how: this.shows(p, hit.point, hit.face!.normal) })).filter(s => s.how);
+        const photo = (seen.find(s => s.how === "clean") ?? seen[0])?.photo;
         if (photo) sight = { source: photo.other ? "other" : "own", photo };
       }
     }
@@ -461,15 +487,16 @@ export class SpaceStage {
     this.sight = key;
     this.events.onSight(sight);
   }
-  private shows(photo: SpacePhoto, point: THREE.Vector3, normal: THREE.Vector3) {
+  private shows(photo: SpacePhoto, point: THREE.Vector3, normal: THREE.Vector3): "clean" | "stamped" | undefined {
     const { scale } = this.space, [w, h] = photo.size;
     const { u, v, depth } = project(photo.camera, photo.size, scale, point.x * scale, point.z * scale, point.y);
-    if (depth < NEAR || u < w * 0.02 || v < h * 0.02 || u > w * 0.98 || v > h * 0.98 || photo.hide?.some(([x0, y0, x1, y1]) => u > x0 && u < x1 && v > y0 && v < y1)) return false;
+    if (depth < NEAR || u < w * 0.02 || v < h * 0.02 || u > w * 0.98 || v > h * 0.98 || skipped(photo, u, v)) return;
     const from = new THREE.Vector3(photo.camera.at[0] / scale, photo.camera.at[2], photo.camera.at[1] / scale), way = point.clone().sub(from), far = way.length();
     way.normalize();
-    if (-way.dot(normal) < 0.08) return false;
+    if (-way.dot(normal) < 0.08) return;
     const ray = new THREE.Raycaster(from, way, NEAR, far - 0.1);
-    return !ray.intersectObjects(this.solids.filter(s => s.panels[0].room === photo.room && s.panels[0].when !== "open").map(s => s.mesh), false).length;
+    if (ray.intersectObjects(this.solids.filter(s => s.panels[0].room === photo.room && s.panels[0].when !== "open").map(s => s.mesh), false).length) return;
+    return photo.stamp?.some(([x0, y0, x1, y1]) => u > x0 && u < x1 && v > y0 && v < y1) ? "stamped" : "clean";
   }
 
   private placeFurniture() {
@@ -485,7 +512,7 @@ export class SpaceStage {
           new THREE.MeshLambertMaterial({ color }));
         group.add(mesh);
       }
-      group.position.set(item.at[0] / scale, 0.004, item.at[1] / scale);
+      group.position.set(item.at[0] / scale, groundAt(this.space, ...item.at) + 0.004, item.at[1] / scale);
       group.rotation.y = -item.turn * Math.PI / 2;
       this.scene.add(group);
       group.updateMatrixWorld(true);
@@ -502,7 +529,7 @@ export class SpaceStage {
     this.outline.geometry.dispose();
     this.outline.geometry = new THREE.EdgesGeometry(box);
     box.dispose();
-    this.outline.position.set((x0 + x1) / 2, item.size[2] / 2 + 0.004, (z0 + z1) / 2);
+    this.outline.position.set((x0 + x1) / 2, groundAt(this.space, ...item.at) + item.size[2] / 2 + 0.004, (z0 + z1) / 2);
     (this.outline.material as THREE.LineBasicMaterial).color.set(conflicts(this.live(), this.items, this.selected!).length ? "#d5422f" : "#1d8f5c");
   }
   /** 门有没有开，以现在为准。 */
@@ -552,10 +579,10 @@ export class SpaceStage {
     }
   }
   /** 站到户型图上的某一点。点在墙里时挪到最近能站的地方，附近都站不了就不动。 */
-  stand(x: number, y: number, turn = this.turn) {
+  stand(x: number, y: number, turn = this.turn, pitch = DOWN) {
     const spot = this.nearest(x, y);
     if (!spot) return this.focus();
-    Object.assign(this, spot, { turn, pitch: DOWN });
+    Object.assign(this, spot, { turn, pitch, ground: groundAt(this.space, spot.x, spot.y) });
     this.setAbove(false);
   }
   setAbove(above: boolean) {

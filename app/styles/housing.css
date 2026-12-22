@@ -60,7 +60,7 @@
 .rent-count b { font-size: 1rem; color: var(--ink); }
 .rent-dialog header label { white-space: nowrap; gap: 6px; }
 .rent-board .rent-reset { color: var(--green); font-weight: 550; background: transparent; padding: 4px; border: 0; }
-.rent-reset:hover, .rent-table a:hover, .rent-dialog a:hover, .rent-detail:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rent-reset:hover, .rent-table a:hover, .rent-dialog a:hover, .rent-table .rent-walk:hover, .rent-detail:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rent-list-scroll, .rent-compare-scroll {
   min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; background: var(--surface-raised-solid);
 }
@@ -89,7 +89,7 @@
 .rent-table tbody th > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .rent-table tbody th > div:first-child > a { color: var(--ink); font-weight: 650; font-size: .90625rem; }
 .rent-table tbody th > div + div { color: var(--muted); font-size: .8rem; margin-top: 2px; }
-.rent-table .rent-detail, .rent-table .rent-source { white-space: nowrap; font-size: .79rem; color: var(--green); font-weight: 550; }
+.rent-table :is(.rent-detail, .rent-source, .rent-walk) { white-space: nowrap; font-size: .79rem; color: var(--green); font-weight: 550; }
 .rent-table .rent-source, .rent-table .rent-url, .rent-dialog a { color: var(--info); }
 .rent-table .rent-star { padding: 3px; display: inline-flex; vertical-align: middle; align-items: center; margin-left: 3px; }
 .rent-star svg { stroke: var(--muted); stroke-linejoin: round; stroke-width: 1.4; fill: none; }

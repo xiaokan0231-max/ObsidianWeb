@@ -121,6 +121,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     ["favorite", ja ? "お気に入り" : "收藏", stars.length],
   ];
   const checks = [
+    ["space", ja ? "室内を歩ける" : "可进屋走走"],
     ["foreign", ja ? "外国籍可" : "收外籍"],
     ["separate", ja ? "バス・トイレ別" : "浴厕分离"],
     ["twoRooms", fieldLabel("twoRooms", locale)],
@@ -128,7 +129,11 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     ["noKey", ja ? "礼金なし" : "免礼金"],
   ] as const;
   // 光看名字猜不到标准；不影响推荐分也要说清，免得以为没标的就是差。
-  const twoRoomsHint = ja ? "間取り図で確認：扉で仕切れて、どちらにも布団を敷ける。おすすめ度には影響しない" : "看过户型图：两间有门隔开，都铺得下一床被褥。不影响推荐分";
+  const hints: Partial<Record<typeof checks[number][0], string>> = {
+    space: ja ? "間取り図と写真から部屋を再現した物件。検索欄に 3D と入れても出る" : "照户型图和照片搭过房间，可以 3D 看房。搜索框输入 3D 也能找到",
+    twoRooms: ja ? "間取り図で確認：扉で仕切れて、どちらにも布団を敷ける。おすすめ度には影響しない" : "看过户型图：两间有门隔开，都铺得下一床被褥。不影响推荐分",
+  };
+  const chip = (key: typeof checks[number][0], label: string) => <button key={key} className="rent-chip" title={hints[key]} aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>{label}</button>;
   const walkRow = rows.find(row => row.url === walking && row.space);
   const walk = (row: Rental) => setWalking(row.url);
   const openPhoto = (row: Rental, start: number) => setGallery({ row, start });
@@ -199,7 +204,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         <svg viewBox="0 0 20 20" aria-hidden="true" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.7">
           <circle cx="8" cy="8" r="5.6"/><path d="m12 12 5.5 5.5"/>
         </svg>
-        <input type="search" placeholder={ja ? "物件名、駅、長所・短所" : "搜房名、车站、优缺点"} aria-label={ja ? "物件検索" : "搜索房源"}
+        <input type="search" placeholder={ja ? "物件名、駅、長所・短所、3D" : "搜房名、车站、优缺点、3D"} aria-label={ja ? "物件検索" : "搜索房源"}
           title={ja ? "スペース区切りで複数語、#43 で番号検索" : "可以用空格隔开几个词一起搜，#43 按编号找"}
           value={filters.query} onChange={e => apply({query:e.target.value})}/>
       </label>
@@ -237,6 +242,8 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       </div>}
     </div>
     <div className="rent-filters">
+      {/* 搭过的只有几套，不放最前面就得一张张翻卡片找按钮。 */}
+      {chip(...checks[0])}
       <select aria-label={ja ? "予算" : "预算筛选"} data-on={filters.cap !== "off"} value={filters.cap} onChange={e => apply({cap:e.target.value as RentalFilter["cap"]})}>
         <option value="off">{ja ? "予算" : "预算"}</option>
         <option value="fixed">{ja ? "固定費" : "固定月费"} ≤ {yen(settings.budget)}</option>
@@ -258,7 +265,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         <option value="done">{ja ? "調査済" : "已深查"}（{surveyed} {ja ? "件" : "套"}）</option>
         <option value="none">{ja ? "未調査" : "还没深查"}（{rows.length - surveyed} {ja ? "件" : "套"}）</option>
       </select>
-      {checks.map(([key, label]) => <button key={key} className="rent-chip" title={key === "twoRooms" ? twoRoomsHint : undefined} aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>{label}</button>)}
+      {checks.slice(1).map(([key, label]) => chip(key, label))}
       {/* 没有筛选时，总数已经写在「全部」旁边。 */}
       <span className="rent-count" aria-live="polite">{narrowed && <><b>{filtered.length}</b> {ja ? "件" : "套"}</>}</span>
       {narrowed && <button className="rent-reset" title={ja ? "条件をクリア" : "清除筛选"} onClick={reset}>{ja ? "クリア" : "清除"}</button>}
@@ -293,6 +300,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
                 <button className="rent-detail" onClick={() => setDialog(row.url)} aria-label={(ja ? "詳細 " : "详情 ") + row.name}>{ja ? "詳細" : "详情"}</button>
               </div>
               <div><span>{row.station}{row.status !== "candidate" && !columns.includes("priority") && <b className="rent-warning"> · {row.priority}</b>}</span><SourceLink row={row}/></div>
+              {row.space && <div><WalkButton row={row} onWalk={walk} /></div>}
             </th>
             {columns.map(key => <td key={key} data-field={key} data-format={fieldFormat(key)}>{value(row,key)}</td>)}
           </tr>;

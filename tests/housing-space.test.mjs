@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as THREE from "three";
-import { boxPanels, canStand, conflicts, footprint, project, roomAt, slabs, spacePanels, validSpace } from "../lib/housing-space.ts";
-import { priceRental, readRentals } from "../lib/housing.ts";
+import { boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, project, roomAt, skipped, slabs, spacePanels, validSpace } from "../lib/housing-space.ts";
+import { defaultFilters, filterRentals, priceRental, readRentals } from "../lib/housing.ts";
 import { mergeListings } from "../scripts/housing-add.mjs";
-import { finishSpace, solveCameras } from "../scripts/housing-space.mjs";
+import { faults, finishSpace, loadDraft, solveCameras } from "../scripts/housing-space.mjs";
 import { loadAppModule } from "./helpers/render-tsx.mjs";
 
 const PLAN = "a".repeat(24) + ".png", SHOT = "b".repeat(24) + ".jpg";
@@ -118,11 +121,21 @@ test("数据写错不收：照片不在这套房里、多边形斜边或逆时�
     plan: { ...space, plan: "没有.png" }, file: shot({ file: "c".repeat(24) + ".jpg" }), slanted: room({ outline: [[0, 0], [300, 10], [300, 300], [0, 300]] }),
     reversed: room({ outline: [[0, 0], [0, 300], [300, 300], [300, 0]] }), color: room({ wall: "white" }), twin: room({ id: "b" }), view: room({ view: [1, 2] }),
     opening: { ...space, openings: [{ ...space.openings[0], rect: [310, 100, 300, 180] }] }, height: { ...space, openings: [{ ...space.openings[0], to: 0 }] },
-    box: { ...space, boxes: [{ ...space.boxes[0], room: "没有" }] }, hide: shot({ hide: [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]] }), gain: shot({ gain: [1, 1] }),
-    many: { ...space, photos: Array(8).fill(space.photos[0]) }, furniture: { ...space, furniture: [{ kind: "没有", size: [1, 1, 1], at: [0, 0], turn: 0 }] },
+    box: { ...space, boxes: [{ ...space.boxes[0], room: "没有" }] }, hide: shot({ hide: [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]] }), stamp: shot({ stamp: [[5, 5, 1, 1]] }), gain: shot({ gain: [1, 1] }),
+    gains: shot({ gains: { wall: [1, 1] } }), surface: shot({ gains: { 门: [1, 1, 1] } }), cut: shot({ cut: [5, 5, 5, 5] }),
+    many: { ...space, photos: Array(9).fill(space.photos[0]) }, furniture: { ...space, furniture: [{ kind: "没有", size: [1, 1, 1], at: [0, 0], turn: 0 }] },
     start: { ...space, start: [1, 2] }, low: room({ low: [4] }), ceiling: { ...space, ceiling: 1.2 }, only: shot({ only: ["门"] }), stray: shot({ room: "没有" }),
     at: shot({ camera: { ...space.photos[0].camera, at: [1, 2] } }), focal: shot({ camera: { ...space.photos[0].camera, focal: 0 } }), unsolved: { ...space, boxes: [{ ...space.boxes[0], to: "H" }] }, missing: undefined,
   })) assert.equal(Boolean(validSpace(wrong, files)), false, name);
+  for (const right of [shot({ gains: { floor: [1, 1.2, 0.8] }, cut: [0, 600, 100, 0] }), room({ view: [150, 200, 0, -0.6] })]) assert.equal(validSpace(right, files), true);
+});
+
+test("斜着的门扇和窗框：从下往上画遮右边，从上往下画遮左边", () => {
+  const seen = (cut, u) => !skipped({ ...space.photos[0], cut }, u, 300);
+  assert.deepEqual([seen([400, 600, 400, 0], 390), seen([400, 600, 400, 0], 410), seen([400, 0, 400, 600], 390), seen([400, 0, 400, 600], 410)], [true, false, false, true]);
+  // 线往右上方斜，越往上能贴的越宽。
+  const slanted = { ...space.photos[0], cut: [200, 600, 600, 0], hide: [[0, 0, 50, 50]] };
+  assert.deepEqual([[300, 590], [300, 100], [20, 20]].map(([u, v]) => skipped(slanted, u, v)), [true, false, true]);
 });
 
 test("按对应点求出拍摄位置，量不出的高度由几张照片一起定，看错的点会在误差里露出来", () => {
@@ -164,10 +177,35 @@ test("按对应点求出拍摄位置，量不出的高度由几张照片一起�
   assert.throws(() => solveCameras({ scale: 100, photos, unknown: {} }), /没有给出 H/);
 });
 
+test("厨房高一级时能走上去，家具放在台面上，跨着台阶摆会提醒", () => {
+  const raised = { ...space, openings: [], boxes: [{ room: space.rooms[0].id, name: "台阶", rect: [0, 0, 300, 100], from: 0, to: 0.12, color: "#b98f68" }] };
+  assert.deepEqual([groundAt(raised, 150, 50), groundAt(raised, 150, 200), groundLevels(raised)], [0.12, 0, [0.12, 0]]);
+  for (const y of [50, 100, 200]) assert.equal(canStand(raised, [], 150, y), true, `y=${y}`);
+  const at = (y, height = 1.8) => conflicts(raised, [{ kind: "wardrobe", size: [0.8, 0.5, height], at: [150, y], turn: 0 }], 0);
+  assert.deepEqual([at(50), at(100), at(200)], [[], ["step"], []]);
+  // 门洞里踩的是门槛，不会一脚踏空。
+  assert.equal(groundAt({ ...space, openings: [{ rect: [300, 100, 310, 180], from: 0.14, to: 2, open: true }] }, 305, 140), 0.14);
+  // 马桶只挡脚，贴着边能站；灶台要留出身体的宽度。
+  const beside = to => canStand({ ...raised, boxes: [{ ...raised.boxes[0], rect: [100, 150, 200, 190], to }] }, [], 150, 193);
+  assert.deepEqual([beside(0.5), beside(0.9)], [true, false]);
+  // 能贴着站，不等于能站进浴缸里。
+  assert.equal(canStand({ ...raised, boxes: [{ ...raised.boxes[0], rect: [100, 150, 200, 250], to: 0.5 }] }, [], 150, 200), false);
+  // 站在台阶上，离天花板就近了一截。
+  assert.deepEqual([at(50, 2.35), at(200, 2.35)], [["ceiling"], []]);
+  const under = { ...raised, boxes: [...raised.boxes, { ...raised.boxes[0], name: "吊柜", from: 2, to: 2.4 }] };
+  assert.deepEqual(conflicts(under, [{ kind: "shelf", size: [0.8, 0.3, 1.95], at: [150, 50], turn: 0 }], 0), ["fixture"], "地面垫高了，吊柜就低了");
+  // 两头都在平地上，中间压着洗衣机盘，也放不平。
+  const pan = { ...raised, boxes: [{ ...raised.boxes[0], name: "洗衣机盘", rect: [100, 0, 160, 60], to: 0.1 }] };
+  assert.deepEqual(conflicts(pan, [{ kind: "bed", size: [2.4, 0.5, 0.4], at: [130, 26], turn: 0 }], 0), ["step"]);
+  // 照片按墙、地板这些分开数：只贴墙的那几张不占地板的名额。
+  const shots = [...Array(8).fill({ ...space.photos[0], only: ["wall"] }), ...Array(8).fill({ ...space.photos[0], only: ["floor"] })];
+  assert.equal(validSpace({ ...space, photos: shots }, [PLAN, SHOT]), true);
+});
+
 test("搭过房间的房源才有「进屋走走」；数据坏了读取时就报错，不会打开后才发现", async () => {
   const empty = "\x60\x60\x60json\n" + JSON.stringify({ asOf: "2025-01-01", workLabel: "工作", friendLabel: "朋友", moveIn: "未定", moveOut: "未定", listings: [],
     defaults: { budget: 80000, internet: 3000, brokerPercent: 100, guaranteePercent: 50, insurance: 14000, renewal: 10000 } }) + "\n\x60\x60\x60\n";
-  const flat = { name: "虚构公寓 301", address: "测试街 3", station: "测试站3分", walk: 3, area: 22, rent: 80000, url: "https://example.org/rooms/301",
+  const flat = { name: "虚构公寓 301", address: "测试街 3", layout: "1K", structure: "钢混", bath: "分离", foreign: "可", entry: "可即住", merit: "", verify: "", station: "测试站3分", walk: 3, area: 22, rent: 80000, url: "https://example.org/rooms/301",
     office: 17, work: 26, friend: { mode: "步行", min: 5, max: 8 }, photos: ["plan", "room"].map((kind, i) => ({ file: [PLAN, SHOT][i], kind, source: "https://example.org/rooms/301" })) };
   const read = extra => mergeListings(empty, [{ ...flat, ...extra }], "2025-01-05").added[0];
   assert.throws(() => read({ space: { ...space, scale: 0 } }));
@@ -176,8 +214,30 @@ test("搭过房间的房源才有「进屋走走」；数据坏了读取时就�
   const stored = mergeListings(empty, [{ ...flat, space }], "2025-01-05").markdown;
   const [again] = mergeListings(stored, [{ url: flat.url, rent: 81000, photos: undefined, addPhotos: undefined }], "2025-01-06").updated;
   assert.deepEqual([again.rent, again.photos.length, again.space.plan], [81000, 2, PLAN]);
+  // 71 套里只有几套搭过，要能筛出来，搜索框里也能搜到。
+  const rows = [{ ...flat, rank: 1 }, { ...flat, rank: 2, space }].map(row => priceRental(row, readRentals(empty).defaults));
+  const show = f => filterRentals(rows, { ...defaultFilters, ...f }, 0, []).map(row => row.rank);
+  assert.deepEqual([show({ space: true }), ...["3D", "3d看房", "三 D 看房", "三维", "进屋走走", "室内を歩ける"].map(query => show({ query }))], Array(7).fill([2]));
   const { WalkButton } = await loadAppModule("app/housing-card.tsx");
   const html = row => renderToStaticMarkup(createElement(WalkButton, { row: priceRental(row, readRentals(empty).defaults), onWalk() {} }));
   assert.match(html(read({ space })), /aria-label="进屋走走 虚构公寓 301"/);
   assert.equal(html(read({})), "");
+});
+
+test("草稿可以写成脚本，调色结果自动读进来；写错时说得出是哪一项", async t => {
+  const folder = await mkdtemp(join(tmpdir(), "space-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const { rooms, photos: [shot], ...rest } = space, wide = { ...shot, marks: [[400, 300, 0, 0, 1.2]], from: [250, 250], look: [0, 0], base: true };
+  delete wide.camera; delete wide.gain;
+  await writeFile(join(folder, "draft.mjs"), `const draft = ${JSON.stringify({ ...rest, unknown: { W: [300, 1] } })};
+draft.photos = ${JSON.stringify([wide, { ...wide, gains: { floor: [2, 2, 2] } }])};
+draft.layout = k => ({ rooms: ${JSON.stringify(rooms)}, furniture: [{ kind: "bed", size: [1, 1.95, 0.45], at: [k.W - 250.04, 150], turn: 0 }] });
+export default draft;`);
+  await writeFile(join(folder, "gains.json"), JSON.stringify({ [`${SHOT} a`]: { gain: [1.1, 1, 0.9], gains: { floor: [1.5, 1, 1], box: [0.8, 1, 1] } } }));
+  const { space: done } = finishSpace(await loadDraft(join(folder, "draft.mjs")));
+  assert.deepEqual(done.furniture[0].at, [50, 150]);
+  assert.deepEqual(done.photos.map(photo => [photo.gain, photo.gains]), [[[1.1, 1, 0.9], { floor: [1.5, 1, 1], box: [0.8, 1, 1] }], [[1.1, 1, 0.9], { floor: [2, 2, 2], box: [0.8, 1, 1] }]]);
+  assert.ok(done.photos.every(photo => !("base" in photo || "from" in photo)));
+  const files = [PLAN, SHOT];
+  assert.deepEqual([faults(done, files), faults({ ...done, boxes: [space.boxes[0], { ...space.boxes[1], to: "H" }] }, files), faults({ ...done, rooms: [rooms[0], { ...rooms[1], wall: "白" }] }, files)], [[], ["设备 梁"], ["房间 右间"]]);
 });

@@ -14,8 +14,8 @@ export type SpaceRoom = {
   ceiling?: number;
   /** 只到栏杆高的边，写 outline 里起点的序号。 */
   low?: number[];
-  /** 站在哪、朝哪看这间最清楚。壁橱这类站不进去的不写，也就不列在「去哪间」里。 */
-  view?: [number, number, number];
+  /** 站在哪、朝哪看这间最清楚。壁橱这类站不进去的不写，也就不列在「去哪间」里。浴室的照片多半是俯拍，第四个数可以写低头多少弧度。 */
+  view?: [x: number, y: number, turn: number, pitch?: number];
   wall: string; floor: string;
 };
 /** 穿过墙的洞。rect 要盖住整个墙厚。关上时墙面照常贴照片，照片里拍的就是关着的门。 */
@@ -30,18 +30,26 @@ export type SpaceCamera = {
   /** 焦距除以画面宽。 */
   focal: number;
 };
+/** 能贴照片的四种面。 */
+export type Surface = "wall" | "floor" | "ceiling" | "box";
 /** 照片上的一点对应屋里的哪里：画面 x、y，户型图 x、y，离地米数。量不出的写名字，由脚本一起求。 */
 export type SpaceMark = [number, number, number | string, number | string, number | string];
 export type SpacePhoto = {
   file: string; room: string; size: [number, number]; camera: SpaceCamera; marks: SpaceMark[];
   /** 把几家中介的曝光和色温拉到一起，红绿蓝各乘多少。 */
   gain: [number, number, number];
+  /** 灯照着墙、窗外的光照着地板时，一个倍数拉不平，就按面分开写。没写的用 gain。 */
+  gains?: Partial<Record<Surface, [number, number, number]>>;
   /** 拍的是同楼另一间。页面会标出来，免得当成这一间。 */
   other?: boolean;
   /** 只贴这几种面。别的房间地板不一样，就只借它的墙。 */
-  only?: ("wall" | "floor" | "ceiling" | "box")[];
-  /** 不要贴的部分，照片像素。用来避开中介水印。 */
+  only?: Surface[];
+  /** 不要贴的部分，照片像素。比如挡在前面的门扇，或者拍到了隔壁那间。 */
   hide?: PlanRect[];
+  /** 门扇和窗框在照片里多是斜的。沿边上两点画一条线，从第一点走向第二点，右手边都不贴：从下往上写遮右边，从上往下写遮左边。 */
+  cut?: PlanRect;
+  /** 中介水印盖住的部分，照片像素。别的照片也拍到这里就用别的，都没有才用它。 */
+  stamp?: PlanRect[];
 };
 export type RentalSpace = {
   on: string;
@@ -58,6 +66,7 @@ export type RentalSpace = {
   furniture?: Furniture[];
 };
 
+const surfaces: Surface[] = ["wall", "floor", "ceiling", "box"];
 const number = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const numbers = (value: unknown, length: number) => Array.isArray(value) && value.length === length && value.every(number);
 const text = (value: unknown) => typeof value === "string" && value !== "";
@@ -78,17 +87,19 @@ export function validSpace(space: RentalSpace, files: string[]) {
       return numbers(point, 2) && numbers(next, 2) && (point[0] === next[0]) !== (point[1] === next[1]);
     }) && turning(room.outline) > 0
     && (room.ceiling === undefined || number(room.ceiling) && (room.ceiling === 0 || room.ceiling > 1.8 && room.ceiling < 4))
-    && (room.view === undefined || numbers(room.view, 3))
+    && (room.view === undefined || numbers(room.view, 3) || numbers(room.view, 4))
     && (room.low === undefined || list(room.low) && room.low.every(i => Number.isInteger(i) && i >= 0 && i < room.outline.length)))
     && space.openings.every(item => rect(item.rect) && span(item) && typeof item.open === "boolean")
     && space.boxes.every(item => rooms.has(item.room) && text(item.name) && rect(item.rect) && span(item) && color(item.color))
     && space.photos.every(item => files.includes(item.file) && rooms.has(item.room) && numbers(item.size, 2) && item.size.every(n => n > 0)
-      && numbers(item.gain, 3) && item.camera && numbers(item.camera.at, 3) && numbers(item.camera.turn, 3) && number(item.camera.focal) && item.camera.focal > 0
-      && (item.other === undefined || typeof item.other === "boolean") && (item.hide === undefined || list(item.hide) && item.hide.length <= 2 && item.hide.every(rect))
-      && (item.only === undefined || list(item.only) && item.only.every(kind => ["wall", "floor", "ceiling", "box"].includes(kind)))
+      && numbers(item.gain, 3) && Object.entries(item.gains ?? {}).every(([kind, gain]) => surfaces.includes(kind as Surface) && numbers(gain, 3)) && item.camera && numbers(item.camera.at, 3) && numbers(item.camera.turn, 3) && number(item.camera.focal) && item.camera.focal > 0
+      && (item.other === undefined || typeof item.other === "boolean") && [item.hide, item.stamp].every(areas => areas === undefined || list(areas) && areas.length <= 2 && areas.every(rect))
+      && (item.cut === undefined || numbers(item.cut, 4) && Math.hypot(item.cut[2] - item.cut[0], item.cut[3] - item.cut[1]) > 1)
+      && (item.only === undefined || list(item.only) && item.only.every(kind => surfaces.includes(kind)))
       && list(item.marks))
-    // 显卡一次最多绑 16 张贴图，每张照片要用两张。
-    && space.rooms.every(room => space.photos.filter(photo => photo.room === room.id).length <= 7)
+    // 显卡一次最多绑 16 张贴图，每张照片要用两张。墙、地板这些是分开画的，所以分开数。
+    && space.rooms.every(room => surfaces.every(kind =>
+      space.photos.filter(photo => photo.room === room.id && (!photo.only || photo.only.includes(kind))).length <= 8))
     && (space.furniture === undefined || list(space.furniture) && space.furniture.every(validFurniture));
 }
 
@@ -103,7 +114,7 @@ function turning(outline: [number, number][]) {
 export type Vec = [number, number, number];
 /** 一块矩形面，从 origin 沿 across、up 铺开。owner 是它属于哪个洞：关着才显示，或开着才显示。 */
 export type Panel = {
-  room: string; kind: "wall" | "floor" | "ceiling" | "box" | "frame";
+  room: string; kind: Surface | "frame";
   origin: Vec; across: Vec; up: Vec; color: string;
   opening?: number; when?: "open" | "closed"; box?: number;
 };
@@ -111,6 +122,11 @@ export type Panel = {
 export const RAIL = 1.1;
 /** 底边高过这里的设备在头顶上，人能从下面走过，俯视时也不画。 */
 export const OVERHEAD = 1.5;
+/** 贴地又低过这里的设备能踩上去，比如厨房那一级台阶、洗衣机盘。人和家具都站在它上面。 */
+const STEP = 0.2;
+const isStep = (box: SpaceBox) => box.from === 0 && box.to <= STEP;
+/** 低过膝盖的设备只挡脚，身子能从上面探过去。整体卫浴里马桶前面常只剩三四十厘米，不这样就进不去。 */
+const KNEE = 0.6;
 const FRAME = "#a59c90";
 
 /** 洞在这条墙边上占的一段，没碰到就是 undefined。 */
@@ -210,9 +226,22 @@ export function project(camera: SpaceCamera, [width, height]: [number, number], 
   return { u: width / 2 + f * (cr * ax + sr * by) / depth, v: height / 2 - f * (cr * by - sr * ax) / depth, depth };
 }
 
+/** 离 cut 那条线多远，照片像素。大于 0 就是该遮的那一边。 */
+export const beyond = ([x0, y0, x1, y1]: PlanRect, u: number, v: number) => ((x1 - x0) * (v - y0) - (y1 - y0) * (u - x0)) / Math.hypot(x1 - x0, y1 - y0);
+/** 照片的这个像素不该贴出来。 */
+export const skipped = ({ hide = [], cut }: SpacePhoto, u: number, v: number) => hide.some(area => within(area, u, v)) || cut !== undefined && beyond(cut, u, v) > 0;
+
 const inside = (outline: [number, number][], x: number, y: number) => slabs(outline).some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
 
 export const roomAt = (space: RentalSpace, x: number, y: number) => space.rooms.find(room => inside(room.outline, x, y));
+
+const within = (rect: PlanRect, x: number, y: number) => x >= rect[0] && x <= rect[2] && y >= rect[1] && y <= rect[3];
+/** 脚下的地面有多高。门洞里踩的是门槛。 */
+export const groundAt = (space: RentalSpace, x: number, y: number) =>
+  Math.max(0, ...space.boxes.filter(box => isStep(box) && within(box.rect, x, y)).map(box => box.to),
+    ...space.openings.filter(o => o.from < 0.35 && within(o.rect, x, y)).map(o => o.from));
+/** 屋里有哪几种地面高度，从高到低。 */
+export const groundLevels = (space: RentalSpace) => [...new Set([0, ...space.boxes.filter(isStep).map(box => box.to)])].sort((a, b) => b - a);
 
 /**
  * 人只占一个点加半径。能站的地方是各房间和开着的门洞，剩下全是墙，这样不用另外描墙。
@@ -220,14 +249,14 @@ export const roomAt = (space: RentalSpace, x: number, y: number) => space.rooms.
  */
 export function canStand(space: RentalSpace, open: boolean[], x: number, y: number, items: Furniture[] = [], radius = 0.18) {
   const r = radius * space.scale;
-  const near = (rect: PlanRect) => x > rect[0] - r && x < rect[2] + r && y > rect[1] - r && y < rect[3] + r;
+  const near = (rect: PlanRect, gap = r) => x > rect[0] - gap && x < rect[2] + gap && y > rect[1] - gap && y < rect[3] + gap;
   const free = (px: number, py: number) => Boolean(roomAt(space, px, py))
-    || space.openings.some((o, i) => open[i] && o.from < 0.35 && px >= o.rect[0] && px <= o.rect[2] && py >= o.rect[1] && py <= o.rect[3]);
+    || space.openings.some((o, i) => open[i] && o.from < 0.35 && within(o.rect, px, py));
   // 一圈一圈往里查。隔墙只有五六厘米厚，只查最外一圈会让人骑在墙上，动不了。
   for (let ring = r; ring > 0; ring -= 0.03 * space.scale) for (let k = 0; k < 8; k++) {
     if (!free(x + ring * Math.cos(k * Math.PI / 4), y + ring * Math.sin(k * Math.PI / 4))) return false;
   }
-  return free(x, y) && !space.boxes.some(box => box.from < OVERHEAD && box.to > 0.2 && near(box.rect))
+  return free(x, y) && !space.boxes.some(box => box.from < OVERHEAD && !isStep(box) && near(box.rect, box.to <= KNEE ? 0 : r))
     && !items.some(item => item.size[2] > 0.2 && near(footprint(item, space.scale)));
 }
 
@@ -248,7 +277,7 @@ export function footprint(item: Furniture, scale: number): PlanRect {
   return [item.at[0] - w * scale / 2, item.at[1] - d * scale / 2, item.at[0] + w * scale / 2, item.at[1] + d * scale / 2];
 }
 
-export type Conflict = "wall" | "ceiling" | "fixture" | "furniture" | "door";
+export type Conflict = "wall" | "ceiling" | "fixture" | "step" | "furniture" | "door";
 
 /**
  * 这件家具放在这里碰到什么。空数组就是放得下。
@@ -257,14 +286,19 @@ export type Conflict = "wall" | "ceiling" | "fixture" | "furniture" | "door";
 export function conflicts(space: RentalSpace, items: Furniture[], index: number): Conflict[] {
   const item = items[index], area = footprint(item, space.scale), [x0, y0, x1, y1] = area;
   const hit = (other: PlanRect, slack = 0.5) => x0 < other[2] - slack && x1 > other[0] + slack && y0 < other[3] - slack && y1 > other[1] + slack;
-  const found = new Set<Conflict>();
+  const found = new Set<Conflict>(), ground = groundAt(space, ...item.at), top = ground + item.size[2];
   // 贴墙放时每边允许半个像素的出入，否则永远差一线。缩进去之后必须整件都在屋里。
   const within = (room: SpaceRoom) => slabs(room.outline).reduce((sum, [a, b, c, d]) =>
     sum + Math.max(0, Math.min(x1 - 0.5, c) - Math.max(x0 + 0.5, a)) * Math.max(0, Math.min(y1 - 0.5, d) - Math.max(y0 + 0.5, b)), 0);
   const under = space.rooms.filter(room => within(room) > 0);
   if (under.reduce((sum, room) => sum + within(room), 0) < (x1 - x0 - 1) * (y1 - y0 - 1) - 0.01) found.add("wall");
-  if (under.some(room => room.ceiling !== 0 && item.size[2] > (room.ceiling ?? space.ceiling))) found.add("ceiling");
-  if (space.boxes.some(box => box.from < item.size[2] && hit(box.rect))) found.add("fixture");
+  if (under.some(room => room.ceiling !== 0 && top > (room.ceiling ?? space.ceiling))) found.add("ceiling");
+  if (space.boxes.some(box => !isStep(box) && box.from < top && hit(box.rect))) found.add("fixture");
+  // 底下高低差超过五厘米就放不稳。洗衣机盘的边比地面高一点，不算。
+  const corners = [[x0 + 1, y0 + 1], [x1 - 1, y0 + 1], [x0 + 1, y1 - 1], [x1 - 1, y1 - 1]].filter(([x, y]) => roomAt(space, x, y));
+  // 四个角都在平地上、中间却跨着一级台阶，也放不下。
+  if (corners.some(([x, y]) => Math.abs(groundAt(space, x, y) - ground) > 0.05)
+    || space.boxes.some(box => isStep(box) && box.to > ground + 0.05 && hit(box.rect, 1))) found.add("step");
   if (items.some((other, i) => i !== index && hit(footprint(other, space.scale)))) found.add("furniture");
   // 门前 40 厘米留给人走。
   const step = 0.4 * space.scale;
