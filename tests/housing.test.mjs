@@ -269,3 +269,13 @@ test("房源图只在本机提供", async () => {
   assert.equal(await status("http://localhost/api/housing/photo?image=nope"), 404);
   assert.equal(await status("https://example.com/api/housing/photo?image=" + PHOTO), 404);
 });
+
+test("「进屋走走」的俯视小图只在本机提供，没拍过的是 404", async () => {
+  const { GET } = await loadAppModule("app/api/housing/doll/route.ts", { stubs: { "@/lib/server/obsidian": {
+    readRentalDoll: async rank => rank === "7" ? { bytes:new Uint8Array([1]).buffer, type:"image/webp" } : null } } });
+  const reply = url => GET(new Request(url));
+  const found = await reply("http://localhost/api/housing/doll?rank=7");
+  assert.deepEqual([found.status, found.headers.get("content-type")], [200, "image/webp"]);
+  assert.equal((await reply("http://localhost/api/housing/doll?rank=8")).status, 404);
+  assert.equal((await reply("https://example.com/api/housing/doll?rank=7")).status, 404);
+});

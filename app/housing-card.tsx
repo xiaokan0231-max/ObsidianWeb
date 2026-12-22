@@ -149,7 +149,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, onSta
   const conditions = [
     [ja ? "外国籍" : "外籍", row.foreign], [ja ? "浴室" : "浴厕", row.bath], [ja ? "入居" : "入住", row.entry],
   ];
-  return <article className="rent-card" data-status={row.status} data-selected={checked}>
+  return <article className="rent-card" data-rank={row.rank} data-status={row.status} data-selected={checked}>
     <RentalCover row={row} onOpen={onPhoto} />
     <SurveyLogo row={row} onOpen={onDetail} />
     {row.found && <time className="rent-found" dateTime={row.found}>{dayName(row.found, locale)}{ja ? "に発見" : "找到"}</time>}

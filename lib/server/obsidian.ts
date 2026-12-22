@@ -148,13 +148,14 @@ async function readPrivateImage(folder: string, name: string) {
 export const readIllustration = (name: string) => readPrivateImage("20_求職/_入职图", name);
 export const readRentalPhoto = (name: string) => readPrivateImage("80_AI分析/_找房图", name);
 
-/** 「进屋走走」的房间数据，每套房源一个文件夹。和照片一样只在本机提供。 */
-export async function readRentalSpace(rank: string) {
+/** 「进屋走走」每套房源一个文件夹：房间数据和卡片上的俯视小图。和照片一样只在本机提供。 */
+async function readSpaceFile(rank: string, file: string, type: string) {
   if (usesPublishedVault() || !/^[1-9]\d{0,4}$/.test(rank)) return null;
-  const type = "application/json";
-  const response = await request(`/vault/${encodeURIComponent(`80_AI分析/_找房3D/${rank}/model.json`)}`, { headers: headers(type) });
+  const response = await request(`/vault/${encodeURIComponent(`80_AI分析/_找房3D/${rank}/${file}`)}`, { headers: headers(type) });
   return { bytes: await response.arrayBuffer(), type };
 }
+export const readRentalSpace = (rank: string) => readSpaceFile(rank, "model.json", "application/json");
+export const readRentalDoll = (rank: string) => readSpaceFile(rank, "doll.webp", "image/webp");
 
 /**
  * 全库 mtime 一次拿齐（POST /search/ + JsonLogic，实测 320 文件 12ms）。
