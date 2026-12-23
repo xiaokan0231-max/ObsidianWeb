@@ -16,10 +16,10 @@ const SPACES = join(VAULT, "80_AI分析/_找房3D");
 const PAGE = process.env.HOUSING_URL ?? "http://localhost:3000/housing";
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-/** 在网页里跑：打开这套，转到斜角，抠掉四周的空白，交回一张透明底的图。 */
-async function portrait(rank) {
+/** 在网页里跑：打开这套，转到斜角。 */
+async function pose(rank) {
   const wait = async (find, what) => {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 300; i++) {
       const found = find();
       if (found) return found;
       await new Promise((done) => setTimeout(done, 100));
@@ -38,6 +38,11 @@ async function portrait(rank) {
   for (const [type, dx, dy] of [["pointerdown", 0, 0], ["pointermove", 118, -40], ["pointerup", 118, -40]]) {
     canvas.dispatchEvent(new PointerEvent(type, { clientX: x + dx, clientY: y + dy, pointerId: 1, bubbles: true }));
   }
+}
+
+/** 在网页里跑：抠掉四周的空白，交回一张透明底的图。 */
+async function portrait(rank) {
+  const canvas = document.querySelector("dialog[open] canvas");
   const copy = Object.assign(document.createElement("canvas"), { width: canvas.width, height: canvas.height }), pen = copy.getContext("2d");
   /** 画布只在刚画完那一刻读得到内容，滚轮会让它当场重画。 */
   const shoot = (zoom) => {
@@ -78,10 +83,11 @@ async function openChrome() {
     chrome.on("error", fail);
     chrome.stderr.on("data", (part) => { text += part; const found = /ws:\/\/\S+/.exec(text); if (found) done(found[0]); });
   });
-  const socket = new WebSocket(address), waiting = new Map();
+  const socket = new WebSocket(address), waiting = new Map(), listeners = new Map();
   await new Promise((done) => { socket.onopen = done; });
   socket.onmessage = ({ data }) => {
-    const { id, result, error } = JSON.parse(data), call = waiting.get(id);
+    const { id, result, error, method, params, sessionId } = JSON.parse(data), call = waiting.get(id);
+    if (method) return listeners.get(sessionId)?.(method, params);
     waiting.delete(id);
     if (error) call?.fail(new Error(error.message)); else call?.done(result);
   };
@@ -93,23 +99,42 @@ async function openChrome() {
     await gone;
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   };
-  return { send, close };
+  return { send, close, listeners };
 }
 
-async function shootOne({ send }, rank) {
+async function shootOne({ send, listeners }, rank) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   await send("Page.enable", {}, sessionId);
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }, sessionId);
   // 三维画面自己铺了一层底色。让它铺成透明，边缘才不会留一圈蓝灰。
   await send("Page.addScriptToEvaluateOnNewDocument", { source: "{ const clear = WebGL2RenderingContext.prototype.clearColor; WebGL2RenderingContext.prototype.clearColor = function () { clear.call(this, 0, 0, 0, 0); }; }" }, sessionId);
-  await send("Page.navigate", { url: PAGE }, sessionId);
-  const { result, exceptionDetails } = await send("Runtime.evaluate", { expression: `(${portrait})(${rank})`, awaitPromise: true, returnByValue: true }, sessionId);
-  await send("Target.closeTarget", { targetId });
-  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-  const image = Buffer.from(result.value.data, "base64");
-  await writeFile(join(SPACES, rank, "doll.webp"), image);
-  console.log(`#${rank} ${result.value.size}，${Math.round(image.length / 1024)} KB`);
+  const loading = new Set();
+  listeners.set(sessionId, (method, { requestId }) => {
+    if (method === "Network.requestWillBeSent") loading.add(requestId);
+    if (method === "Network.loadingFinished" || method === "Network.loadingFailed") loading.delete(requestId);
+  });
+  await send("Network.enable", {}, sessionId);
+  const run = async (job) => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression: `(${job})(${rank})`, awaitPromise: true, returnByValue: true }, sessionId);
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
+  try {
+    await send("Page.navigate", { url: PAGE }, sessionId);
+    await run(pose);
+    // 电脑忙的时候照片好几秒读不完，画面却一直不动，只看画面会拍到光秃秃的墙。先等文件都读完。
+    for (let i = 0; loading.size; i++) {
+      if (i > 300) throw new Error(`#${rank}：照片一直没读完`);
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    const { data, size } = await run(portrait), image = Buffer.from(data, "base64");
+    await writeFile(join(SPACES, rank, "doll.webp"), image);
+    console.log(`#${rank} ${size}，${Math.round(image.length / 1024)} KB`);
+  } finally {
+    listeners.delete(sessionId);
+    await send("Target.closeTarget", { targetId });
+  }
 }
 
 /** 房间算过之后还没拍的。看房后常会改尺寸重算，旧图留着就和走进去看到的不一样。 */
