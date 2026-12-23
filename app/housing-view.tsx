@@ -7,6 +7,7 @@ import {
   HOUSING_PATH, readRentals, priceRental, filterRentals, compareRentals, defaultFilters, scoreLimits,
   type Rental, type RentalCatalog, type RentalDefaults, type RentalFilter, type RentalSort, type SortKey,
 } from "../lib/housing";
+import { useHousingFavorites } from "./use-housing-favorites";
 import { readNoteDetail } from "./note-detail-resource";
 import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
@@ -52,9 +53,9 @@ export default function HousingView({ revision }: { revision: number }) {
 }
 
 const storageKey = "echo:housing:v1";
-type Preferences = { stars: string[]; selected: string[]; settings: RentalDefaults; quotes: Record<string, number>; layout: "cards" | "table" };
+type Preferences = { selected: string[]; settings: RentalDefaults; quotes: Record<string, number>; layout: "cards" | "table" };
 function preferences(catalog: RentalCatalog): Preferences {
-  const blank: Preferences = { stars: [], selected: [], settings: catalog.defaults, quotes: {}, layout: "cards" };
+  const blank: Preferences = { selected: [], settings: catalog.defaults, quotes: {}, layout: "cards" };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
     if (!saved) return blank;
@@ -70,7 +71,7 @@ function preferences(catalog: RentalCatalog): Preferences {
       const value = saved.settings?.[key];
       if (Number.isFinite(value) && value >= (key === "budget" ? 1 : 0)) settings[key] = value;
     }
-    return { stars: known(saved.stars), selected: known(saved.selected).slice(0, 6), settings, quotes, layout: saved.layout === "table" ? "table" : "cards" };
+    return { selected: known(saved.selected).slice(0, 6), settings, quotes, layout: saved.layout === "table" ? "table" : "cards" };
   } catch { return blank; }
 }
 
@@ -89,7 +90,11 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const ja = locale === "ja";
   const [prefs, setPrefs] = useState(() => preferences(catalog));
   const [unsaved, setUnsaved] = useState(false);
-  const { settings, quotes, stars, selected, layout } = prefs;
+  const { settings, quotes, selected, layout } = prefs;
+  const { urls, toggleStar, saving, readFailed, writeFailed, retry } = useHousingFavorites();
+  const available = new Set(catalog.listings.map(row => row.url));
+  const stars = [...new Set(urls?.filter(url => available.has(url)))];
+  const starDisabled = !urls || saving || readFailed;
   const [filters, setFilters] = useState(defaultFilters);
   const [sort, setSort] = useState(newest);
   const [view, setView] = useState<RentalView>("overview");
@@ -190,6 +195,11 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
 
   return <section className="rent-board">
     <h1 className="sr-only">{ja ? "部屋探し" : "找房"}</h1>
+    {(readFailed || writeFailed) && <p role="alert">
+      {readFailed ? (ja ? "Obsidian のお気に入りを読み込めません。" : "暂时无法从 Obsidian 同步收藏。")
+        : (ja ? "保存を確認できません。再読込してご確認ください。" : "未能确认收藏已保存，请重新读取后核对星标。")}
+      <button onClick={retry}>{ja ? "再読込" : "重新读取"}</button>
+    </p>}
     {unsaved && <p role="alert">{ja ? "変更はこのページでのみ有効です。" : "浏览器存储不可用，修改只在本页生效。"}</p>}
     {/* 顶部只有两行：范围、搜索与显示方式一行，筛选一行。房源从这里往下占满。 */}
     <div className="rent-bar">
@@ -275,9 +285,10 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       {narrowed && <button className="rent-reset" title={ja ? "条件をクリア" : "清除筛选"} onClick={reset}>{ja ? "クリア" : "清除"}</button>}
     </div>
     <div ref={scroll} className="rent-list-scroll" data-layout={layout}>
-      {filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
+      {filters.group === "favorite" && !urls ? <p role="status">{readFailed ? (ja ? "未同期" : "收藏暂不可用") : (ja ? "読み込み中…" : "正在读取收藏…")}</p>
+        : filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
         starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6} fresh={days.length > 1 && row.found === days[0]}
-        onStar={() => save({stars:toggle(stars, row.url)})} onCheck={() => save({selected:toggle(selected, row.url)})}
+        onStar={starDisabled ? undefined : () => toggleStar(row.url)} onCheck={() => save({selected:toggle(selected, row.url)})}
         onDetail={() => setDialog(row.url)} onPhoto={openPhoto} onWalk={walk} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
         style={{ minWidth: 43 + width("rank") + width("name") + columns.reduce((n, key) => n + width(key), 0) }}>
         <colgroup>
@@ -294,7 +305,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
             <td><input type="checkbox" checked={checked} disabled={!checked && selected.length >= 6} aria-label={(ja ? "比較 " : "对比 ") + row.name}
               onChange={() => save({selected:toggle(selected, row.url)})}/></td>
             <td data-field="rank"><span>{String(row.rank).padStart(2, "0")}</span>
-              <button className="rent-star" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} onClick={() => save({stars:toggle(stars, row.url)})}>
+              <button className="rent-star" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} disabled={starDisabled} onClick={() => toggleStar(row.url)}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20"><path d="m10 1.8 2.5 5.1 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/></svg>
               </button>
             </td>

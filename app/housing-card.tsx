@@ -157,7 +157,7 @@ function CardCover({ row, onPhoto, onWalk, children }: { row: Rental; onPhoto: (
 
 export function RentalCard({ row, catalog, budget, starred, checked, full, fresh, onStar, onCheck, onDetail, onPhoto, onWalk }: {
   row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean; fresh?: boolean;
-  onStar: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void; onWalk?: (row: Rental) => void;
+  onStar?: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void; onWalk?: (row: Rental) => void;
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
@@ -183,7 +183,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, fresh
       <Terms row={row} />
       <Marks row={row} onMore={onDetail} />
       <footer>
-        <button type="button" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} onClick={onStar}>{act("star", ja ? "保存" : "收藏")}</button>
+        <button type="button" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} disabled={!onStar} onClick={onStar}>{act("star", ja ? "保存" : "收藏")}</button>
         <button type="button" aria-pressed={checked} disabled={full && !checked} title={full && !checked ? ja ? "比較は6件まで" : "最多对比 6 套" : undefined} aria-label={(ja ? "比較 " : "对比 ") + row.name} onClick={onCheck}>{act("compare", ja ? "比較" : "对比")}</button>
         <button type="button" aria-label={(ja ? "詳細 " : "详情 ") + row.name} onClick={onDetail}>{act("detail", ja ? "詳細" : "详情")}</button>
         <a href={row.map} target="_blank" rel="noopener noreferrer" aria-label={(ja ? "地図 " : "地图 ") + row.name}>{act("map", ja ? "地図" : "地图")}</a>
