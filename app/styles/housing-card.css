@@ -30,7 +30,7 @@
 @keyframes rent-glint { 0%, 62% { transform: none; } 92%, 100% { transform: translateX(310%); } }
 .rent-board button > .rent-doll { object-fit: contain; object-position: 100% 100%; filter: drop-shadow(1px 0 #fff) drop-shadow(-1px 0 #fff) drop-shadow(0 1px #fff) drop-shadow(0 -1px #fff) drop-shadow(0 4px 4px #0006); }
 
-.rent-list-scroll[data-layout="cards"] { border: 0; border-radius: 0; background: none; padding: 0 11px 14px 0; }
+.rent-list-scroll[data-layout="cards"] { border: 0; border-radius: 0; background: none; margin-left: -2px; padding: 0 11px 14px 2px; }
 .rent-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: 30px 18px; padding-top: 15px; }
 .rent-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised-solid); }
 .rent-card[data-selected="true"] { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
@@ -56,6 +56,8 @@
 .rent-shots > :first-child { grid-column: 1 / -1; }
 .rent-shots > :first-child, .rent-shots > :first-child > img { border-top-right-radius: 9px; }
 .rent-show[data-shape="none"] .rent-shots > :first-child, .rent-show[data-shape="none"] .rent-shots > :first-child > img { border-radius: 9px 9px 0 0; }
+.rent-show[data-shape="band"] .rent-shots > :first-child, .rent-show[data-shape="band"] .rent-shots > :first-child > img { border-radius: 9px 0 0; }
+.rent-show[data-shape="band"] .rent-shots > :last-child, .rent-show[data-shape="band"] .rent-shots > :last-child > img { border-top-right-radius: 9px; }
 .rent-shots[data-count="1"] { grid-template: minmax(0, 1fr) / 1fr; }
 .rent-shots[data-count="2"] { grid-template: minmax(0, 3fr) minmax(0, 2fr) / 1fr; }
 .rent-shots[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -64,6 +66,8 @@
 .rent-show[data-shape="band"] .rent-shots > .rent-walk { grid-column: span 4; }
 /* 分数贴压着右下角，张数写在右上角。 */
 .rent-total { position: absolute; top: 0; right: 0; padding: 0 6px; font-size: .75rem; font-weight: 600; line-height: 19px; color: #fff; background: #000a; }
+/* 横条户型图的照片在最上面一排，右上角要留给「有人先申请」的牌子。 */
+.rent-show[data-shape="band"] .rent-total { top: auto; bottom: 0; }
 .rent-card[data-status="hold"] .rent-shots img { filter: grayscale(.85) contrast(.92); }
 
 .rent-card .rent-walk[data-big] { align-items: end; height: auto; padding: 0 0 11px; border-radius: 0; box-shadow: inset 0 -6px 0 var(--pop-edge); font-size: 1.5625rem; line-height: 1; cursor: pointer; }
@@ -111,7 +115,7 @@
 .rent-lanes > div { --run: var(--fair); }
 .rent-lanes [data-reach="near"] { --run: var(--near); }
 .rent-lanes [data-reach="far"] { --run: var(--far); }
-.rent-lanes .rent-route { text-decoration: none; }
+.rent-lanes .rent-route { display: block; text-decoration: none; }
 .rent-lane { display: grid; grid-template-columns: 24px 45px minmax(0, 1fr) 53px 13px; align-items: center; height: 25px; font-size: .8125rem; color: var(--text-secondary); }
 .rent-lane > span:nth-child(2) { overflow: hidden; white-space: nowrap; }
 .rent-face { font-size: 1.125rem; line-height: 1; }
@@ -169,6 +173,7 @@
 .rent-compass circle[data-unsure="true"] { stroke-dasharray: 3 3; }
 .rent-compass .rent-sky { fill: var(--surface-raised-solid); stroke: none; }
 .rent-compass g svg { color: #ffb31a; }
+.rent-compass g[data-cold="true"] svg { color: var(--text-tertiary); }
 .rent-compass g svg path { opacity: 1; fill: none; }
 .rent-compass g svg path + path { fill: currentColor; }
 
@@ -210,11 +215,13 @@
 .rent-terms .rent-then { stroke: #d8301c; stroke-width: 3; }
 .rent-terms .rent-else { stroke-width: 3; opacity: .25; }
 
-/* 优点是发亮的绿圆贴，要留意的是橙方牌，形状也不同，不靠颜色认。 */
+/* 优点是发亮的绿圆贴，要留意的是橙方牌，形状也不同，不靠颜色认。扣得多的是红牌白图，字也加粗。 */
 .rent-marks { display: flex; flex-wrap: wrap; gap: 6px 11px; margin: 0; padding: 0; list-style: none; font-size: .8125rem; line-height: 25px; }
 .rent-marks li { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .rent-marks i { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 5px; color: var(--pop-ink); background: var(--far); }
 .rent-marks [data-good="true"] i { border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 24%, #ffffffb8, #fff0 38%), #1f8a5c; box-shadow: inset 0 0 0 1.5px #ffffff70; }
+.rent-marks [data-heavy="true"] { font-weight: 700; }
+.rent-marks [data-heavy="true"] i { color: #fff; background: #c4210f; }
 .rent-marks button { color: var(--info); font-weight: 600; }
 
 /* 页脚的图例和卡片上画的是同样的东西。 */

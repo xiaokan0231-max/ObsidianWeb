@@ -6,7 +6,7 @@ import { dayName, photoName, photoUrl, siteName } from "./housing-fields";
 import { RentalDialog } from "./housing-dialog";
 import { HomeFigure, Marks, MoneyFigure, ScoreSeal, Terms, TripLanes } from "./housing-figures";
 import { DoorIcon, RentalIcon, SurveyIcon, type RentalIconName } from "./housing-icons";
-import { measurePlan, planBox } from "./housing-plan";
+import { measurePhoto, measurePlan, planBox } from "./housing-plan";
 import { rentalStations, rentalStatus } from "../lib/housing-marks";
 import { photoKinds, type Rental, type RentalCatalog, type RentalPhoto } from "../lib/housing";
 
@@ -120,6 +120,12 @@ export function WalkButton({ row, onWalk, big }: { row: Rental; onWalk?: (row: R
     {big && <><i className="rent-glint" /><Doll rank={row.rank} /></>}<span><DoorIcon size={big ? 36 : 18} />{ja ? "室内を歩く" : "进屋走走"}</span></button>;
 }
 
+/** 有的中介站把照片补白成正方形，裁掉白边才铺得满。 */
+function Shot({ photo }: { photo: RentalPhoto }) {
+  const [box, setBox] = useState(() => planBox(photo.file));
+  return <Picture photo={photo} alt="" style={{ objectViewBox: box?.inset } as CSSProperties} onLoad={img => { if (!box) setBox(measurePhoto(img, photo.file)); }} />;
+}
+
 /** 每类先取一张，几格照片才不会全是同一个房间。 */
 const shotOrder: RentalPhoto["kind"][] = ["room", "kitchen", "bath", "exterior", "balcony", "storage", "fitting", "common"];
 /** 左边户型图，右边照片。户型图占多宽看它自己的形状，特别横的单独占一条。搭过房间的，最大那格让给「进屋走走」。 */
@@ -141,7 +147,7 @@ function CardCover({ row, onPhoto, onWalk, children }: { row: Rental; onPhoto: (
     {(walk || shots.length > 0) && <div className="rent-shots" data-count={shots.length + Number(walk)}>
       <WalkButton row={row} onWalk={onWalk} big />
       {shots.map((photo, i) => <button key={photo.file} {...zoom(photo)}>
-        <Picture photo={photo} alt="" />{i === shots.length - 1 && photos.length > shots.length + 1 && <span className="rent-total">{photos.length} {ja ? "枚" : "张"}</span>}
+        <Shot photo={photo} />{i === shots.length - 1 && photos.length > shots.length + 1 && <span className="rent-total">{photos.length} {ja ? "枚" : "张"}</span>}
       </button>)}
     </div>}
     {!photos.length && !walk && <span className="rent-photo-missing">{ja ? "画像なし" : "没有找到图片"}</span>}
@@ -163,7 +169,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, fresh
       {row.found && <time className="rent-tape" dateTime={row.found} title={[dayName(row.found, locale) + (ja ? "に発見" : "找到"), checkedOn].filter(Boolean).join(ja ? "、" : "，")}>
         {fresh && <b>{ja ? "新着" : "新"}</b>}{row.found.split("-").slice(1).map(Number).join("/")}{ja ? " 発見" : " 找到"}</time>}
       <SurveyLogo row={row} onOpen={onDetail} />
-      {status && <span className="rent-plate" data-tone={status.tone} title={row.priority}>{ja ? status.ja : status.zh}</span>}
+      {status && <span className="rent-plate" data-tone={status.tone} title={[row.priority, checkedOn].filter(Boolean).join(ja ? "、" : "，")}>{ja ? status.ja : status.zh}</span>}
     </CardCover>
     <div className="rent-card-body">
       <header>

@@ -84,7 +84,7 @@ const compactWidths: Partial<Record<SortKey, number>> = {
   name: 215, score: 72, fixed: 94, monthly: 94, area: 81, office: 94, work: 91, friend: 94, priority: 96, merit: 140,
 };
 
-function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
+export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
   const [prefs, setPrefs] = useState(() => preferences(catalog));
@@ -199,7 +199,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         <i className="rent-glint" /><DoorIcon size={28} />{ja ? "室内を歩く" : "进屋走走"}<b>{filters.space ? "×" : walkable.length}</b><Doll key={walkable[0].rank} rank={walkable[0].rank} />
       </button>}
       <div className="rent-tabs" role="group" aria-label={ja ? "対象" : "房源范围"}>
-        {tabs.map(([key, text, count]) => <button key={key} aria-pressed={filters.group === key} onClick={() => apply({group:key})}>
+        {tabs.map(([key, text, count]) => <button key={key} aria-pressed={filters.group === key} onClick={() => filters.group === key ? reset() : apply({group:key})}>
           {text} <span>{count}</span>
         </button>)}
       </div>

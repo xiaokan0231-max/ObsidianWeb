@@ -5,7 +5,7 @@ import { NAVIGATION, getPageCommands } from "../app/navigation.ts";
 import { allColumns } from "../app/housing-fields.ts";
 import { compareRentals, defaultFilters, filterRentals, priceRental, readRentals, routeLink, scoreLimits } from "../lib/housing.ts";
 import { bathTerm, entryTerm, foreignTerm, rentalMarks, rentalRooms, rentalStations, rentalStatus } from "../lib/housing-marks.ts";
-import { measurePlan, planBox } from "../app/housing-plan.ts";
+import { measurePhoto, measurePlan, planBox } from "../app/housing-plan.ts";
 import { mergeListings } from "../scripts/housing-add.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -126,6 +126,21 @@ test("搜索能找到编号、外籍条件和优缺点；「收外籍」只留�
   assert.deepEqual([show({query:"777"}), show({query:"90041777"})], [[], [42]]);
 });
 
+test("搭过 3D 的：顶上按钮写明几套，卡片和表格只给搭过的入口；一套都没有时不出现", async () => {
+  const built = { ...fixture, space:"2025-01-04" }, plain = { ...fixture, name:"没搭过的公寓", url:fixture.url + "/plain", rank:2 };
+  for (const layout of ["cards", "table"]) {
+    const { RentalBoard } = await loadAppModule("app/housing-view.tsx", {
+      globals:{ window:{ location:{ search:"" } }, localStorage:{ getItem: key => key === "echo:housing:v1" ? JSON.stringify({ layout }) : null } },
+      stubs:{ "./note-detail-resource":{}, "./read-model-resource":{}, "./housing-space":{} },
+    });
+    const board = listings => renderToStaticMarkup(createElement(RentalBoard, { catalog:readRentals(note(listings)) }));
+    const html = board([built, plain]);
+    assert.match(html, /class="rent-walk-all" aria-pressed="false"[^]*?进屋走走<b>1<\/b>/);
+    assert.equal(html.split('class="rent-walk"').length - 1, 1);
+    assert.doesNotMatch(board([plain]), /rent-walk/);
+  }
+});
+
 test("「能分两间睡」只留看过户型图、写了两间大小的，不影响推荐分", () => {
   const two = "餐厨 6 帖＋洋室 6 帖，有门隔开";
   const rows = [{layout:"1DK"}, {layout:"1DK", twoRooms:two}].map((change, i) => priceRental({...fixture, ...change, rank:i+1, url:fixture.url + "/" + i}, defaults));
@@ -229,6 +244,10 @@ test("卡片写明哪天找到、到三处要多久，户型图之后每类照�
   const shown = markup => [...markup.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(shown(full), ["jpg","webp","gif","png"].map(type => "/api/housing/photo?image=" + PHOTO.replace("jpg", type)));
   assert.match(html({scoreNotes:[{text:"猫会来串门", points:-2}]}), /title="交通 \d+\/50，[^"]*，优缺点 −2" aria-label="推荐分 \d+ · 测试公寓 2"[^]*title="−2 猫会来串门"/);
+  // 扣得多的坏处要和小毛病分得开；押金、礼金都不用付时金币已经画了，下面不再写一遍。
+  const marked = html({depositMonths:0, keyMonths:0, scoreNotes:[{text:"免押金免礼金", points:3}, {text:"就在环七边上，吵", points:-6}, {text:"猫会来串门", points:-2}]});
+  assert.match(marked, /data-heavy="true" title="−6 就在环七边上，吵"[^]*data-heavy="false" title="−2 猫会来串门"/);
+  assert.doesNotMatch(marked, /押礼全免/);
   assert.match(html({photos:[photo("exterior")]}), /data-shape="none"[^]*class="rent-shots" data-count="1"/);
   assert.match(html({photos:undefined}), /没有找到图片/);
   // 搭过房间的，最大那格是带小图的「进屋走走」，照片少放一张；表格里那个小的不带图。
@@ -246,15 +265,28 @@ test("句子画成图标配几个字：没说清的不打勾，要留意的事�
   assert.deepEqual(names({ twoRooms:"餐厨 6 帖＋洋室 6 帖，有门隔开", scoreNotes:notes([3,"卧室和餐厨分开，中间有门"], [2,"免礼金，也免中介费"], [-5,"已有人先申请，不一定轮得到"], [-6,"窗外就是大路，可能吵"], [-4,"一楼是烤肉店，开到很晚"]) }),
     ["能分两间睡", "临大路", "楼下烤肉店", "免礼金", "免中介费"]);
   assert.deepEqual(names({ scoreNotes:notes([-2,"一楼是花店"], [-2,"室内照是 2014 年拍的，现状不清楚"], [2,"免押金免礼金"]) }), ["楼下有店", "照片较旧", "押礼全免"]);
+  // 同一个词，前后文不同意思就反过来。写错了会让人看错房，所以逐条对着原话核。
+  const said = (text, points = -2) => names({ scoreNotes:notes([points, text]) }).join("＋");
+  assert.deepEqual([["11 月刚翻新"], ["1 月翻新，地板换新"], ["厨房 2017 年 4 月翻新"], ["外墙刚大修"], ["角房，西、北两面有窗"], ["朝南角房"], ["四楼南向采光好"], ["两间洋室，但中间没有门"], ["找管理公司签，不收中介费"], ["厨房和浴室都很新"], ["顶层，楼上没人"], ["房间方正"], ["两间 6 帖洋室"], ["10 帖大房间"], ["朝南，厨房翻新过（2017 年或更早）"]].map(([text]) => said(text, 2)),
+    ["翻新过", "交房前翻新", "翻新过", "外墙刚修过", "角房", "朝南", "采光好", "两间，中间没门", "免中介费", "厨卫很新", "楼上没有人", "房间方正", "两间洋室", "宽敞", "早年翻新过＋朝南"]);
+  assert.deepEqual(["没有室内照片", "没有室内照片，网上只有同楼另外两间的", "室内照多半是同楼别间的", "在环七边上", "离环七只隔一个街区", "三家中介写限单身", "有一家中介写限单身", "去浴室要穿过厕所", "去厕所要穿过中间那间", "浴室和厕所很旧", "楼很旧", "窗外几米就是隔壁楼，采光可能差", "窗外紧挨隔壁楼，日照不好", "隔壁整栋租给游客", "可能只收不吸烟的人", "两人住要问，另一家写限一个人", "楼栋资料写限一人住"].map(text => said(text)),
+    ["没有室内照", "照片是别间", "照片是别间", "临大路", "离大路近", "限单身", "可能限单身", "洗澡穿过厕所", "要穿过房间", "浴室旧", "楼很旧", "紧挨邻楼", "紧挨邻楼＋采光差", "隔壁是民宿", "可能限不吸烟", "两人住要问", "可能限单身"]);
+  // 照片拍的是别间、限单身这几件事，优缺点里漏写时从别的栏补上；写过的不重复。说的是同一套里的另一间，不算。
+  const shot = note => [photo("plan"), { ...photo("room"), note }];
+  assert.deepEqual(names({ photos:shot("同楼另一间：一楼，左右相反"), roomNotes:"二楼。限单身。", scoreNotes:notes([-3, "写明限单身入住"], [1, "有监控"]) }), ["照片是别间", "限单身", "有监控"]);
+  assert.deepEqual(names({ photos:shot("另一间洋室，朝西看"), roomNotes:"限单身的只有一家", scoreNotes:notes([-2, "有一家中介写限单身"]) }), ["可能限单身"]);
+  assert.deepEqual(names({ visitor:"管理公司写希望单身入住", roomNotes:"图纸写明用别的房间照片。没有阳台。翻新后交房" }), ["希望单人住", "照片是别间", "没有阳台", "交房前翻新"]);
+  // 看不了房，卡片上沿已经挂了牌子。
+  assert.deepEqual(names({ priority:"暂无法内见", scoreNotes:notes([-8, "现在看不了房"], [-2, "没有电梯"]) }), ["没有电梯"]);
   // 没有对应图标的带原话：短的整句留着，长的截断要看得出截过。原话都在提示里。
   const odd = rentalMarks({ scoreNotes:notes([-1,"猫会来串门，毛多"], [1,"院子里有一棵很大很大很大的樱花树"]) });
   assert.deepEqual(odd.map(mark => [mark.icon, mark.zh, mark.text.length]), [["alert","猫会来串门",8], ["plus","院子里有一棵很大很大很…",16]]);
   const states = (read, texts) => texts.map(text => read(text).state);
-  assert.deepEqual(states(foreignTerm, ["外籍可", "外籍可（图纸写明）", "外籍可，联系人须日本籍", "外籍可（保证费首期 100%）", "外籍可谈", "没写，要问"]), ["yes","yes","talk","talk","talk","ask"]);
+  assert.deepEqual(states(foreignTerm, ["外籍可", "外籍可（图纸写明）", "外籍可，联系人须日本籍", "外籍可（保证费首期 100%）", "外籍可谈", "外籍可（图纸写明留学生也可以商量）", "没写，要问"]), ["yes","yes","talk","talk","talk","talk","ask"]);
   assert.deepEqual(states(bathTerm, ["分离", "一体", "待核"]), ["yes","one","ask"]);
-  assert.deepEqual(["可即住", "可即住，起租待谈", "可即住，要先确认空房", "1月下旬", "2025-01-15", "1月中旬（图纸写1月末）", "待核"].map(text => Object.values(entryTerm(text)).slice(0, 2).join(" ")),
-    ["yes 可即住", "talk 起租待谈", "talk 先确认空房", "date 1月下旬", "date 1月15日", "talk 1月中旬", "ask 入住没写"]);
-  assert.deepEqual([["已有 2 人申请"], ["已有人申请"], ["已申请"], ["暂缓", "hold"], ["待看"]].map(([priority, status = "candidate"]) => rentalStatus({priority, status})?.zh), ["2 人先申请", "有人先申请", "我已申请", "暂缓", undefined]);
+  assert.deepEqual(["可即住", "可即住，起租待谈", "可即住，要先确认空房", "1月下旬", "2025-01-15", "1月中旬（图纸写1月末）", "12月25日空出，正在翻新", "待核"].map(text => Object.values(entryTerm(text)).slice(0, 2).join(" ")),
+    ["yes 可即住", "talk 起租待谈", "talk 先确认空房", "date 1月下旬", "date 1月15日", "talk 1月中旬", "talk 翻新中", "ask 入住没写"]);
+  assert.deepEqual([["已有 2 人申请"], ["已有人申请"], ["已申请"], ["暂缓", "hold"], ["待看"], ["待看", "candidate", "仍在登，页面看不到有没有人申请"]].map(([priority, status = "candidate", checked]) => rentalStatus({priority, status, checked})?.zh), ["2 人先申请", "有人先申请", "我已申请", "暂缓", undefined, "申请数不明"]);
   assert.deepEqual(rentalStations("甲站5分／乙站 12分／丙站"), [{name:"甲站",minutes:"5"}, {name:"乙站",minutes:"12"}, {name:"丙站",minutes:undefined}]);
 });
 
@@ -264,6 +296,7 @@ test("户型示意图：能分开睡的两间各一张床，没写大小的不�
   assert.deepEqual(rooms("1DK", "餐厨（图上没标大小）＋洋室 6.2 帖，拉门隔开"), ["room6.2床", "kitchen?床"]);
   assert.deepEqual(rooms("1K 洋6＋阁楼"), ["room6床", "loft?"]);
   assert.deepEqual(rooms("1R"), ["room?床"]);
+  assert.deepEqual(rooms("1DK 洋6"), ["room6床", "kitchen?"]);
 });
 
 test("户型图只留有内容的范围，零星噪点不算；整张空白的不动", t => {
@@ -279,6 +312,9 @@ test("户型图只留有内容的范围，零星噪点不算；整张空白的�
   assert.equal(planBox("a.jpg").ratio, 1.86);
   assert.equal(measurePlan(draw([]), "b.jpg"), undefined);
   assert.equal(planBox("b.jpg"), undefined);
+  // 照片：两边补的白边裁掉，紧挨照片那几列发花的也算白边；没有白边的一点都不动。
+  assert.equal(measurePhoto(draw([[50, 0, 150, 100], [44, 10, 50, 14]]), "c.jpg").inset, "inset(0.0% 25.5% 0.0% 25.5%)");
+  assert.equal(measurePhoto(draw([[0, 0, 200, 100]]), "d.jpg").inset, "inset(0.0% 0.0% 0.0% 0.0%)");
 });
 
 test("深入调查的优点和要留意的事分开列、带出处，不影响推荐分；没查过的不显示", async () => {

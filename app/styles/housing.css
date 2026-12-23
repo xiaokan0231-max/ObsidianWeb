@@ -27,7 +27,7 @@
 .rent-board .rent-primary { background: var(--green); border-color: var(--green); color: var(--on-fill); font-weight: 600; }
 .rent-board .rent-primary:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--muted); opacity: 1; }
 .rent-board .rent-primary:enabled:hover { filter: brightness(1.12); }
-.rent-setup:hover, .rent-dialog button:not(.rent-primary):hover, .rent-status button:hover, .rent-empty button:hover { background: var(--rent-tint, var(--surface-sunken)); }
+.rent-setup:hover, .rent-dialog button:not(.rent-primary, .rent-walk):hover, .rent-status button:hover, .rent-empty button:hover { background: var(--rent-tint, var(--surface-sunken)); }
 /* 顶部两行高度一致：每个控件 32px，窄了才换行。 */
 .rent-bar, .rent-filters { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: .84375rem; }
 .rent-bar > *, .rent-filters > * { flex: none; }
