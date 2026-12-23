@@ -4,6 +4,8 @@ import { appViewFromPathname, appViewHref } from "../app/app-route.ts";
 import { NAVIGATION, getPageCommands } from "../app/navigation.ts";
 import { allColumns } from "../app/housing-fields.ts";
 import { compareRentals, defaultFilters, filterRentals, priceRental, readRentals, routeLink, scoreLimits } from "../lib/housing.ts";
+import { bathTerm, entryTerm, foreignTerm, rentalMarks, rentalRooms, rentalStations, rentalStatus } from "../lib/housing-marks.ts";
+import { measurePlan, planBox } from "../app/housing-plan.ts";
 import { mergeListings } from "../scripts/housing-add.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -209,21 +211,74 @@ test("加房源只需几项必填，自动编号记日期；同一网址是更�
   assert.throws(() => mergeListings(start, [{...extra, url:"http://example.org/plain"}], "2025-01-05"));
 });
 
-test("卡片写明哪天找到、到三处要多久，配户型图和一张实拍", async () => {
+test("卡片写明哪天找到、到三处要多久，户型图之后每类照片先放一张", async () => {
   const { RentalCard } = await loadAppModule("app/housing-card.tsx");
   const catalog = readRentals(note([{...fixture, office:{mode:"电车",min:12,max:21}, found:"2025-01-03", checked:"2025-01-04 仍在募集",
     photos:[photo("exterior", PHOTO.replace("jpg","png")), photo("plan"), photo("bath", PHOTO.replace("jpg","gif")), photo("room", PHOTO.replace("jpg","webp"))]}],
-  { officeLabel:"东站 · 甲大楼", workLabel:"西站 · 乙大楼" }));
-  const html = change => renderToStaticMarkup(createElement(RentalCard, { row:priceRental({...catalog.listings[0], ...change}, defaults), catalog, budget:80000,
-    starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {} }));
+  { officeLabel:"东站 · 甲大楼", officeAt:"甲大楼", officeIcon:"🚀", workLabel:"西站 · 乙大楼" }));
+  const html = (change, props) => renderToStaticMarkup(createElement(RentalCard, { row:priceRental({...catalog.listings[0], ...change}, defaults), catalog, budget:80000,
+    starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {}, ...props }));
   const full = html({});
-  assert.match(full, /1 月 3 日找到/);
-  assert.match(full, /1 月 4 日 仍在募集/);
-  assert.match(full, /东站<\/dt><dd><strong>12–21<\/strong>[^]*西站<\/dt><dd><strong>9–18<\/strong>[^]*朋友家<\/dt><dd><strong>6–11<\/strong> 分<small> 步行/);
-  assert.deepEqual([...full.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]), ["jpg","webp"].map(type => "/api/housing/photo?image=" + PHOTO.replace("jpg", type)));
-  assert.match(html({scoreNotes:[{text:"洗衣机在阳台", points:-2}]}), /推荐分 \d+ · 测试公寓 2[^]*交通<\/dt>[^]*<b>−2<\/b> 洗衣机在阳台/);
-  assert.match(html({photos:[photo("exterior")]}), /data-count="1"/);
+  assert.match(full, /<time[^>]*title="1 月 3 日找到，1 月 4 日 仍在募集">1\/3 找到<\/time>/);
+  assert.match(html({}, {fresh:true}), /<b>新<\/b>1\/3 找到/);
+  assert.match(full, /东站<\/span>[^]*<strong>12–21<\/strong>[^]*西站<\/span>[^]*<strong>9–18<\/strong>[^]*朋友家<\/span>[^]*data-mode="步行"[^]*<strong>6–11<\/strong>/);
+  // 笔记里写了图标的用图标，没写的用自带的；填了目的地的那一处能点开路线，读屏时也念得出要多久。
+  assert.match(full, /aria-label="测试公寓 2 · 到东站 电车 12–21 分，点开看谷歌地图路线"><span class="rent-lane"><span class="rent-face" aria-hidden="true">🚀<\/span>/);
+  assert.equal(full.split('class="rent-route"').length - 1, 1);
+  assert.throws(() => readRentals(note([fixture], {friendIcon:3})));
+  const shown = markup => [...markup.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(shown(full), ["jpg","webp","gif","png"].map(type => "/api/housing/photo?image=" + PHOTO.replace("jpg", type)));
+  assert.match(html({scoreNotes:[{text:"猫会来串门", points:-2}]}), /title="交通 \d+\/50，[^"]*，优缺点 −2" aria-label="推荐分 \d+ · 测试公寓 2"[^]*title="−2 猫会来串门"/);
+  assert.match(html({photos:[photo("exterior")]}), /data-shape="none"[^]*class="rent-shots" data-count="1"/);
   assert.match(html({photos:undefined}), /没有找到图片/);
+  // 搭过房间的，最大那格是带小图的「进屋走走」，照片少放一张；表格里那个小的不带图。
+  const walk = html({space:"2025-01-04"}, {onWalk() {}});
+  assert.match(walk, /class="rent-shots" data-count="4"><button type="button" class="rent-walk" data-big="true"[^]*?src="\/api\/housing\/doll\?rank=1"[^]*?进屋走走/);
+  assert.doesNotMatch(html({space:"2025-01-04"}) + full, /rent-walk/);
+  const { WalkButton } = await loadAppModule("app/housing-card.tsx");
+  assert.doesNotMatch(renderToStaticMarkup(createElement(WalkButton, { row:{...fixture, space:"2025-01-04"}, onWalk() {} })), /doll/);
+});
+
+test("句子画成图标配几个字：没说清的不打勾，要留意的事一条不漏", () => {
+  const notes = (...list) => list.map(([points, text]) => ({points, text}));
+  const names = row => rentalMarks(row).map(mark => mark.zh);
+  // 能分两间睡放最前，其余按影响大小排；有人先申请另有牌子，不重复。
+  assert.deepEqual(names({ twoRooms:"餐厨 6 帖＋洋室 6 帖，有门隔开", scoreNotes:notes([3,"卧室和餐厨分开，中间有门"], [2,"免礼金，也免中介费"], [-5,"已有人先申请，不一定轮得到"], [-6,"窗外就是大路，可能吵"], [-4,"一楼是烤肉店，开到很晚"]) }),
+    ["能分两间睡", "临大路", "楼下烤肉店", "免礼金", "免中介费"]);
+  assert.deepEqual(names({ scoreNotes:notes([-2,"一楼是花店"], [-2,"室内照是 2014 年拍的，现状不清楚"], [2,"免押金免礼金"]) }), ["楼下有店", "照片较旧", "押礼全免"]);
+  // 没有对应图标的带原话：短的整句留着，长的截断要看得出截过。原话都在提示里。
+  const odd = rentalMarks({ scoreNotes:notes([-1,"猫会来串门，毛多"], [1,"院子里有一棵很大很大很大的樱花树"]) });
+  assert.deepEqual(odd.map(mark => [mark.icon, mark.zh, mark.text.length]), [["alert","猫会来串门",8], ["plus","院子里有一棵很大很大很…",16]]);
+  const states = (read, texts) => texts.map(text => read(text).state);
+  assert.deepEqual(states(foreignTerm, ["外籍可", "外籍可（图纸写明）", "外籍可，联系人须日本籍", "外籍可（保证费首期 100%）", "外籍可谈", "没写，要问"]), ["yes","yes","talk","talk","talk","ask"]);
+  assert.deepEqual(states(bathTerm, ["分离", "一体", "待核"]), ["yes","one","ask"]);
+  assert.deepEqual(["可即住", "可即住，起租待谈", "可即住，要先确认空房", "1月下旬", "2025-01-15", "1月中旬（图纸写1月末）", "待核"].map(text => Object.values(entryTerm(text)).slice(0, 2).join(" ")),
+    ["yes 可即住", "talk 起租待谈", "talk 先确认空房", "date 1月下旬", "date 1月15日", "talk 1月中旬", "ask 入住没写"]);
+  assert.deepEqual([["已有 2 人申请"], ["已有人申请"], ["已申请"], ["暂缓", "hold"], ["待看"]].map(([priority, status = "candidate"]) => rentalStatus({priority, status})?.zh), ["2 人先申请", "有人先申请", "我已申请", "暂缓", undefined]);
+  assert.deepEqual(rentalStations("甲站5分／乙站 12分／丙站"), [{name:"甲站",minutes:"5"}, {name:"乙站",minutes:"12"}, {name:"丙站",minutes:undefined}]);
+});
+
+test("户型示意图：能分开睡的两间各一张床，没写大小的不编数字", () => {
+  const rooms = (layout, twoRooms) => rentalRooms({layout, twoRooms}).map(({kind, size, bed}) => kind + (size ?? "?") + (bed ? "床" : ""));
+  assert.deepEqual(rooms("2K 洋6＋洋4.5＋厨3", "洋室 6 帖＋洋室 4.5 帖，中间隔着厨房"), ["room6床", "room4.5床", "kitchen3"]);
+  assert.deepEqual(rooms("1DK", "餐厨（图上没标大小）＋洋室 6.2 帖，拉门隔开"), ["room6.2床", "kitchen?床"]);
+  assert.deepEqual(rooms("1K 洋6＋阁楼"), ["room6床", "loft?"]);
+  assert.deepEqual(rooms("1R"), ["room?床"]);
+});
+
+test("户型图只留有内容的范围，零星噪点不算；整张空白的不动", t => {
+  const draw = marks => {
+    const data = new Uint8ClampedArray(200 * 100 * 4).fill(255);
+    for (const [x0, y0, x1, y1] of marks) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.fill(0, (y * 200 + x) * 4, (y * 200 + x) * 4 + 3);
+    globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {}, getImageData: () => ({ data }) }) }) };
+    return { naturalWidth:200, naturalHeight:100 };
+  };
+  const before = globalThis.document;
+  t.after(() => { globalThis.document = before; });
+  assert.deepEqual(measurePlan(draw([[44, 24, 144, 74], [3, 3, 4, 4]]), "a.jpg"), { inset:"inset(20.0% 26.0% 22.0% 20.0%)", ratio:1.86 });
+  assert.equal(planBox("a.jpg").ratio, 1.86);
+  assert.equal(measurePlan(draw([]), "b.jpg"), undefined);
+  assert.equal(planBox("b.jpg"), undefined);
 });
 
 test("深入调查的优点和要留意的事分开列、带出处，不影响推荐分；没查过的不显示", async () => {
@@ -241,7 +296,7 @@ test("深入调查的优点和要留意的事分开列、带出处，不影响�
   const card = row => renderToStaticMarkup(createElement(RentalCard, { row, catalog:readRentals(note([fixture])), budget:80000,
     starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {} }));
   // 标志在封面之后、正文之前，整张卡片只出现一次：以前放在房名后和正文下面，本人看不到重点。
-  assert.match(card(checked), /class="rent-cover"[^]*<button type="button" class="rent-survey-logo" title="已深入调查 · 1 月 4 日：优点 1 条，要留意 2 条"[^>]*><svg[^]*?<\/svg>已深查<\/button>[^]*class="rent-card-body"/);
+  assert.match(card(checked), /class="rent-show"[^]*<button type="button" class="rent-survey-logo" title="已深入调查 · 1 月 4 日：优点 1 条，要留意 2 条"[^>]*><svg[^]*?<\/svg>已深查<\/button>[^]*class="rent-card-body"/);
   assert.equal(card(checked).split("深入调查").length - 1, 2);
   assert.doesNotMatch(card(plain), /深入调查|已深查|rent-survey/);
 });

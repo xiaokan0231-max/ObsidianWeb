@@ -42,6 +42,8 @@ export type RentalCatalog = {
   officeLabel?: string;
   /** 三处的地址或坐标，点用时打开谷歌路线。不写就只显示分钟数。 */
   officeAt?: string; workAt?: string; friendAt?: string;
+  /** 三处在卡片上的小图标，写一个表情符号。放在笔记里，公开的代码就看不出是哪些地方。 */
+  officeIcon?: string; workIcon?: string; friendIcon?: string;
   defaults: RentalDefaults; listings: Listing[];
 };
 
@@ -112,7 +114,7 @@ export function readRentals(markdown: string): RentalCatalog {
   if (!Array.isArray(catalog.listings) || !d || ![d.budget, d.internet, d.brokerPercent, d.guaranteePercent,
     d.insurance, d.renewal].every(amount) || ![catalog.asOf, catalog.workLabel, catalog.friendLabel,
     catalog.moveIn, catalog.moveOut, catalog.moveInBy ?? "", catalog.officeLabel ?? "",
-    catalog.officeAt ?? "", catalog.workAt ?? "", catalog.friendAt ?? ""].every(s => typeof s === "string")) throw new Error("找房资料不完整");
+    catalog.officeAt ?? "", catalog.workAt ?? "", catalog.friendAt ?? "", catalog.officeIcon ?? "", catalog.workIcon ?? "", catalog.friendIcon ?? ""].every(s => typeof s === "string")) throw new Error("找房资料不完整");
 
   const urls = new Set<string>();
   const ranks = new Set<number>();
@@ -154,8 +156,8 @@ function ramp(value: number, best: number, worst: number, points: number) {
   return points * Math.min(1, Math.max(0, (worst - value) / (worst - best)));
 }
 
-/** 图纸写明可以、附条件，或没写要问。打分和筛选用同一个判断。 */
-function foreignPolicy(text: string) {
+/** 图纸写明可以、附条件，或没写要问。打分、筛选和卡片用同一个判断。 */
+export function foreignPolicy(text: string) {
   if (/未写|没写|要问|冲突/.test(text)) return "unknown";
   if (/须|需|仅|限|条件/.test(text)) return "limited";
   return /可/.test(text) ? "open" : "unknown";

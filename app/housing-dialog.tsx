@@ -2,15 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
-import { dayName, details, formatRental, groupLabels, sections, yen } from "./housing-fields";
+import { dayName, details, formatRental, groupLabels, sections, siteName, yen } from "./housing-fields";
 import { RentalScoreParts, RouteLink } from "./housing-score";
 import type { Rental, RentalCatalog, RentalDefaults, SortKey } from "../lib/housing";
 
 export function SourceLink({ row }: { row: Rental }) {
   const { locale } = useUiLocale();
-  const host = new URL(row.url).hostname;
-  const site = host === "itandibb.com" ? "ITANDI" : host === "suumo.jp" ? "SUUMO"
-    : host === "www.homes.co.jp" ? "HOME’S" : host === "realestate.yahoo.co.jp" ? "Yahoo!" : locale === "ja" ? "掲載元" : "公开页";
+  const site = siteName(row.url, locale);
   return <a href={row.url} target="_blank" rel="noopener noreferrer" className="rent-source" title={row.url}
     aria-label={site + " · " + row.name}>{site} <span aria-hidden="true">↗</span></a>;
 }

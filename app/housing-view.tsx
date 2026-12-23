@@ -1,6 +1,7 @@
 "use client";
 
 import "./styles/housing.css";
+import "./styles/housing-card.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   HOUSING_PATH, readRentals, priceRental, filterRentals, compareRentals, defaultFilters, scoreLimits,
@@ -11,8 +12,10 @@ import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
 import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, groupLabels, placeName, scoreNames, sections, yen, type RentalView } from "./housing-fields";
 import { Assumptions, RentalComparison, RentalDialog, SourceLink } from "./housing-dialog";
-import { RentalCard, RentalCover, RentalGallery, scoreGrade, SurveyMark, WalkButton } from "./housing-card";
-import { RouteLink } from "./housing-score";
+import { Doll, RentalCard, RentalCover, RentalGallery, SurveyMark, WalkButton } from "./housing-card";
+import { Legend } from "./housing-figures";
+import { DoorIcon, RentalIcon } from "./housing-icons";
+import { RouteLink, scoreGrade } from "./housing-score";
 
 // three 很大，点了「进屋走走」才下载。
 const HousingSpace = lazy(() => import("./housing-space"));
@@ -120,21 +123,16 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     ["hold", ja ? "保留" : "暂缓", rows.filter(r => r.status === "hold").length],
     ["favorite", ja ? "お気に入り" : "收藏", stars.length],
   ];
+  // 图标和卡片上的是同一套，这排顺便当图例。
   const checks = [
-    ["space", ja ? "室内を歩ける" : "可进屋走走"],
-    ["foreign", ja ? "外国籍可" : "收外籍"],
-    ["separate", ja ? "バス・トイレ別" : "浴厕分离"],
-    ["twoRooms", fieldLabel("twoRooms", locale)],
-    ["free", ja ? "ネット無料" : "免网费"],
-    ["noKey", ja ? "礼金なし" : "免礼金"],
+    ["foreign", "passport", ja ? "外国籍可" : "收外籍"],
+    ["separate", "tub", ja ? "バス・トイレ別" : "浴厕分离"],
+    ["twoRooms", "rooms", fieldLabel("twoRooms", locale)],
+    ["free", "wifi", ja ? "ネット無料" : "免网费"],
+    ["noKey", "money", ja ? "礼金なし" : "免礼金"],
   ] as const;
-  // 光看名字猜不到标准；不影响推荐分也要说清，免得以为没标的就是差。
-  const hints: Partial<Record<typeof checks[number][0], string>> = {
-    space: ja ? "間取り図と写真から部屋を再現した物件。検索欄に 3D と入れても出る" : "照户型图和照片搭过房间，可以 3D 看房。搜索框输入 3D 也能找到",
-    twoRooms: ja ? "間取り図で確認：扉で仕切れて、どちらにも布団を敷ける。おすすめ度には影響しない" : "看过户型图：两间有门隔开，都铺得下一床被褥。不影响推荐分",
-  };
-  const chip = (key: typeof checks[number][0], label: string) => <button key={key} className="rent-chip" title={hints[key]} aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>{label}</button>;
-  const walkRow = rows.find(row => row.url === walking && row.space);
+  const walkable = rows.filter(row => row.space).sort((a, b) => b.score - a.score);
+  const walkRow = walkable.find(row => row.url === walking);
   const walk = (row: Rental) => setWalking(row.url);
   const openPhoto = (row: Rental, start: number) => setGallery({ row, start });
   function label(key: SortKey) {
@@ -155,7 +153,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const places = (["office", "work", "friend"] as const).filter(key => key !== "office" || catalog.officeLabel);
   const limits = [10, 15, 20, 25, 30, 35, 40, 45];
   const surveyed = rows.filter(row => row.survey).length;
-  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || filters.survey || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
+  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || filters.survey || filters.space || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
   function reset() {
     setFilters(defaultFilters);
     scroll.current?.scrollTo({ top: 0, left: 0 });
@@ -195,6 +193,11 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     {unsaved && <p role="alert">{ja ? "変更はこのページでのみ有効です。" : "浏览器存储不可用，修改只在本页生效。"}</p>}
     {/* 顶部只有两行：范围、搜索与显示方式一行，筛选一行。房源从这里往下占满。 */}
     <div className="rent-bar">
+      {/* 能走进去看是这一页最特别的地方，搭过的又只有几套，所以放在最前面，做成最亮的一个按钮。 */}
+      {walkable.length > 0 && <button className="rent-walk-all" aria-pressed={filters.space} onClick={() => apply({space: !filters.space})}
+        title={filters.space ? ja ? "すべての物件に戻る" : "回到全部房源" : ja ? "間取り図と写真から部屋を再現した物件だけを表示" : "照户型图和照片搭过房间、可以走进去看的"}>
+        <i className="rent-glint" /><DoorIcon size={28} />{ja ? "室内を歩く" : "进屋走走"}<b>{filters.space ? "×" : walkable.length}</b><Doll key={walkable[0].rank} rank={walkable[0].rank} />
+      </button>}
       <div className="rent-tabs" role="group" aria-label={ja ? "対象" : "房源范围"}>
         {tabs.map(([key, text, count]) => <button key={key} aria-pressed={filters.group === key} onClick={() => apply({group:key})}>
           {text} <span>{count}</span>
@@ -237,13 +240,11 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       {/* 勾选了才出现，平时不占位置。 */}
       {selected.length > 0 && <div className="rent-picked">
         <button className="rent-primary" disabled={selected.length < 2} onClick={() => setDialog("compare")}
-          title={ja ? "比較する物件を2〜6件選択" : "勾选 2–6 套房源进行对比"}>{ja ? "比較" : "并排对比"} {selected.length} / 6</button>
+          title={ja ? "比較する物件を2〜6件選択" : "勾选 2–6 套房源进行对比"}>{ja ? "比較" : "对比"} {selected.length} / 6</button>
         <button onClick={() => save({selected: []})} aria-label={ja ? "選択解除" : "取消勾选"} title={ja ? "選択解除" : "取消勾选"}>×</button>
       </div>}
     </div>
     <div className="rent-filters">
-      {/* 搭过的只有几套，不放最前面就得一张张翻卡片找按钮。 */}
-      {chip(...checks[0])}
       <select aria-label={ja ? "予算" : "预算筛选"} data-on={filters.cap !== "off"} value={filters.cap} onChange={e => apply({cap:e.target.value as RentalFilter["cap"]})}>
         <option value="off">{ja ? "予算" : "预算"}</option>
         <option value="fixed">{ja ? "固定費" : "固定月费"} ≤ {yen(settings.budget)}</option>
@@ -265,14 +266,17 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         <option value="done">{ja ? "調査済" : "已深查"}（{surveyed} {ja ? "件" : "套"}）</option>
         <option value="none">{ja ? "未調査" : "还没深查"}（{rows.length - surveyed} {ja ? "件" : "套"}）</option>
       </select>
-      {checks.slice(1).map(([key, label]) => chip(key, label))}
+      {/* 光看名字猜不到标准；不影响推荐分也要说清，免得以为没标的就是差。 */}
+      {checks.map(([key, icon, name]) => <button key={key} className="rent-chip" aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}
+        title={key !== "twoRooms" ? undefined : ja ? "間取り図で確認：扉で仕切れて、どちらにも布団を敷ける。おすすめ度には影響しない" : "看过户型图：两间有门隔开，都铺得下一床被褥。不影响推荐分"}>
+        <RentalIcon name={icon} size={16} />{name}</button>)}
       {/* 没有筛选时，总数已经写在「全部」旁边。 */}
       <span className="rent-count" aria-live="polite">{narrowed && <><b>{filtered.length}</b> {ja ? "件" : "套"}</>}</span>
       {narrowed && <button className="rent-reset" title={ja ? "条件をクリア" : "清除筛选"} onClick={reset}>{ja ? "クリア" : "清除"}</button>}
     </div>
     <div ref={scroll} className="rent-list-scroll" data-layout={layout}>
       {filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
-        starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6}
+        starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6} fresh={days.length > 1 && row.found === days[0]}
         onStar={() => save({stars:toggle(stars, row.url)})} onCheck={() => save({selected:toggle(selected, row.url)})}
         onDetail={() => setDialog(row.url)} onPhoto={openPhoto} onWalk={walk} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
         style={{ minWidth: 43 + width("rank") + width("name") + columns.reduce((n, key) => n + width(key), 0) }}>
@@ -311,7 +315,7 @@ function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       </div>}
     </div>
     <footer className="rent-foot">
-      <span>{[catalog.officeLabel, catalog.workLabel, catalog.friendLabel].filter(Boolean).join(" ／ ")}</span>
+      {layout === "cards" ? <Legend /> : <span>{[catalog.officeLabel, catalog.workLabel, catalog.friendLabel].filter(Boolean).join(" ／ ")}</span>}
       <span>{ja ? "おすすめ度" : "推荐分"}：{(Object.keys(scoreLimits) as (keyof typeof scoreLimits)[]).map(key => scoreNames[key][ja ? 1 : 0] + " " + scoreLimits[key]).join(ja ? "・" : "、")}{ja ? "、長所と短所で加減点" : "，再加减优缺点"}</span>
       <span>{ja ? "所要時間は目安。押すと経路を表示します。" : "用时是估算，点开看谷歌路线"}</span>
     </footer>

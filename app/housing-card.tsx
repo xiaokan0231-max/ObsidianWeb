@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
-import { dayName, fieldLabel, formatRental, photoName, photoUrl, placeName, yen } from "./housing-fields";
-import { RentalDialog, SourceLink } from "./housing-dialog";
-import { RentalScoreParts, RouteLink } from "./housing-score";
+import { dayName, photoName, photoUrl, siteName } from "./housing-fields";
+import { RentalDialog } from "./housing-dialog";
+import { HomeFigure, Marks, MoneyFigure, ScoreSeal, Terms, TripLanes } from "./housing-figures";
+import { DoorIcon, RentalIcon, SurveyIcon, type RentalIconName } from "./housing-icons";
+import { measurePlan, planBox } from "./housing-plan";
+import { rentalStations, rentalStatus } from "../lib/housing-marks";
 import { photoKinds, type Rental, type RentalCatalog, type RentalPhoto } from "../lib/housing";
 
 /** 图读不到时留一句话，不留破图。 */
-function Picture({ photo, alt, lazy = true }: { photo: RentalPhoto; alt: string; lazy?: boolean }) {
+function Picture({ photo, alt, lazy = true, style, onLoad }: { photo: RentalPhoto; alt: string; lazy?: boolean; style?: CSSProperties; onLoad?: (img: HTMLImageElement) => void }) {
   const { locale } = useUiLocale();
   const [failed, setFailed] = useState(false);
   if (failed) return <span className="rent-photo-missing">{photoName(photo.kind, locale)} · {locale === "ja" ? "読み込めません" : "读取失败"}</span>;
   // 本机私有附件，不经过图片优化服务。
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={photoUrl(photo)} alt={alt} loading={lazy ? "lazy" : undefined} decoding="async" onError={() => setFailed(true)} />;
+  return <img src={photoUrl(photo)} alt={alt} style={style} loading={lazy ? "lazy" : undefined} decoding="async" onLoad={event => onLoad?.(event.currentTarget)} onError={() => setFailed(true)} />;
 }
 
 /** 认房只靠两张：户型图和一张实拍。没有室内照时用外观顶上。 */
@@ -33,7 +36,7 @@ export function RentalCover({ row, onOpen }: { row: Rental; onOpen: (row: Rental
       const name = photoName(photo.kind, locale);
       return <button type="button" key={photo.file} data-kind={photo.kind} onClick={() => onOpen(row, photos.indexOf(photo))}
         aria-label={(locale === "ja" ? "拡大 " : "放大 ") + row.name + " " + name}>
-        <Picture photo={photo} alt="" /><span>{name}{photo !== cover[0] && photos.length > 2 && ` · ${photos.length} ${locale === "ja" ? "枚" : "张"}`}</span>
+        <Picture photo={photo} alt="" style={{ objectViewBox: planBox(photo.file)?.inset } as CSSProperties} /><span>{name}{photo !== cover[0] && photos.length > 2 && ` · ${photos.length} ${locale === "ja" ? "枚" : "张"}`}</span>
       </button>;
     })}
     {!cover.length && <span className="rent-photo-missing">{locale === "ja" ? "画像なし" : "没有找到图片"}</span>}
@@ -82,36 +85,6 @@ export function RentalGallery({ row, start, onClose }: { row: Rental; start: num
   </RentalDialog>;
 }
 
-/** 高分档只留给前四分之一左右，都标绿就等于没标。 */
-export const scoreGrade = (score: number) => score >= 73 ? "high" : score >= 62 ? "middle" : "low";
-const tripScale = 60;
-export function RentalTrips({ row, catalog }: { row: Rental; catalog: RentalCatalog }) {
-  const { locale } = useUiLocale();
-  return <dl className="rent-trips">
-    {(["office", "work", "friend"] as const).map(key => {
-      const trip = row[key];
-      // 下限实色、上限浅色：同一条尺上一眼看出三处谁近，也看得出估计有多宽。
-      return <div key={key} data-reach={!trip ? "none" : trip.min <= 20 ? "near" : trip.min <= 35 ? "fair" : "far"}>
-        <dt>{placeName(key, catalog, locale)}</dt>
-        <dd>{trip ? <RouteLink row={row} place={key} catalog={catalog} name={placeName(key, catalog, locale)}>
-          <strong>{trip.min}–{trip.max}</strong> 分{trip.mode !== "电车" && <small> {trip.mode}</small>}
-        </RouteLink> : "—"}</dd>
-        {trip && <svg aria-hidden="true" viewBox="0 0 100 4" preserveAspectRatio="none">
-          <rect width="100" height="4" /><rect width={Math.min(100, trip.max / tripScale * 100)} height="4" /><rect width={Math.min(100, trip.min / tripScale * 100)} height="4" />
-        </svg>}
-      </div>;
-    })}
-  </dl>;
-}
-
-/** 深入调查的标志：放大镜里一间房。卡片和表格画同一个，认得一处就认得另一处。 */
-function SurveyIcon({ size }: { size: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-    <path fillRule="evenodd" d="M10.5 1.5a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2.5 6 5.5H15V15h-3v-4H9v4H6V9.5H4.5Z"/>
-    <path d="m17.8 14.76 4.92 4.92a2.15 2.15 0 0 1-3.04 3.04l-4.92-4.92Z"/>
-  </svg>;
-}
-
 /** 表格一行很矮，只在房名后面放图；没查过的不占位置。 */
 export function SurveyMark({ row }: { row: Rental }) {
   const { locale } = useUiLocale();
@@ -132,59 +105,83 @@ function SurveyLogo({ row, onOpen }: { row: Rental; onOpen: () => void }) {
   </button>;
 }
 
-/** 只有照着户型图搭过的才有，所以没有时不占位置。 */
-export function WalkButton({ row, onWalk }: { row: Rental; onWalk?: (row: Rental) => void }) {
-  const ja = useUiLocale().locale === "ja";
-  return row.space && onWalk && <button type="button" className="rent-walk" onClick={() => onWalk(row)} aria-label={(ja ? "室内を歩く " : "进屋走走 ") + row.name}>
-    {ja ? "室内を歩く" : "进屋走走"}</button>;
+/** 事先拍好的房间小图。还没拍的就不放，按钮照样能用。 */
+export function Doll({ rank }: { rank: number }) {
+  const [missing, setMissing] = useState(false);
+  // 本机私有附件，不经过图片优化服务。
+  // eslint-disable-next-line @next/next/no-img-element
+  return !missing && <img className="rent-doll" src={"/api/housing/doll?rank=" + rank} alt="" loading="lazy" decoding="async" onError={() => setMissing(true)} />;
 }
 
-export function RentalCard({ row, catalog, budget, starred, checked, full, onStar, onCheck, onDetail, onPhoto, onWalk }: {
-  row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean;
+/** 只有照着户型图搭过的才有，所以没有时不占位置。卡片上放大的那个带房间小图。 */
+export function WalkButton({ row, onWalk, big }: { row: Rental; onWalk?: (row: Rental) => void; big?: boolean }) {
+  const ja = useUiLocale().locale === "ja";
+  return row.space && onWalk && <button type="button" className="rent-walk" data-big={big} onClick={() => onWalk(row)} aria-label={(ja ? "室内を歩く " : "进屋走走 ") + row.name}>
+    {big && <><i className="rent-glint" /><Doll rank={row.rank} /></>}<span><DoorIcon size={big ? 36 : 18} />{ja ? "室内を歩く" : "进屋走走"}</span></button>;
+}
+
+/** 每类先取一张，几格照片才不会全是同一个房间。 */
+const shotOrder: RentalPhoto["kind"][] = ["room", "kitchen", "bath", "exterior", "balcony", "storage", "fitting", "common"];
+/** 左边户型图，右边照片。户型图占多宽看它自己的形状，特别横的单独占一条。搭过房间的，最大那格让给「进屋走走」。 */
+function CardCover({ row, onPhoto, onWalk, children }: { row: Rental; onPhoto: (row: Rental, photo: number) => void; onWalk?: (row: Rental) => void; children: ReactNode }) {
+  const { locale } = useUiLocale();
+  const ja = locale === "ja";
+  const photos = row.photos ?? [], plan = photos.find(p => p.kind === "plan"), rest = photos.filter(p => p.kind !== "plan");
+  const [box, setBox] = useState(() => plan && planBox(plan.file));
+  const walk = Boolean(row.space && onWalk), first = shotOrder.flatMap(kind => rest.find(p => p.kind === kind) ?? []);
+  const shots = [...first, ...rest.filter(p => !first.includes(p))].slice(0, walk ? 3 : 4);
+  const zoom = (photo: RentalPhoto) => ({
+    type: "button" as const, onClick: () => onPhoto(row, photos.indexOf(photo)), title: photo.note ?? photoName(photo.kind, locale),
+    "aria-label": (ja ? "拡大 " : "放大 ") + row.name + " " + photoName(photo.kind, locale),
+  });
+  return <div className="rent-show" data-shape={!plan ? "none" : box && box.ratio > 1.9 ? "band" : "side"} style={{ "--ratio": box?.ratio } as CSSProperties}>
+    {plan && <button className="rent-plan" {...zoom(plan)}>
+      <Picture photo={plan} alt="" style={{ objectViewBox: box?.inset } as CSSProperties} onLoad={img => { if (!box) setBox(measurePlan(img, plan.file)); }} />
+    </button>}
+    {(walk || shots.length > 0) && <div className="rent-shots" data-count={shots.length + Number(walk)}>
+      <WalkButton row={row} onWalk={onWalk} big />
+      {shots.map((photo, i) => <button key={photo.file} {...zoom(photo)}>
+        <Picture photo={photo} alt="" />{i === shots.length - 1 && photos.length > shots.length + 1 && <span className="rent-total">{photos.length} {ja ? "枚" : "张"}</span>}
+      </button>)}
+    </div>}
+    {!photos.length && !walk && <span className="rent-photo-missing">{ja ? "画像なし" : "没有找到图片"}</span>}
+    {children}
+  </div>;
+}
+
+export function RentalCard({ row, catalog, budget, starred, checked, full, fresh, onStar, onCheck, onDetail, onPhoto, onWalk }: {
+  row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean; fresh?: boolean;
   onStar: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void; onWalk?: (row: Rental) => void;
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
-  const facts = [formatRental(row, "area", locale), row.layout, formatRental(row, "floor", locale), row.year > 0 && `${row.year} 年`, row.structure].filter(Boolean);
-  const conditions = [
-    [ja ? "外国籍" : "外籍", row.foreign], [ja ? "浴室" : "浴厕", row.bath], [ja ? "入居" : "入住", row.entry],
-  ];
+  const status = rentalStatus(row), checkedOn = row.checked?.replace(/^\d{4}-\d{2}-\d{2}/, day => dayName(day, locale));
+  const act = (icon: RentalIconName, text: string) => <><RentalIcon name={icon} />{text}</>;
   return <article className="rent-card" data-rank={row.rank} data-status={row.status} data-selected={checked}>
-    <RentalCover row={row} onOpen={onPhoto} />
-    <SurveyLogo row={row} onOpen={onDetail} />
-    {row.found && <time className="rent-found" dateTime={row.found}>{dayName(row.found, locale)}{ja ? "に発見" : "找到"}</time>}
+    {/* 换了户型图要重新量，所以按图的文件名重建。 */}
+    <CardCover key={row.photos?.find(p => p.kind === "plan")?.file} row={row} onPhoto={onPhoto} onWalk={onWalk}>
+      {row.found && <time className="rent-tape" dateTime={row.found} title={[dayName(row.found, locale) + (ja ? "に発見" : "找到"), checkedOn].filter(Boolean).join(ja ? "、" : "，")}>
+        {fresh && <b>{ja ? "新着" : "新"}</b>}{row.found.split("-").slice(1).map(Number).join("/")}{ja ? " 発見" : " 找到"}</time>}
+      <SurveyLogo row={row} onOpen={onDetail} />
+      {status && <span className="rent-plate" data-tone={status.tone} title={row.priority}>{ja ? status.ja : status.zh}</span>}
+    </CardCover>
     <div className="rent-card-body">
       <header>
-        <button type="button" className="rent-score" data-grade={scoreGrade(row.score)} onClick={onDetail}
-          title={ja ? "点数の内訳を見る" : "看分数怎么来的"} aria-label={(ja ? "おすすめ度 " : "推荐分 ") + row.score + " · " + row.name}>{row.score}<small>分</small></button>
-        <div>
-          <h3><span>{String(row.rank).padStart(2, "0")}</span> <a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a></h3>
-          <p>{row.station}</p>
-        </div>
-        {row.priority !== "待看" && <span className="rent-priority" data-status={row.status}>{row.priority}</span>}
-        <button className="rent-star" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} onClick={onStar}>
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="m10 1.8 2.5 5.1 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/></svg>
-        </button>
+        <h3><span>{String(row.rank).padStart(2, "0")}</span><a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a></h3>
+        <p title={row.station}>{rentalStations(row.station).map(({ name, minutes }) => <span key={name}>{name}{minutes && <><RentalIcon name="walk" size={13} />{minutes}<small>分</small></>}</span>)}</p>
+        <ScoreSeal row={row} onOpen={onDetail} />
       </header>
-      <RentalTrips row={row} catalog={catalog} />
-      <RentalScoreParts row={row} />
-      <div className="rent-card-price">
-        <p><strong data-over={row.fixed > budget}>{yen(row.fixed)}</strong> {ja ? "/ 月" : "/ 月固定"}</p>
-        <span>{ja ? "初期費用" : "签约约"} {yen(row.upfront)}</span>
-      </div>
-      <p className="rent-card-facts">{facts.join(" · ")}{row.twoRooms && <span>{fieldLabel("twoRooms", locale)}：{row.twoRooms}</span>}</p>
-      <dl className="rent-card-conditions">{conditions.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
-      {row.merit && <p className="rent-card-merit">{row.merit}</p>}
-      {row.verify && <p className="rent-card-verify"><b>{ja ? "要確認" : "先问"}</b>{row.verify}</p>}
+      <TripLanes row={row} catalog={catalog} />
+      <HomeFigure row={row} />
+      <MoneyFigure row={row} budget={budget} />
+      <Terms row={row} />
+      <Marks row={row} onMore={onDetail} />
       <footer>
-        {row.checked && <p>{row.checked.replace(/^\d{4}-\d{2}-\d{2}/, day => dayName(day, locale))}</p>}
-        <div>
-          <label><input type="checkbox" checked={checked} disabled={full && !checked} onChange={onCheck} />{ja ? "比較" : "对比"}</label>
-          <WalkButton row={row} onWalk={onWalk} />
-          <button type="button" onClick={onDetail} aria-label={(ja ? "詳細 " : "详情 ") + row.name}>{ja ? "詳細" : "详情"}</button>
-          <a href={row.map} target="_blank" rel="noopener noreferrer">{ja ? "地図" : "地图"} <span aria-hidden="true">↗</span></a>
-          <SourceLink row={row} />
-        </div>
+        <button type="button" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} onClick={onStar}>{act("star", ja ? "保存" : "收藏")}</button>
+        <button type="button" aria-pressed={checked} disabled={full && !checked} title={full && !checked ? ja ? "比較は6件まで" : "最多对比 6 套" : undefined} aria-label={(ja ? "比較 " : "对比 ") + row.name} onClick={onCheck}>{act("compare", ja ? "比較" : "对比")}</button>
+        <button type="button" aria-label={(ja ? "詳細 " : "详情 ") + row.name} onClick={onDetail}>{act("detail", ja ? "詳細" : "详情")}</button>
+        <a href={row.map} target="_blank" rel="noopener noreferrer" aria-label={(ja ? "地図 " : "地图 ") + row.name}>{act("map", ja ? "地図" : "地图")}</a>
+        <a href={row.url} target="_blank" rel="noopener noreferrer" title={row.url} aria-label={`${siteName(row.url, locale)} · ${row.name}`}>{act("source", siteName(row.url, locale))}</a>
       </footer>
     </div>
   </article>;

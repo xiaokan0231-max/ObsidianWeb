@@ -70,6 +70,12 @@ const photoNames: Record<RentalPhoto["kind"], [string, string]> = {
 };
 export const photoName = (kind: RentalPhoto["kind"], locale: UiLocale) => photoNames[kind][locale === "ja" ? 1 : 0];
 export const photoUrl = (photo: Pick<RentalPhoto, "file">) => "/api/housing/photo?image=" + photo.file;
+/** 房源登在哪家网站。 */
+export function siteName(url: string, locale: UiLocale) {
+  const { hostname } = new URL(url);
+  return hostname === "itandibb.com" ? "ITANDI" : hostname === "suumo.jp" ? "SUUMO" : hostname === "www.homes.co.jp" ? "HOME’S"
+    : hostname === "realestate.yahoo.co.jp" ? "Yahoo!" : locale === "ja" ? "掲載元" : "公开页";
+}
 export function dayName(day: string, locale: UiLocale) {
   const [, month, date] = day.split("-").map(Number);
   return locale === "ja" ? `${month}月${date}日` : `${month} 月 ${date} 日`;
@@ -78,13 +84,18 @@ export function dayName(day: string, locale: UiLocale) {
 export function fieldWidth(key: SortKey) { return fields[key][2]; }
 export function fieldFormat(key: SortKey) { return fields[key][3]; }
 
+/** 笔记里的出行方式只写中文，日文界面换成日文。 */
+const travelNames: Record<string, string> = { 电车: "電車", 步行: "徒歩", 骑车: "自転車" };
+export const tripText = ({ mode, min, max }: { mode: string; min: number; max: number }, locale: UiLocale) =>
+  `${locale === "ja" ? travelNames[mode] ?? mode : mode} ${min}–${max} 分`;
+
 const number = new Intl.NumberFormat("ja-JP");
 export const yen = (value: number) => "¥" + number.format(value);
 export function formatRental(row: Rental, key: SortKey, locale: UiLocale) {
   const value = row[key];
   const format = fieldFormat(key);
   if (value === undefined) return "—";
-  if (typeof value === "object") return value.mode + " " + value.min + "–" + value.max + " 分";
+  if (typeof value === "object") return tripText(value, locale);
   if (format === "yen" && typeof value === "number") return yen(value);
   if (format === "area") return value + " ㎡";
   if (format === "minutes") return value + " 分";

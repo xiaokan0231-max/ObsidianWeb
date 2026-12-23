@@ -39,7 +39,7 @@
 .rent-tabs button[aria-pressed="true"] { color: var(--on-fill); font-weight: 620; background: var(--green); }
 .rent-tabs button span { margin-left: 2px; font-size: .78rem; opacity: .85; }
 .rent-search { gap: 7px; height: 32px; padding: 0 10px; color: var(--muted); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
-.rent-bar > .rent-search { flex: 1 1 170px; }
+.rent-bar > .rent-search { flex: 1 1 120px; }
 .rent-search:focus-within { border-color: var(--green); }
 .rent-search input[type="search"] { outline: none; border: none; background: none; width: 100%; min-width: 0; color: var(--ink); }
 .rent-search input::placeholder { color: var(--muted); }
@@ -48,13 +48,13 @@
 .rent-picked { gap: 2px; }
 .rent-picked .rent-primary { height: 32px; padding: 0 12px; border-radius: 7px; }
 .rent-picked button + button { width: 26px; height: 32px; font-size: 1.1rem; color: var(--muted); }
-.rent-filters { gap: 6px; margin-bottom: 10px; }
+.rent-filters { gap: 5px; margin-bottom: 10px; }
 .rent-filters select, .rent-sort { height: 32px; padding: 0 6px; font-size: .84375rem; color: var(--text-secondary); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
 /* 没选时框里只有两三个字，按最长的选项留宽会把整排挤成两行。 */
 .rent-filters select { max-width: 170px; field-sizing: content; }
 /* 正在起作用的条件要一眼看得出来。 */
 .rent-filters select[data-on="true"], .rent-board .rent-chip[aria-pressed="true"] { color: var(--green); font-weight: 600; border-color: color-mix(in oklab, var(--green) 55%, var(--line)); background: var(--rent-tint); }
-.rent-chip { height: 32px; padding: 0 9px; border-radius: 16px; }
+.rent-chip { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px 0 7px; border-radius: 16px; }
 .rent-board .rent-chip:hover { color: var(--green); }
 .rent-count { margin-left: auto; color: var(--text-secondary); }
 .rent-count b { font-size: 1rem; color: var(--ink); }
@@ -107,11 +107,6 @@
 .rent-priority { color: var(--green); background: var(--success-wash); border: 1px solid var(--success-line); border-radius: 5px; padding: 3px 6px; font-size: .8rem; white-space: nowrap; }
 .rent-priority[data-status="hold"], .rent-priority[data-over="true"] { color: var(--warning-strong); background: var(--warning-wash); border-color: var(--warning-line); }
 
-/* 卡片：图在上，三处用时紧跟着，认房和比远近不用点开。 */
-.rent-list-scroll[data-layout="cards"] { border: 0; border-radius: 0; background: none; padding: 0 4px 12px 0; }
-.rent-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: 16px; padding-top: 2px; }
-.rent-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised-solid); }
-.rent-card[data-selected="true"] { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
 .rent-cover { display: grid; grid-template-columns: 5fr 6fr; gap: 1px; height: 208px; background: var(--line); }
 .rent-cover[data-count="1"], .rent-cover[data-count="0"] { grid-template-columns: 1fr; }
 .rent-cover button { position: relative; min-width: 0; min-height: 0; padding: 0; cursor: zoom-in; overflow: hidden; background: var(--surface); }
@@ -120,45 +115,14 @@
 .rent-cover [data-kind="plan"], .rent-gallery figure[data-kind="plan"] { background: #fff; }
 .rent-cover [data-kind="plan"] img { object-fit: contain; padding: 8px 8px 26px; }
 .rent-cover button > span:last-child { position: absolute; left: 7px; bottom: 7px; padding: 1px 7px; border-radius: 4px; font-size: .75rem; color: var(--ink); background: color-mix(in oklab, var(--surface-raised-solid) 88%, transparent); }
-.rent-found { position: absolute; top: 8px; right: 8px; padding: 2px 9px; border-radius: 5px; font-size: .78rem; font-weight: 600; color: var(--on-fill); background: var(--green); pointer-events: none; }
-/* 深入调查的标志挂在卡片上沿，左边贴着两张图的接缝：最先看到，又一点不挡户型图。压在照片上，所以颜色固定，不跟主题走。 */
-.rent-card .rent-survey-logo { position: absolute; top: 0; left: 10px; transform-origin: top; display: grid; justify-items: center; gap: 3px; width: 54px; padding: 6px 0 7px; border: solid #fff; border-width: 0 1.5px 1.5px; border-radius: 0 0 9px 9px; font-size: .875rem; font-weight: 700; line-height: 1.2; color: #fff; background: #1f458f; }
-.rent-cover[data-count="2"] + .rent-survey-logo { left: calc((100% - 1px) * 5 / 11 + 1px); }
-.rent-card .rent-survey-logo:hover { background: #2f62bd; }
 .rent-photo-missing { display: grid; place-items: center; height: 100%; padding: 12px; font-size: .8125rem; color: var(--muted); background: var(--surface); }
-.rent-card-body { display: flex; flex: 1; flex-direction: column; gap: 11px; padding: 13px 15px 12px; }
-.rent-card p { margin: 0; }
-.rent-card header { display: flex; align-items: flex-start; gap: 8px; }
-.rent-card header > div { flex: 1; min-width: 0; }
-.rent-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.4; }
-.rent-card h3 span { font-weight: 400; color: var(--muted); }
-.rent-card h3 a { color: var(--ink); }
 /* 表格的房名和「详情」分在两头，图标要跟着房名走。 */
 .rent-surveyed { display: grid; flex: none; align-self: center; margin-right: auto; color: var(--info); }
-.rent-card a:hover, .rent-card footer button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.rent-card header p { margin-top: 1px; font-size: .84375rem; color: var(--text-secondary); }
-.rent-card .rent-star { padding: 3px; line-height: 0; }
-.rent-trips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; }
-.rent-trips dt { font-size: .8125rem; color: var(--text-secondary); }
-.rent-trips dd { margin: 0 0 5px; font-size: .8125rem; white-space: nowrap; }
-.rent-trips strong { font-size: 1.125rem; font-weight: 650; }
-.rent-trips small { color: var(--muted); }
-.rent-trips svg { display: block; width: 100%; height: 5px; border-radius: 3px; }
-.rent-trips > div { --reach: var(--muted); }
-.rent-trips [data-reach="near"] { --reach: var(--green); }
-.rent-trips [data-reach="far"] { --reach: var(--warning); }
-.rent-trips [data-reach="near"] strong { color: var(--green); }
-.rent-trips rect { fill: var(--line-soft); }
-.rent-trips rect + rect { fill: color-mix(in oklab, var(--reach) 38%, var(--line-soft)); }
-.rent-trips rect + rect + rect { fill: var(--reach); }
 .rent-route { color: inherit; text-decoration: underline dotted var(--line-strong); text-underline-offset: 4px; }
 .rent-board a.rent-route:hover { color: var(--info); text-decoration: underline; }
 .rent-score { --grade: var(--text-secondary); color: var(--grade); }
 .rent-score[data-grade="high"] { --grade: var(--green); }
 .rent-score[data-grade="low"] { --grade: var(--warning-strong); }
-.rent-card .rent-score { flex: none; min-width: 58px; padding: 5px 8px 6px; border-radius: 8px; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--grade); background: color-mix(in oklab, var(--grade) 11%, var(--surface-raised-solid)); }
-.rent-card .rent-score small { margin-left: 2px; font-size: .75rem; font-weight: 500; }
-.rent-card .rent-score:hover { background: color-mix(in oklab, var(--grade) 19%, var(--surface-raised-solid)); }
 .rent-score-parts dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; font-size: .75rem; }
 .rent-score-parts dl > div { display: grid; grid-template-columns: 1fr auto; gap: 1px 4px; }
 .rent-score-parts dt { color: var(--muted); white-space: nowrap; }
@@ -171,22 +135,6 @@
 .rent-score-parts li { padding: 1px 8px; border-radius: 5px; font-size: .8125rem; line-height: 1.6; color: var(--warning-strong); background: var(--warning-wash); }
 .rent-score-parts li[data-good="true"] { color: var(--green); background: var(--success-wash); }
 .rent-compare .rent-score-parts { max-width: 420px; margin-top: 6px; }
-.rent-card-price { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 11px; border-top: 1px solid var(--line-soft); font-size: .8125rem; color: var(--text-secondary); }
-.rent-card-price strong { font-size: 1.25rem; font-weight: 660; color: var(--ink); }
-.rent-card-price strong[data-over="true"] { color: var(--danger-strong); }
-.rent-card-facts { font-size: .84375rem; color: var(--text-secondary); }
-.rent-card-facts span { display: block; margin-top: 3px; }
-.rent-card-conditions { display: grid; grid-template-columns: 1fr .85fr 1.25fr; gap: 14px; margin: 0; font-size: .84375rem; line-height: 1.45; }
-.rent-card-conditions dt { font-size: .75rem; color: var(--muted); }
-.rent-card-conditions dd { margin: 0; }
-.rent-card-merit { font-size: .90625rem; line-height: 1.6; }
-.rent-card-verify { font-size: .84375rem; line-height: 1.6; color: var(--text-secondary); }
-.rent-card-verify b { margin-right: 7px; font-weight: 600; color: var(--warning-strong); }
-.rent-card footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: .8125rem; }
-.rent-card footer p { color: var(--muted); }
-.rent-card footer div { display: flex; align-items: center; gap: 13px; margin-left: auto; }
-.rent-card footer label { display: flex; align-items: center; gap: 5px; }
-.rent-card footer :is(a, button) { padding: 0; color: var(--info); white-space: nowrap; }
 
 .rent-gallery { display: flex; flex-direction: column; min-height: 0; }
 .rent-gallery figure { display: grid; place-items: center; height: min(62dvh, 620px); margin: 0; padding: 12px; background: var(--surface-sunken); }
