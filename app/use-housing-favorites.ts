@@ -26,7 +26,7 @@ export function useHousingFavorites() {
   const reading = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (writing.current || reading.current || document.hidden) return;
+    if (writing.current || reading.current) return;
     const ticket = version.current;
     reading.current = true;
     try {
@@ -44,17 +44,19 @@ export function useHousingFavorites() {
 
   useEffect(() => {
     // Safari 与 Chrome 不共享 storage 事件。并排开着时也要看到另一边的改动。
-    const timer = window.setInterval(refresh, 4000);
+    // 后台打开的标签也要完成首次读取，仅暂停不可见时的轮询。
+    const refreshVisible = () => { if (!document.hidden) void refresh(); };
+    const timer = window.setInterval(refreshVisible, 4000);
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("visibilitychange", refreshVisible);
     const first = window.setTimeout(refresh, 0);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, [refresh]);
 
