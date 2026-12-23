@@ -1,4 +1,4 @@
-import type { Listing } from "./housing.ts";
+import type { RentalCatalog } from "./housing.ts";
 
 const start = "<!-- housing-favorites -->";
 const end = "<!-- /housing-favorites -->";
@@ -25,7 +25,7 @@ export function favoriteList(content: string = blank) {
   }
   return {
     stars: [...positions.keys()],
-    update({ name, rank, url }: Pick<Listing, "name" | "rank" | "url">, starred: boolean) {
+    update({ name, rank, url }: Pick<RentalCatalog["listings"][number], "name" | "rank" | "url">, starred: boolean) {
       const index = positions.get(url);
       if (starred === (index !== undefined)) return content;
       const next = [...lines];
