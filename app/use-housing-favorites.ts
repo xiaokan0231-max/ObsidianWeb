@@ -44,9 +44,12 @@ export function useHousingFavorites() {
 
   useEffect(() => {
     // Safari 与 Chrome 不共享 storage 事件。并排开着时也要看到另一边的改动。
-    // 后台打开的标签也要完成首次读取，仅暂停不可见时的轮询。
+    // Safari 可能将整个被遮挡的窗口标为不可见。后台降频，切回时立即补读。
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      if (!document.hidden || ++ticks % 4 === 0) void refresh();
+    }, 4000);
     const refreshVisible = () => { if (!document.hidden) void refresh(); };
-    const timer = window.setInterval(refreshVisible, 4000);
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
     document.addEventListener("visibilitychange", refreshVisible);
