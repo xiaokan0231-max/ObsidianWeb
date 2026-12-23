@@ -525,6 +525,8 @@ function runProcess(command, args, options = {}) {
         );
       }
     });
+    // 命令可能没读输入就先退出，例如查版本。写不进去不算错，成败看退出码；不接住的话整个 Bridge 会跟着崩掉。
+    child.stdin.on("error", () => {});
     child.stdin.end(options.stdin || "");
   });
 }

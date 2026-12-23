@@ -108,6 +108,38 @@ test("bridge clears ready status when the configured CLI disappears", async () =
   }
 });
 
+test("bridge survives a CLI that exits without reading its input", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "dojo-bridge-early-exit-"));
+  const executable = join(directory, "codex");
+  await writeFile(executable, `#!/bin/sh
+case "$1" in
+  --version) echo "codex-cli fake-1.0" ;;
+  login) echo "Logged in using ChatGPT" ;;
+  *) exit 3 ;;
+esac
+`, { mode: 0o755 });
+  const port = 43000 + Math.floor(Math.random() * 1000);
+  const token = "early-exit-token-longer-than-24-characters";
+  const url = `http://127.0.0.1:${port}`;
+  const child = startBridge({ port, token, executable, logPath: join(directory, "fake.log") });
+  try {
+    await waitForBridge(url, token);
+    // 两兆的输入远超管道缓冲区，命令一退出必然写不完，每次都能重现。
+    const invoke = await fetch(`${url}/invoke`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ task: "grade_language_exam", payload: { items: ["x".repeat(2_000_000)] } }),
+    });
+    assert.equal(invoke.status, 502);
+    assert.match((await invoke.json()).error, /退出码 3/);
+    const status = await fetch(`${url}/status`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal((await status.json()).bridge, "ready");
+  } finally {
+    await stopBridge(child);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("bridge shares concurrent runtime checks and recovers when the CLI returns", async () => {
   const directory = await mkdtemp(join(tmpdir(), "dojo-bridge-concurrent-"));
   const executable = join(directory, "codex");
