@@ -1,4 +1,5 @@
 import { applicationLabel } from "../lib/housing-application.ts";
+import { latestUpdate } from "../lib/housing-updates.ts";
 import type { Rental, RentalCatalog, RentalPhoto, scoreLimits, SortKey } from "../lib/housing.ts";
 import type { UiLocale } from "../lib/ui-locale.ts";
 
@@ -31,7 +32,7 @@ const fields = {
   network: ["网络条件", "ネット環境", 184], networkTerms: ["网费依据", "回線料金", 132],
   trash: ["24h 可燃垃圾", "24時間ゴミ出し", 165], elevator: ["电梯", "エレベーター", 126],
   bicycle: ["自行车位", "駐輪場", 159], road: ["主干道", "幹線道路", 160],
-  found: ["找到日期", "見つけた日", 112], checked: ["最近核对", "最終確認", 190],
+  found: ["找到日期", "見つけた日", 112], updated: ["最近更新", "最終更新", 234], checked: ["最近核对", "最終確認", 190],
   entry: ["入住时间", "入居時期", 183], foreign: ["外国籍", "外国籍", 173],
   student: ["留学生申请", "留学生", 166], smoke: ["吸烟限制", "喫煙", 146],
   visitor: ["访客限制", "訪問者", 158], contract: ["租约", "契約", 175], penalty: ["提前退租", "短期解約", 216],
@@ -45,7 +46,7 @@ export const sections = {
     "annualNet", "deposit", "keyMoney", "depositMonths", "keyMonths", "broker", "guarantee", "insurance", "signing", "cleaning", "renewal", "feeNotes"],
   commute: ["office", "work", "friend", "longest", "walk", "station", "road", "bicycle", "address", "travelNotes"],
   living: ["area", "layout", "guestSleep", "guestMat", "guestNote", "twoRooms", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
-  apply: ["entry", "found", "checked", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
+  apply: ["entry", "found", "updated", "checked", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
   all: ["url", "score", "priority", "merit", "verify"],
 } satisfies Record<string, SortKey[]>;
 
@@ -58,6 +59,26 @@ export const groupLabels = {
 };
 export function fieldLabel(key: SortKey, locale: UiLocale) {
   return fields[key][locale === "ja" ? 1 : 0];
+}
+export function isSortKey(key: string): key is SortKey {
+  return Object.hasOwn(fields, key);
+}
+
+const updateNames = {
+  found: ["找到", "新着"], review: ["核对", "確認"], survey: ["深查", "調査"], space: ["进屋走走", "室内を歩く"],
+  photos: ["照片", "写真"], info: ["资料", "情報"], application: ["申请记录", "申込記録"],
+};
+const updateClock = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+export function updateLabel(row: Rental, locale: UiLocale) {
+  const update = latestUpdate(row);
+  if (!update) return;
+  const { at, kind, time } = update;
+  const date = at.length === 10 ? at.replaceAll("-", "/") : updateClock.format(time);
+  const label = updateNames[kind][locale === "ja" ? 1 : 0];
+  const short = kind === "space" ? "3D" : label.slice(0, 2);
+  return { at, text: date.slice(5) + " " + short, full: date + " · " + label };
 }
 /** 地名来自私人笔记，代码里只有通用叫法。朋友家不报站名，按关系更好认。 */
 export function placeName(key: "office" | "work" | "friend", catalog: RentalCatalog, locale: UiLocale) {
@@ -103,6 +124,7 @@ export function guestLabel(value: NonNullable<Rental["guestSleep" | "guestMat"]>
   return locale === "ja" ? guestJa[value] : value;
 }
 export function formatRental(row: Rental, key: SortKey, locale: UiLocale) {
+  if (key === "updated") return updateLabel(row, locale)?.full ?? "—";
   if (key === "priority" && row.application?.status) return applicationLabel(row.application.status, locale === "ja");
   if (key === "guestSleep" || key === "guestMat") return row[key] ? guestLabel(row[key], locale) : "—";
   const value = row[key];

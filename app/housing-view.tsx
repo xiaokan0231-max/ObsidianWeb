@@ -14,7 +14,7 @@ import { useUrlState } from "./use-url-state";
 import { readNoteDetail } from "./note-detail-resource";
 import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
-import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, guestLabel, groupLabels, placeName, scoreNames, sections, yen, type RentalView } from "./housing-fields";
+import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, guestLabel, groupLabels, isSortKey, placeName, scoreNames, sections, yen, type RentalView } from "./housing-fields";
 import { Assumptions, RentalComparison, RentalDialog, SourceLink } from "./housing-dialog";
 import { Doll, RentalCard, RentalCover, RentalGallery, SurveyMark, WalkButton } from "./housing-card";
 import { Legend } from "./housing-figures";
@@ -81,7 +81,18 @@ function preferences(catalog: RentalCatalog): Preferences {
 const toggle = (list: string[], url: string) => list.includes(url) ? list.filter(id => id !== url) : [...list, url];
 type BoardSort = RentalSort | { key: "recommended"; descending: true };
 const recommended: BoardSort = { key: "recommended", descending: true };
-const cardSorts: SortKey[] = ["found", "score", "office", "work", "friend", "longest", "fixed", "upfront", "area"];
+const cardSorts: SortKey[] = ["found", "updated", "score", "office", "work", "friend", "longest", "fixed", "upfront", "area"];
+const largestFirst = (key: SortKey) => key === "score" || key === "area" || key === "year" || key === "found" || key === "updated";
+// 等调研或漫游完成后刷新，保留刚选的排序和表头方向。普通入口依然默认推荐。
+const sortCodec = {
+  parse(raw: string): BoardSort | null {
+    const key = raw.replace(/\.reverse$/, "");
+    return isSortKey(key) ? { key, descending: largestFirst(key) !== (key !== raw) } : null;
+  },
+  serialize(sort: BoardSort) {
+    return sort.key === "recommended" || sort.descending === largestFirst(sort.key) ? sort.key : sort.key + ".reverse";
+  },
+};
 const views: RentalView[] = ["overview", ...details, "all"];
 // 综合页在展开侧栏后也能看到最后的取舍。明细表保留完整列宽。
 const compactWidths: Partial<Record<SortKey, number>> = {
@@ -107,7 +118,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     return found && catalog.listings.some(row => row.found === found) ? { ...defaultFilters, found } : defaultFilters;
   });
   const filters = { ...criteria, application };
-  const [sort, setSort] = useState<BoardSort>(recommended);
+  const [sort, setSort] = useUrlState<BoardSort>("rentSort", recommended, sortCodec);
   const [view, setView] = useState<RentalView>("overview");
   const [dialog, setDialog] = useState<"settings" | "compare" | string | null>(null);
   const [gallery, setGallery] = useState<{ row: Rental; start: number }>();
@@ -124,7 +135,6 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     setFilters(f => ({ ...f, ...patch }));
     scroll.current?.scrollTo({ top: 0 });
   }
-  const largestFirst = (key: SortKey) => key === "score" || key === "area" || key === "year" || key === "found";
   function order(key: SortKey) {
     setSort({ key, descending: sort.key === key ? !sort.descending : largestFirst(key) });
     scroll.current?.scrollTo({ top: 0 });
@@ -137,7 +147,8 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const candidates = rows.slice(0, catalog.listings.length);
   const filtered = filterRentals(rows, filters, settings.budget, stars).sort(sort.key === "recommended" ? recommendedOrder(stars) : (a, b) => compareRentals(a, b, sort));
   const focusRows = (dialog === "compare" ? selected : [dialog]).flatMap(url => rows.filter(r => r.url === url));
-  const columns: SortKey[] = view === "all" ? allColumns : sections[view];
+  const visibleColumns: SortKey[] = view === "all" ? allColumns : sections[view];
+  const columns: SortKey[] = sort.key === "updated" && !visibleColumns.includes("updated") ? ["updated", ...visibleColumns] : visibleColumns;
   const width = (key: SortKey) => view === "overview" && !ja ? compactWidths[key] ?? fieldWidth(key) : fieldWidth(key);
   const tabs: [RentalFilter["group"], string, number][] = [
     ["all", ja ? "全件" : "全部", candidates.length],
@@ -160,8 +171,10 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     if (key !== "office" && key !== "work" && key !== "friend") return fieldLabel(key, locale);
     return ja ? placeName(key, catalog, locale) + "まで" : "到" + placeName(key, catalog, locale);
   }
+  const updateHint = ja ? "物件情報・調査・写真・3D・申込記録の最終更新日時（日本時間）" : "按房源资料、深查、照片、3D 和申请记录的最后更新时间排序（日本时间）";
   function sortName(key: SortKey) {
     if (key === "found") return ja ? "新しく見つけた順" : "最新找到";
+    if (key === "updated") return ja ? "更新が新しい順" : "最近更新";
     if (key === "longest") return ja ? "3か所すべてに近い" : "三处都近";
     if (key === "score") return ja ? "おすすめ度が高い" : "推荐分最高";
     if (key === "fixed") return ja ? "月額が安い" : "月费最低";
@@ -252,7 +265,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
           setView(mode);
           scroll.current?.scrollTo({ left: 0 });
         }}>{groupLabels[mode][ja ? 1 : 0]}</button>)}
-      </div> : <select className="rent-sort" aria-label={ja ? "並び順" : "排序"} title={ja ? "別室での宿泊を優先" : "默认推荐优先考虑分开睡，暂缓排在候选后"} value={sort.key} onChange={e => {
+      </div> : <select className="rent-sort" aria-label={ja ? "並び順" : "排序"} title={sort.key === "updated" ? updateHint : ja ? "別室での宿泊を優先" : "默认推荐优先考虑分开睡，暂缓排在候选后"} value={sort.key} onChange={e => {
         const key = e.target.value as BoardSort["key"];
         setSort(key === "recommended" ? recommended : { key, descending: largestFirst(key) });
         scroll.current?.scrollTo({ top: 0 });
@@ -310,7 +323,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     <div ref={scroll} className="rent-list-scroll" data-layout={layout}>
       {filters.group === "favorite" && !urls ? <p role="status">{readFailed ? (ja ? "未同期" : "收藏暂不可用") : (ja ? "読み込み中…" : "正在读取收藏…")}</p>
         : filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
-        starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6} fresh={days.length > 1 && row.found === days[0]}
+        starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6} fresh={days.length > 1 && row.found === days[0]} showUpdate={sort.key === "updated"}
         application={mark(row)} onStar={starDisabled ? undefined : () => toggleStar(row.url)} onCheck={() => save({selected:toggle(selected, row.url)})}
         onDetail={() => setDialog(row.url)} onPhoto={openPhoto} onWalk={walk} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
         style={{ minWidth: 43 + width("rank") + width("name") + columns.reduce((n, key) => n + width(key), 0) }}>

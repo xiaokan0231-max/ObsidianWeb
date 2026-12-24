@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { HOUSING_PATH, readRentals } from "../lib/housing.ts";
 import { VAULT } from "./vault-lib.mjs";
 
@@ -28,19 +29,36 @@ const journey = (value) => typeof value === "number" ? { mode: "电车", min: va
 /** 补图时接在原有的后面，同一张不重复放。找到清楚的版本后，旧的糊图写进 dropPhotos 拿掉。 */
 const joinPhotos = (kept = [], more, drop = []) => [...new Map([...kept.filter((photo) => !drop.includes(photo.file)), ...more].map((photo) => [photo.file, photo])).values()];
 
-export function mergeListings(markdown, entries, today) {
+const tokyo = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" });
+
+// 重跑同一份资料、对象字段换序都不算新消息。模型另存，即使同日重建也能标记这一次变化。
+function recordUpdate(row, before, at, modelChanged) {
+  if (!modelChanged && isDeepStrictEqual(before, row)) return;
+  const changed = key => !isDeepStrictEqual(before?.[key], row[key]);
+  row.updated = at;
+  row.updateKind = modelChanged || changed("space") ? "space"
+    : changed("survey") ? "survey" : !before ? "found" : changed("photos") ? "photos"
+    : changed("review") || changed("checked") ? "review" : "info";
+}
+
+export function mergeListings(markdown, entries, now = new Date(), { modelChanged = false } = {}) {
+  const today = typeof now === "string" ? now : tokyo.format(now);
+  const at = typeof now === "string" ? now : now.toISOString();
   const block = markdown.match(BLOCK);
   if (!block) throw new Error("找房笔记里没有房源列表");
   const { listings, ...catalog } = JSON.parse(block[1]);
   const added = [], updated = [];
   for (const { addPhotos = [], dropPhotos = [], ...entry } of entries) {
     // 没给值的项当作没提。先验字段时图会写成 undefined，不能因此把已存的图抹掉，漫游数据就引用着它们。
-    const change = Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined));
+    const change = Object.fromEntries(Object.entries(entry).filter(([key, value]) =>
+      value !== undefined && key !== "updated" && key !== "updateKind"));
     for (const key of ["office", "work", "friend"]) if (key in change) change[key] = journey(change[key]);
     const old = listings.findIndex((row) => row.url === entry.url);
     if (old >= 0) {
-      listings[old] = { ...listings[old], ...change, rank: listings[old].rank };
+      const before = listings[old];
+      listings[old] = { ...before, ...change, rank: before.rank };
       if (addPhotos.length || dropPhotos.length) listings[old].photos = joinPhotos(listings[old].photos, addPhotos, dropPhotos);
+      recordUpdate(listings[old], before, at, modelChanged);
       updated.push(listings[old]);
       continue;
     }
@@ -51,6 +69,7 @@ export function mergeListings(markdown, entries, today) {
       map: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(change.address), ...change,
     };
     if (addPhotos.length) row.photos = joinPhotos(row.photos, addPhotos);
+    recordUpdate(row, undefined, at, false);
     listings.push(row);
     added.push(row);
   }
@@ -110,10 +129,9 @@ async function savePhotos(list, url) {
 async function main(input) {
   if (!input) throw new Error("请给出房源 JSON 文件：npm run housing:add -- 房源.json");
   const note = join(VAULT, HOUSING_PATH);
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
   const entries = [JSON.parse(await readFile(input, "utf8"))].flat();
   // 先不带图验一遍，字段不对就不去下载。
-  const { updated: known } = mergeListings(await readFile(note, "utf8"), entries.map((entry) => ({ ...entry, photos: undefined, addPhotos: undefined, dropPhotos: undefined })), today);
+  const { updated: known } = mergeListings(await readFile(note, "utf8"), entries.map((entry) => ({ ...entry, photos: undefined, addPhotos: undefined, dropPhotos: undefined })));
   for (const { url, dropPhotos } of entries.filter((entry) => entry.dropPhotos)) {
     const model = await readFile(join(VAULT, "80_AI分析/_找房3D", String(known.find((row) => row.url === url)?.rank), "model.json"), "utf8").catch(() => "");
     const used = dropPhotos.filter((file) => model.includes(file));
@@ -126,7 +144,7 @@ async function main(input) {
     ready.push(saved);
   }
   // 下载图片要时间，笔记可能已被别的工具改过，写之前重新读。
-  const { added, updated, visible } = await updateNote(note, (markdown) => mergeListings(markdown, ready, today));
+  const { added, updated, visible } = await updateNote(note, (markdown) => mergeListings(markdown, ready));
   for (const row of added) console.log(`新增 ${row.rank} ${row.name}（图 ${row.photos?.length ?? 0} 张）`);
   if (updated.length) console.log(`更新 ${updated.length} 套`);
   const hidden = [...added, ...updated].filter((row) => !visible.some((item) => item.url === row.url));

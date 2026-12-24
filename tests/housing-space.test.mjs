@@ -207,7 +207,7 @@ const empty = "\x60\x60\x60json\n" + JSON.stringify({ asOf: "2025-01-01", workLa
 const flat = { name: "虚构公寓 301", address: "测试街 3", layout: "1K", structure: "钢混", bath: "分离", foreign: "可", entry: "可即住", merit: "", verify: "", station: "测试站3分", walk: 3, area: 22, rent: 80000, url: "https://example.org/rooms/301",
   office: 17, work: 26, friend: { mode: "步行", min: 5, max: 8 }, photos: ["plan", "room"].map((kind, i) => ({ file: [PLAN, SHOT][i], kind, source: "https://example.org/rooms/301" })) };
 
-test("搭好的房间存成单独的文件，笔记里只记日期；照片对不上时两边都不写", async t => {
+test("搭好的房间单独存，笔记记下实际更新时刻，照片对不上时两边都不写", async t => {
   const vault = await mkdtemp(join(tmpdir(), "vault-")), folder = join(vault, "80_AI分析/_找房3D/1"), note = join(vault, "80_AI分析/_找房.md");
   t.after(() => rm(vault, { recursive: true, force: true }));
   await mkdir(folder, { recursive: true });
@@ -217,10 +217,21 @@ test("搭好的房间存成单独的文件，笔记里只记日期；照片对�
   await assert.rejects(saveSpace(7, space, vault), /没有 #7/);
   assert.equal(await readFile(note, "utf8"), before);
   await assert.rejects(readFile(join(folder, "model.json")));
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-01-05T15:01:00Z") });
   assert.equal((await saveSpace(1, space, vault)).name, flat.name);
   assert.deepEqual(JSON.parse(await readFile(join(folder, "model.json"), "utf8")), space);
   const [row] = readRentals(await readFile(note, "utf8")).listings;
-  assert.match(row.space, /^\d{4}-\d\d-\d\d$/);
+  assert.equal(row.space, "2025-01-06");
+  assert.equal(row.updateKind, "space");
+  assert.equal(row.updated, "2025-01-05T15:01:00.000Z");
+  t.mock.timers.tick(60_000);
+  await saveSpace(1, space, vault);
+  assert.equal(readRentals(await readFile(note, "utf8")).listings[0].updated, row.updated);
+  await saveSpace(1, { ...space, ceiling: space.ceiling + 0.01 }, vault);
+  const [rebuilt] = readRentals(await readFile(note, "utf8")).listings;
+  assert.equal(rebuilt.updated, "2025-01-05T15:02:00.000Z");
+  assert.equal(rebuilt.found, "2025-01-05");
+  t.mock.timers.reset();
   // 几套同时在查，写笔记要排队，谁也不能把谁盖掉。
   const more = [2, 3, 4, 5, 6].map(n => ({ ...flat, name: `虚构公寓 30${n}`, url: `https://example.org/rooms/30${n}` }));
   await Promise.all(more.map(entry => updateNote(note, markdown => mergeListings(markdown, [entry], "2025-01-06"))));

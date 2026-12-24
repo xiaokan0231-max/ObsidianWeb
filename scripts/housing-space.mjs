@@ -188,9 +188,17 @@ export async function saveSpace(rank, space, vault = VAULT) {
   if (!row) throw new Error(`找房页上没有 #${rank}`);
   const wrong = faults(space, (row.photos ?? []).map((photo) => photo.file));
   if (wrong.length) throw new Error(`没写入。草稿有缺项，或用了这套房里没有的照片：${wrong.join("、")}`);
-  await writeFile(join(vault, SPACES, String(rank), "model.json"), JSON.stringify(space) + "\n");
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
-  await updateNote(note, (markdown) => mergeListings(markdown, [{ url: row.url, space: today }], today));
+  const file = join(vault, SPACES, String(rank), "model.json");
+  const content = JSON.stringify(space) + "\n";
+  if (row.space && await readFile(file, "utf8").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  }) === content) return row;
+  await writeFile(file, content);
+  await updateNote(note, markdown => {
+    const now = new Date();
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(now);
+    return mergeListings(markdown, [{ url: row.url, space: today }], now, { modelChanged: true });
+  });
   return row;
 }
 

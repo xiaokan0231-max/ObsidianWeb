@@ -79,6 +79,7 @@
 /* 上沿的三样东西：胶带写哪天找到，蓝牌子是已深查，右边的红牌子是有人抢先。 */
 .rent-tape { position: absolute; z-index: 3; top: -11px; left: 16px; padding: 2px 11px 3px; font-size: .8125rem; font-weight: 700; line-height: 18px; color: #4b432f; background: #ecd894; rotate: -2deg; clip-path: var(--torn); }
 .rent-tape b { margin-right: 5px; color: #c4210f; }
+.rent-tape[data-update] { left: 7px; padding-inline: 8px; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rent-card .rent-survey-logo { position: absolute; z-index: 3; top: -8px; left: calc(var(--seam) + 10px); display: grid; justify-items: center; gap: 2px; width: 56px; padding: 9px 0 7px; border: 1.5px solid #fff; border-radius: 4px; box-shadow: 0 3px 6px #0006; font-size: .875rem; font-weight: 700; line-height: 1.2; color: #fff; background: radial-gradient(circle at 5.5px 5.5px, #fff 1.3px, #0000 1.7px), radial-gradient(circle at calc(100% - 5.5px) 5.5px, #fff 1.3px, #0000 1.7px), #1f458f; cursor: pointer; }
 .rent-card .rent-survey-logo:hover { background-color: #2f62bd; }
 .rent-plate { position: absolute; z-index: 4; top: -15px; right: -7px; padding: 3px 11px; border: 2px solid #fff; border-radius: 5px; box-shadow: 0 3px 6px #0005; font-size: .875rem; font-weight: 700; line-height: 1.4; color: #fff; background: #51606d; rotate: 2deg; }

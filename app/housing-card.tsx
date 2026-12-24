@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
-import { dayName, guestLabel, photoName, photoUrl, siteName } from "./housing-fields";
+import { dayName, guestLabel, photoName, photoUrl, siteName, updateLabel } from "./housing-fields";
 import { RentalDialog } from "./housing-dialog";
 import { HomeFigure, Marks, MoneyFigure, ScoreSeal, Terms, TripLanes } from "./housing-figures";
 import { DoorIcon, RentalIcon, SurveyIcon, type RentalIconName } from "./housing-icons";
@@ -156,20 +156,22 @@ function CardCover({ row, onPhoto, onWalk, children }: { row: Rental; onPhoto: (
   </div>;
 }
 
-export function RentalCard({ row, catalog, budget, starred, checked, full, fresh, onStar, onCheck, onDetail, onPhoto, onWalk, application }: {
-  row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean; fresh?: boolean;
+export function RentalCard({ row, catalog, budget, starred, checked, full, fresh, showUpdate, onStar, onCheck, onDetail, onPhoto, onWalk, application }: {
+  row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean; fresh?: boolean; showUpdate?: boolean;
   application?: ReactNode;
   onStar?: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void; onWalk?: (row: Rental) => void;
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
   const warning = reviewWarning(row, ja);
+  const update = showUpdate && updateLabel(row, locale);
   const status = rentalStatus(row), checkedOn = row.checked?.replace(/^\d{4}-\d{2}-\d{2}/, day => dayName(day, locale));
   const act = (icon: RentalIconName, text: string) => <><RentalIcon name={icon} />{text}</>;
   return <article className="rent-card" data-rank={row.rank} data-status={row.status} data-selected={checked}>
     {/* 换了户型图要重新量，所以按图的文件名重建。 */}
     <CardCover key={row.photos?.find(p => p.kind === "plan")?.file} row={row} onPhoto={onPhoto} onWalk={onWalk}>
-      {row.found && <time className="rent-tape" dateTime={row.found} title={[dayName(row.found, locale) + (ja ? "に発見" : "找到"), checkedOn].filter(Boolean).join(ja ? "、" : "，")}>
+      {update ? <time className="rent-tape" data-update="" dateTime={update.at} title={update.full} aria-label={update.full}>{update.text}</time>
+        : row.found && <time className="rent-tape" dateTime={row.found} title={[dayName(row.found, locale) + (ja ? "に発見" : "找到"), checkedOn].filter(Boolean).join(ja ? "、" : "，")}>
         {fresh && <b>{ja ? "新着" : "新"}</b>}{row.found.split("-").slice(1).map(Number).join("/")}{ja ? " 発見" : " 找到"}</time>}
       <SurveyLogo row={row} onOpen={onDetail} />
       {application}

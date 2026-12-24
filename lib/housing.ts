@@ -1,4 +1,5 @@
 import { applicationLabel, applicationSearch, applicationText, matchesApplication, isClosed, type ApplicationFilterKey, type rentalApplication } from "./housing-application.ts";
+import { compareUpdates, validDay, validUpdate, type UpdateKind } from "./housing-updates.ts";
 
 import { twoLargeZones, preferenceNotes, reviewStatus, screeningReason, validReview, reviewWarning, type RentalReview } from "./housing-review.ts";
 
@@ -32,6 +33,8 @@ export type Listing = {
   url: string; map: string; evidence: { label: string; href: string }[];
   // 后加的字段都可省略：另一个工具按旧格式补房源时，页面照常显示，只是这几处留空。
   office?: Journey; found?: string; checked?: string; photos?: RentalPhoto[];
+  /** 本户最近一次内容变更，与整篇笔记的修改日期、首次找到日期分开。 */
+  updated?: string; updateKind?: UpdateKind;
   /** 公式算不出来的明显优缺点，看过资料后人工加减。 */
   scoreNotes?: { text: string; points: number }[];
   /** 家人来住时能分开睡的两个空间各多大。看过户型图才填：同样写 1DK，餐厨有的铺得下一床，有的只是过道。 */
@@ -98,11 +101,6 @@ function scoreNote(value: { text: string; points: number }) {
 }
 
 // 只采信独立的交房日期。区间取最早一天，带“相談”等说明的原文留给人工核实。
-function validDay(day: string) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))
-    && new Date(day).toISOString().slice(0, 10) === day;
-}
-
 function tooLate(entry: string, { asOf, moveOut, moveInBy = moveOut }: RentalCatalog) {
   if (!validDay(moveInBy)) return false;
   const text = entry.normalize("NFKC").replace(/\s/g, "");
@@ -155,12 +153,13 @@ export function readRentals(markdown: string, { includeArchive = false } = {}): 
         row.roomNotes, row.feeNotes, row.travelNotes].every(s => typeof s === "string")
       || row.office !== undefined && !journey(row.office) || row.found !== undefined && !validDay(row.found)
       || row.checked !== undefined && typeof row.checked !== "string"
+      || !validUpdate(row.updated, row.updateKind)
       || row.photos !== undefined && !(Array.isArray(row.photos) && row.photos.every(photo))
       || row.twoRooms !== undefined && (typeof row.twoRooms !== "string" || !row.twoRooms)
       || !validGuest(row)
       || row.survey !== undefined && !survey(row.survey)
       || row.review !== undefined && !validReview(row.review, validDay, validLink)
-      || row.space !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(row.space)
+      || row.space !== undefined && !validDay(row.space)
       || row.scoreNotes !== undefined && !(Array.isArray(row.scoreNotes) && row.scoreNotes.every(scoreNote))
       || !Array.isArray(row.evidence) || !row.evidence.every(e => typeof e.label === "string" && validLink(e.href))) {
       throw new Error("房源字段、链接或编号有误");
@@ -240,11 +239,12 @@ export function priceRental(row: Listing, d: RentalDefaults, override?: number) 
   };
 }
 export type Rental = ReturnType<typeof priceRental> & { application?: ReturnType<typeof rentalApplication> };
-export type SortKey = Exclude<keyof Rental, "application" | "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey" | "review" | "space">;
+export type SortKey = Exclude<keyof Rental, "updateKind" | "application" | "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey" | "review" | "space">;
 export type RentalSort = { key: SortKey; descending: boolean };
 
 const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 export function compareRentals(a: Rental, b: Rental, { key, descending }: RentalSort) {
+  if (key === "updated") return compareUpdates(a, b, descending);
   let delta: number;
   // 没记录的一律排在后面，正反序都一样。
   if (a[key] === undefined || b[key] === undefined) {
