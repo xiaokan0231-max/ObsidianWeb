@@ -2,12 +2,15 @@
 
 import "./styles/housing.css";
 import "./styles/housing-card.css";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   HOUSING_PATH, readRentals, priceRental, filterRentals, compareRentals, recommendedOrder, guestOptions, defaultFilters, scoreLimits,
   type Rental, type RentalCatalog, type RentalDefaults, type RentalFilter, type RentalSort, type SortKey,
 } from "../lib/housing";
 import { useHousingFavorites } from "./use-housing-favorites";
+import { applicationCodec, rentalApplication } from "../lib/housing-application";
+import { ApplicationEditor, ApplicationFilter, ApplicationMark } from "./housing-application";
+import { useUrlState } from "./use-url-state";
 import { readNoteDetail } from "./note-detail-resource";
 import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
@@ -31,7 +34,7 @@ export default function HousingView({ revision }: { revision: number }) {
     readNoteDetail(HOUSING_PATH, undefined, controller.signal).then(({ note }) => {
       if (controller.signal.aborted) return;
       try {
-        setCatalog(readRentals(note.content));
+        setCatalog(readRentals(note.content, { includeArchive: true }));
         setFailure(undefined);
       } catch { setFailure("bad"); }
     }, error => {
@@ -59,7 +62,7 @@ function preferences(catalog: RentalCatalog): Preferences {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
     if (!saved) return blank;
-    const urls = new Set(catalog.listings.map(r => r.url));
+    const urls = new Set([...catalog.listings, ...(catalog.archive ?? [])].map(r => r.url));
     const known = (list: string[]) => [...new Set(list.filter(url => urls.has(url)))];
     const quotes: Record<string, number> = {};
     for (const url of urls) {
@@ -91,14 +94,19 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const [prefs, setPrefs] = useState(() => preferences(catalog));
   const [unsaved, setUnsaved] = useState(false);
   const { settings, quotes, selected, layout } = prefs;
-  const { urls, toggleStar, saving, readFailed, writeFailed, retry } = useHousingFavorites();
+  const { urls, applications, recordApplication, toggleStar, saving, readFailed, writeFailed, retry } = useHousingFavorites();
+  const [editing, setEditing] = useState<Rental>();
   const available = new Set(catalog.listings.map(row => row.url));
-  const stars = [...new Set(urls?.filter(url => available.has(url)))];
+  const stars = [...new Set(urls)];
+  const starCount = stars.filter(url => available.has(url)).length;
   const starDisabled = !urls || saving || readFailed;
-  const [filters, setFilters] = useState(() => {
+  const mark = (row: Rental) => <ApplicationMark row={row} disabled={starDisabled} onOpen={setEditing} />;
+  const [application, setApplication] = useUrlState("rentApplication", defaultFilters.application, applicationCodec);
+  const [criteria, setFilters] = useState(() => {
     const found = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("rentFound");
     return found && catalog.listings.some(row => row.found === found) ? { ...defaultFilters, found } : defaultFilters;
   });
+  const filters = { ...criteria, application };
   const [sort, setSort] = useState<BoardSort>(recommended);
   const [view, setView] = useState<RentalView>("overview");
   const [dialog, setDialog] = useState<"settings" | "compare" | string | null>(null);
@@ -112,6 +120,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     try { localStorage.setItem(storageKey, JSON.stringify(next)); setUnsaved(false); } catch { setUnsaved(true); }
   }
   function apply(patch: Partial<RentalFilter>) {
+    if (patch.application) setApplication(patch.application);
     setFilters(f => ({ ...f, ...patch }));
     scroll.current?.scrollTo({ top: 0 });
   }
@@ -120,16 +129,21 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     setSort({ key, descending: sort.key === key ? !sort.descending : largestFirst(key) });
     scroll.current?.scrollTo({ top: 0 });
   }
-  const rows = catalog.listings.map(row => priceRental(row, settings, quotes[row.url]));
+  const priced = useMemo(() => [...catalog.listings, ...(catalog.archive ?? [])]
+    .map(row => priceRental(row, settings, quotes[row.url])), [catalog, settings, quotes]);
+  const rows = useMemo(() => priced.map((row, i) => ({
+    ...row, application: rentalApplication(row, applications ?? {}, i >= catalog.listings.length),
+  })), [catalog, priced, applications]);
+  const candidates = rows.slice(0, catalog.listings.length);
   const filtered = filterRentals(rows, filters, settings.budget, stars).sort(sort.key === "recommended" ? recommendedOrder(stars) : (a, b) => compareRentals(a, b, sort));
   const focusRows = (dialog === "compare" ? selected : [dialog]).flatMap(url => rows.filter(r => r.url === url));
   const columns: SortKey[] = view === "all" ? allColumns : sections[view];
   const width = (key: SortKey) => view === "overview" && !ja ? compactWidths[key] ?? fieldWidth(key) : fieldWidth(key);
   const tabs: [RentalFilter["group"], string, number][] = [
-    ["all", ja ? "全件" : "全部", rows.length],
-    ["candidate", ja ? "候補" : "候选", rows.filter(r => r.status === "candidate").length],
-    ["hold", ja ? "保留" : "暂缓", rows.filter(r => r.status === "hold").length],
-    ["favorite", ja ? "お気に入り" : "收藏", stars.length],
+    ["all", ja ? "全件" : "全部", candidates.length],
+    ["candidate", ja ? "候補" : "候选", candidates.filter(r => r.status === "candidate").length],
+    ["hold", ja ? "保留" : "暂缓", candidates.filter(r => r.status === "hold").length],
+    ["favorite", ja ? "お気に入り" : "收藏", starCount],
   ];
   // 图标和卡片上的是同一套，这排顺便当图例。
   const checks = [
@@ -138,8 +152,8 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     ["free", "wifi", ja ? "ネット無料" : "免网费"],
     ["noKey", "money", ja ? "礼金なし" : "免礼金"],
   ] as const;
-  const walkable = rows.filter(row => row.space).sort((a, b) => b.score - a.score);
-  const walkRow = walkable.find(row => row.url === walking);
+  const walkable = (application.length ? filtered : candidates).filter(row => row.space).sort((a, b) => b.score - a.score);
+  const walkRow = rows.find(row => row.space && row.url === walking && (!row.application.archived || filtered.includes(row)));
   const walk = (row: Rental) => setWalking(row.url);
   const openPhoto = (row: Rental, start: number) => setGallery({ row, start });
   function label(key: SortKey) {
@@ -156,12 +170,13 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     if (key === "office" || key === "work" || key === "friend") return (ja ? "" : "离") + placeName(key, catalog, locale) + (ja ? "に近い" : "最近");
     return fieldLabel(key, locale);
   }
-  const days = [...new Set(rows.flatMap(row => row.found ?? []))].sort().reverse();
+  const days = [...new Set((application.length ? rows : candidates).flatMap(row => row.found ?? []))].sort().reverse();
   const places = (["office", "work", "friend"] as const).filter(key => key !== "office" || catalog.officeLabel);
   const limits = [10, 15, 20, 25, 30, 35, 40, 45];
-  const surveyed = rows.filter(row => row.survey).length;
-  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || filters.survey || filters.guestSleep || filters.space || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
+  const surveyed = candidates.filter(row => row.survey).length;
+  const narrowed = Boolean(application.length || filters.query.trim() || filters.cap !== "off" || filters.found || filters.survey || filters.guestSleep || filters.space || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
   function reset() {
+    setApplication([]);
     setFilters(defaultFilters);
     scroll.current?.scrollTo({ top: 0, left: 0 });
   }
@@ -184,7 +199,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     const cell = formatRental(row, field, locale);
     if (field === "url") return <a className="rent-url" href={row.url} target="_blank" rel="noopener noreferrer">{row.url}</a>;
     if (field === "score") return <strong className="rent-score" data-grade={scoreGrade(row.score)}>{cell}</strong>;
-    if (field === "priority") return <span className="rent-priority" data-status={row.status} data-over={row.fixed > settings.budget}>{row.priority}</span>;
+    if (field === "priority") return <span className="rent-priority" data-status={row.status} data-over={row.fixed > settings.budget} data-state={row.application?.status}>{cell}</span>;
     if (field === "work" || field === "friend" || field === "office") {
       const trip = row[field];
       return trip ? <div className="rent-trip" data-near={trip.min <= 20}><RouteLink row={row} place={field} catalog={catalog} name={placeName(field, catalog, locale)}>
@@ -198,8 +213,8 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   return <section className="rent-board">
     <h1 className="sr-only">{ja ? "部屋探し" : "找房"}</h1>
     {(readFailed || writeFailed) && <p role="alert">
-      {readFailed ? (ja ? "Obsidian のお気に入りを読み込めません。" : "暂时无法从 Obsidian 同步收藏。")
-        : (ja ? "保存を確認できません。再読込してご確認ください。" : "未能确认收藏已保存，请重新读取后核对星标。")}
+      {readFailed ? (ja ? "お気に入りと申込記録を読み込めません。" : "暂时无法从 Obsidian 同步收藏和申请记录。")
+        : (ja ? "保存を確認できません。再読込してご確認ください。" : "未能确认保存，请重新读取后核对收藏和申请记录。")}
       <button onClick={retry}>{ja ? "再読込" : "重新读取"}</button>
     </p>}
     {unsaved && <p role="alert">{ja ? "変更はこのページでのみ有効です。" : "浏览器存储不可用，修改只在本页生效。"}</p>}
@@ -215,6 +230,8 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
           {text} <span>{count}</span>
         </button>)}
       </div>
+      <ApplicationFilter selected={filters.application} onChange={application => apply({ application })} total={filtered.length}
+        count={key => filterRentals(rows, { ...filters, application: [key] }, settings.budget, stars).length} />
       <label className="rent-search">
         <svg viewBox="0 0 20 20" aria-hidden="true" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.7">
           <circle cx="8" cy="8" r="5.6"/><path d="m12 12 5.5 5.5"/>
@@ -271,18 +288,18 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         </select>)}
       {days.length > 1 && <select aria-label={ja ? "見つけた日" : "找到日期"} data-on={filters.found !== ""} value={filters.found} onChange={e => apply({found:e.target.value})}>
         <option value="">{ja ? "見つけた日" : "找到日期"}</option>
-        {days.map(day => <option key={day} value={day}>{dayName(day, locale)}（{rows.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
+        {days.map(day => <option key={day} value={day}>{dayName(day, locale)}（{candidates.filter(row => row.found === day).length} {ja ? "件" : "套"}）</option>)}
       </select>}
       <select aria-label={ja ? "詳しい調査で絞り込み" : "深入调查筛选"} title={ja ? "写真・周辺・費用まで詳しく調べたか" : "有没有全网补过照片、查过坑和优点"}
         data-on={filters.survey !== ""} value={filters.survey} onChange={e => apply({survey:e.target.value as RentalFilter["survey"]})}>
         <option value="">{ja ? "詳しい調査" : "深入调查"}</option>
         <option value="done">{ja ? "調査済" : "已深查"}（{surveyed} {ja ? "件" : "套"}）</option>
-        <option value="none">{ja ? "未調査" : "还没深查"}（{rows.length - surveyed} {ja ? "件" : "套"}）</option>
+        <option value="none">{ja ? "未調査" : "还没深查"}（{candidates.length - surveyed} {ja ? "件" : "套"}）</option>
       </select>
-      <select aria-label={label("guestSleep")} data-on={!!filters.guestSleep} value={filters.guestSleep}
+      <select aria-label={label("guestSleep")} title={ja ? "テーブルを移動して寝室以外に90×190 cmのマットを敷けるかの目安" : "挪开桌椅后，卧室外能否临时铺下 90×190 cm 单人地垫。狭窄过道不算"} data-on={!!filters.guestSleep} value={filters.guestSleep}
         onChange={e => apply({guestSleep:e.target.value as RentalFilter["guestSleep"]})}>
         <option value="">{label("guestSleep")}</option>
-        {guestOptions.map(v => <option key={v} value={v}>{v === "可分睡" ? label("twoRooms") : guestLabel(v, locale)}</option>)}
+        {guestOptions.map(v => <option key={v} value={v}>{guestLabel(v, locale)}</option>)}
       </select>
       {checks.map(([key, icon, name]) => <button key={key} className="rent-chip" aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>
         <RentalIcon name={icon} size={16} />{name}</button>)}
@@ -294,7 +311,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       {filters.group === "favorite" && !urls ? <p role="status">{readFailed ? (ja ? "未同期" : "收藏暂不可用") : (ja ? "読み込み中…" : "正在读取收藏…")}</p>
         : filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
         starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6} fresh={days.length > 1 && row.found === days[0]}
-        onStar={starDisabled ? undefined : () => toggleStar(row.url)} onCheck={() => save({selected:toggle(selected, row.url)})}
+        application={mark(row)} onStar={starDisabled ? undefined : () => toggleStar(row.url)} onCheck={() => save({selected:toggle(selected, row.url)})}
         onDetail={() => setDialog(row.url)} onPhoto={openPhoto} onWalk={walk} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
         style={{ minWidth: 43 + width("rank") + width("name") + columns.reduce((n, key) => n + width(key), 0) }}>
         <colgroup>
@@ -321,13 +338,15 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
                 <button className="rent-detail" onClick={() => setDialog(row.url)} aria-label={(ja ? "詳細 " : "详情 ") + row.name}>{ja ? "詳細" : "详情"}</button>
               </div>
               <div><span>{row.station}{row.status !== "candidate" && !columns.includes("priority") && <b className="rent-warning"> · {row.priority}</b>}</span><SourceLink row={row}/></div>
-              {row.space && <div><WalkButton row={row} onWalk={walk} /></div>}
+              <div className="rent-table-actions">{mark(row)}<WalkButton row={row} onWalk={walk} />
+                {row.application?.archived && <small className="rent-outside">{ja ? "候補外" : "历史房源"}</small>}
+              </div>
             </th>
             {columns.map(key => <td key={key} data-field={key} data-format={fieldFormat(key)}>{value(row,key)}</td>)}
           </tr>;
         })}</tbody>
       </table> : <div className="rent-empty">
-        <strong>{filters.group === "favorite" && !stars.length ? ja ? "星印で物件を保存できます" : "点房源旁的星标即可收藏" : ja ? "条件に一致する物件はありません" : "没有符合这些条件的房源"}</strong>
+        <strong>{filters.group === "favorite" && !starCount && !narrowed ? ja ? "星印で物件を保存できます" : "点房源旁的星标即可收藏" : ja ? "条件に一致する物件はありません" : "没有符合这些条件的房源"}</strong>
         <button onClick={reset}>{ja ? "全件に戻る" : "查看全部房源"}</button>
       </div>}
     </div>
@@ -338,13 +357,14 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     </footer>
     {dialog === "settings" && <Assumptions settings={settings} catalog={catalog} onSave={settings => save({settings})} onClose={() => setDialog(null)}/>}
     {focusRows.length > 0 && <RentalComparison rows={focusRows} catalog={catalog} onClose={() => setDialog(null)} quotes={quotes} label={label}
-      cover={row => <RentalCover row={row} onOpen={openPhoto} />} tools={<WalkButton row={focusRows[0]} onWalk={walk} />}
+      cover={row => <><RentalCover row={row} onOpen={openPhoto} />{mark(row)}</>} tools={<WalkButton row={focusRows[0]} onWalk={walk} />}
       onQuote={(url, amount) => {
         const updated = { ...quotes };
         if (amount === undefined) delete updated[url];
         else updated[url] = amount;
         save({ quotes: updated });
       }} />}
+    {editing && <ApplicationEditor row={editing} saving={saving} onSave={recordApplication} onClose={() => setEditing(undefined)} />}
     {walkRow && <Suspense fallback={<RentalDialog title={walkRow.name} compact onClose={() => setWalking(undefined)}>
       <p className="rent-status" role="status">{ja ? "部屋を準備しています…" : "正在搭房间…"}</p>
     </RentalDialog>}><HousingSpace key={JSON.stringify(walkRow.space)} row={walkRow} onClose={() => setWalking(undefined)} onPhoto={openPhoto} /></Suspense>}

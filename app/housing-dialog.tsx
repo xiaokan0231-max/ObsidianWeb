@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
 import { dayName, details, formatRental, groupLabels, sections, siteName, yen } from "./housing-fields";
 import { reviewWarning, roadSummary } from "../lib/housing-review";
@@ -18,16 +18,17 @@ export function RentalDialog({ title, tools, children, compact, onClose }: {
   title: string; tools?: ReactNode; children: ReactNode; compact?: boolean; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useId();
   const { locale } = useUiLocale();
   useEffect(() => {
     const el = ref.current!;
     el.showModal();
     return () => el.close();
   }, []);
-  return <dialog ref={ref} className="rent-dialog" data-compact={compact} aria-labelledby="rent-dialog-heading"
+  return <dialog ref={ref} className="rent-dialog" data-compact={compact} aria-labelledby={heading}
     onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div>
-      <header><h2 id="rent-dialog-heading">{title}</h2>{tools}
+      <header><h2 id={heading}>{title}</h2>{tools}
         <button className="rent-close" type="button" onClick={onClose} aria-label={locale === "ja" ? "閉じる" : "关闭"}>×</button>
       </header>
       {children}

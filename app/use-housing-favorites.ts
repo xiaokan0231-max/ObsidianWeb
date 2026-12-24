@@ -1,23 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { validEvent, type ApplicationChange, type ApplicationLog } from "../lib/housing-application";
 
 const endpoint = "/api/housing/favorites";
 
-async function requestStars(change?: { url: string; starred: boolean }) {
+type Change = { url: string; starred: boolean } | ApplicationChange;
+async function requestMarks(change?: Change) {
   const response = await fetch(endpoint, {
     cache: "no-store",
     signal: AbortSignal.timeout(25_000),
     ...change && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) },
   });
-  if (!response.ok) throw new Error("收藏同步失败");
-  const { stars } = await response.json() as { stars?: unknown };
-  if (!Array.isArray(stars) || !stars.every(url => typeof url === "string")) throw new Error("收藏格式有误");
-  return stars as string[];
+  if (!response.ok) throw new Error("房源标记同步失败");
+  const { stars, applications } = await response.json() as { stars?: unknown; applications?: unknown };
+  if (!Array.isArray(stars) || !stars.every(url => typeof url === "string") || !applications || typeof applications !== "object"
+    || Array.isArray(applications) || !Object.values(applications).every(events => Array.isArray(events) && events.every(validEvent))) {
+    throw new Error("房源标记格式有误");
+  }
+  return { stars: stars as string[], applications: applications as ApplicationLog };
 }
 
 export function useHousingFavorites() {
-  const [urls, setUrls] = useState<string[] | null>(null);
+  const [marks, setMarks] = useState<Awaited<ReturnType<typeof requestMarks>> | null>(null);
   const [readFailed, setReadFailed] = useState(false);
   const [writeFailed, setWriteFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -30,10 +35,10 @@ export function useHousingFavorites() {
     const ticket = version.current;
     reading.current = true;
     try {
-      const next = await requestStars();
-      // 点击星标前发出的查询可能比写入回执更晚到达。
+      const next = await requestMarks();
+      // 点击星标或记录申请前发出的查询可能比写入回执更晚到达。
       if (ticket !== version.current) return;
-      setUrls(old => old && old.length === next.length && old.every((url, i) => url === next[i]) ? old : next);
+      setMarks(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
       setReadFailed(false);
     } catch {
       if (ticket === version.current) setReadFailed(true);
@@ -63,21 +68,25 @@ export function useHousingFavorites() {
     };
   }, [refresh]);
 
-  async function toggleStar(url: string) {
-    if (!urls || writing.current || readFailed) return;
+  async function save(change: Change) {
+    if (!marks || writing.current || readFailed) return false;
     writing.current = true;
     version.current++;
     setSaving(true);
     setWriteFailed(false);
     try {
-      const next = await requestStars({ url, starred: !urls.includes(url) });
-      setUrls(next);
+      setMarks(await requestMarks(change));
+      return true;
     } catch {
       setWriteFailed(true);
+      return false;
     } finally {
       writing.current = false;
       setSaving(false);
     }
   }
-  return { urls, toggleStar, saving, readFailed, writeFailed, retry: () => { setWriteFailed(false); void refresh(); } };
+  const urls = marks?.stars ?? null;
+  const toggleStar = (url: string) => save({ url, starred: !urls?.includes(url) });
+  return { urls, applications: marks?.applications, recordApplication: save, toggleStar, saving, readFailed, writeFailed,
+    retry: () => { setWriteFailed(false); void refresh(); } };
 }

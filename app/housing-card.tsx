@@ -156,8 +156,9 @@ function CardCover({ row, onPhoto, onWalk, children }: { row: Rental; onPhoto: (
   </div>;
 }
 
-export function RentalCard({ row, catalog, budget, starred, checked, full, fresh, onStar, onCheck, onDetail, onPhoto, onWalk }: {
+export function RentalCard({ row, catalog, budget, starred, checked, full, fresh, onStar, onCheck, onDetail, onPhoto, onWalk, application }: {
   row: Rental; catalog: RentalCatalog; budget: number; starred: boolean; checked: boolean; full: boolean; fresh?: boolean;
+  application?: ReactNode;
   onStar?: () => void; onCheck: () => void; onDetail: () => void; onPhoto: (row: Rental, photo: number) => void; onWalk?: (row: Rental) => void;
 }) {
   const { locale } = useUiLocale();
@@ -171,11 +172,14 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, fresh
       {row.found && <time className="rent-tape" dateTime={row.found} title={[dayName(row.found, locale) + (ja ? "に発見" : "找到"), checkedOn].filter(Boolean).join(ja ? "、" : "，")}>
         {fresh && <b>{ja ? "新着" : "新"}</b>}{row.found.split("-").slice(1).map(Number).join("/")}{ja ? " 発見" : " 找到"}</time>}
       <SurveyLogo row={row} onOpen={onDetail} />
-      {status && <span className="rent-plate" data-tone={status.tone} title={[row.priority, checkedOn].filter(Boolean).join(ja ? "、" : "，")}>{ja ? status.ja : status.zh}</span>}
+      {application}
+      {status && !row.application?.status && <span className="rent-plate" data-tone={status.tone} title={[row.priority, checkedOn].filter(Boolean).join(ja ? "、" : "，")}>{ja ? status.ja : status.zh}</span>}
     </CardCover>
     <div className="rent-card-body">
       <header>
-        <h3><span>{String(row.rank).padStart(2, "0")}</span><a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a></h3>
+        <h3><span>{String(row.rank).padStart(2, "0")}</span><a href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a>
+          {row.application?.archived && <small className="rent-outside">{ja ? "候補外" : "历史房源"}</small>}
+        </h3>
         <p title={row.station}>{rentalStations(row.station).map(({ name, minutes }) => <span key={name}>{name}{minutes && <><RentalIcon name="walk" size={13} />{minutes}<small>分</small></>}</span>)}</p>
         <ScoreSeal row={row} onOpen={onDetail} />
       </header>
@@ -184,7 +188,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, fresh
       {row.guestSleep && row.guestMat && <details className="rent-guest" data-fit={row.guestSleep}>
         <summary>
           <span><RentalIcon name="rooms" size={16} />{ja ? "別室で宿泊" : "临时分睡"} <strong>{guestLabel(row.guestSleep, locale)}</strong></span>
-          <span>{ja ? "マット" : "床垫"} 90×190 <strong>{guestLabel(row.guestMat, locale)}</strong></span>
+          <span>{ja ? "マット" : "地垫"} 90×190 <strong>{guestLabel(row.guestMat, locale)}</strong></span>
           <RentalIcon name="chevron" size={14} />
         </summary>
         <p>{row.guestNote}</p>

@@ -1,0 +1,110 @@
+/* 申请记录与收藏平行，反馈结果不改变房子本身的分数。 */
+.rent-application-filter { position: relative; flex: none; }
+.rent-application-filter .rent-application-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 10px;
+  border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-raised-solid);
+  font-weight: 550; color: var(--ink);
+}
+.rent-application-trigger > svg:first-child { color: var(--text-secondary); }
+.rent-application-trigger > svg:last-child { color: var(--muted); }
+.rent-application-trigger[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.rent-application-filter .rent-application-trigger:is(:hover, [data-on="true"], [aria-expanded="true"]) {
+  color: var(--success); background: var(--success-wash); border-color: var(--success-line);
+}
+.rent-application-menu {
+  position: absolute; z-index: 15; top: calc(100% + 6px); left: 0; width: 232px;
+  max-height: min(550px, 74dvh); overflow-y: auto; overscroll-behavior: contain; padding: 6px;
+  border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-overlay); box-shadow: var(--shadow);
+}
+.rent-application-menu p { margin: 0 0 4px; padding: 6px 9px 9px; font-size: .78125rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+.rent-application-menu label {
+  display: flex; align-items: center; min-height: 34px; padding-inline: 9px; gap: 8px; border-radius: 6px;
+}
+.rent-application-menu label:is([data-option="none"], [data-option="archived"]) { margin-top: 7px; box-shadow: 0 -5px 0 -4px var(--line-strong); }
+.rent-application-menu label:hover { background: var(--rent-tint); }
+.rent-application-menu label:has(:checked) { color: var(--success); background: var(--success-wash); font-weight: 650; }
+.rent-application-menu input { margin: 0; }
+.rent-application-menu small { margin-left: auto; color: var(--muted); font-size: .78125rem; }
+.rent-application-menu > div {
+  position: sticky; bottom: -6px; display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 4px 6px; margin-top: 5px; border-top: 1px solid var(--line); background: var(--surface-overlay);
+}
+.rent-application-menu button:first-child { font-weight: 550; color: var(--green); }
+.rent-application-menu .rent-primary { padding: 6px 13px; border-radius: 7px; }
+
+.rent-board [data-state]:is(.rent-application, .rent-application-form label) { --mark: var(--info); }
+.rent-board [data-state="approved"]:is(.rent-application, .rent-application-form label) { --mark: var(--success); }
+.rent-board :is([data-state="rejected"], [data-state="foreign"], [data-state="taken"], [data-state="rented"]):is(.rent-application, .rent-application-form label) { --mark: var(--danger-strong); }
+.rent-board [data-state="none"].rent-application { --mark: var(--text-secondary); }
+.rent-board button.rent-application {
+  display: inline-flex; align-items: center; gap: 3px; padding: 4px 6px; font-size: .78125rem; line-height: 16px; font-weight: 650;
+  border-radius: 6px; color: var(--mark); cursor: pointer; white-space: nowrap;
+  background: color-mix(in srgb, var(--mark) 8%, var(--surface-raised-solid));
+  border: 1px solid color-mix(in srgb, var(--mark) 28%, var(--surface-raised-solid));
+}
+.rent-board .rent-application:enabled:hover { border-color: var(--mark); }
+.rent-board .rent-application:disabled { cursor: default; }
+.rent-table tbody th > .rent-table-actions { align-items: center; flex-wrap: wrap; justify-content: flex-start; margin-top: 5px; }
+.rent-compare .rent-application { margin: 7px 0 0; }
+.rent-outside { color: var(--muted); font-weight: 500; font-size: .75rem; margin-left: 5px; white-space: nowrap; }
+
+/* 使用封面右上角，与左侧日期、调查标识错开。原始招租提示仍可单独查看。 */
+.rent-card .rent-show button.rent-application {
+  position: absolute; top: 8px; right: 8px; z-index: 3; min-height: 27px; padding-inline: 7px;
+  border-color: #ffffffb3; box-shadow: 0 1px 5px #0003; color: #fff; background: #24609a;
+}
+.rent-card .rent-show .rent-application[data-state="none"] { color: #253740; background: #fffffff2; border-color: #17252c33; font-weight: 550; }
+.rent-card .rent-show .rent-application[data-state="approved"] { background: #14633e; }
+.rent-card .rent-show .rent-application:is([data-state="taken"], [data-state="rented"], [data-state="rejected"], [data-state="foreign"]) { background: #ab3228; }
+.rent-card .rent-show .rent-application:enabled:hover { outline: 2px solid #fff; box-shadow: 0 2px 7px #0006; }
+.rent-show:has(.rent-application) .rent-plate { top: 42px; right: 8px; font-size: .75rem; }
+.rent-show:has(.rent-application) .rent-survey-logo { left: min(calc(var(--seam) + 10px), calc(100% - 193px)); }
+
+.rent-board .rent-dialog:has(.rent-application-form) { width: min(476px, 90vw); }
+.rent-application-form { padding: 17px 20px 16px; overflow: auto; font-size: .875rem; }
+.rent-application-form h3 { font-size: 1rem; line-height: 1.5; font-weight: 650; margin: 0; overflow-wrap: anywhere; }
+.rent-application-form h3 span { color: var(--green); margin-right: 4px; }
+.rent-application-form p { margin: 5px 0; font-size: .8125rem; color: var(--text-secondary); }
+.rent-application-form fieldset {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; min-width: 0; padding: 0; margin: 16px 0; border: none;
+}
+.rent-application-form fieldset label {
+  grid-column: span 2; position: relative; display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 39px;
+  border: 1px solid var(--line-strong); border-radius: 8px; font-weight: 550; font-size: .8125rem;
+}
+.rent-application-form fieldset label:nth-of-type(n+4) { grid-column: span 3; }
+.rent-application-form fieldset label:hover { border-color: var(--mark); }
+.rent-application-form fieldset label svg { color: var(--mark); }
+.rent-application-form fieldset label:has(input:checked) {
+  color: var(--mark); border-color: var(--mark); background: color-mix(in srgb, var(--mark) 9%, transparent);
+  box-shadow: inset 0 0 0 1px var(--mark); font-weight: 650;
+}
+.rent-application-form fieldset input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.rent-application-form fieldset label:has(:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.rent-feedback-note { display: grid; gap: 7px; color: var(--text-secondary); font-size: .8125rem; font-weight: 550; }
+.rent-feedback-note textarea {
+  font: inherit; font-size: .875rem; font-weight: 400; line-height: 1.55; resize: vertical; padding: 9px 11px;
+  color: var(--ink); border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface);
+}
+.rent-feedback-note textarea:focus { outline: 2px solid var(--focus-ring); }
+.rent-log { margin-top: 16px; font-size: .8125rem; }
+.rent-log h4 { margin: 0 0 5px; color: var(--text-secondary); font-weight: 550; }
+.rent-log ol { list-style: none; margin: 0; padding: 0; max-height: 24dvh; overflow: auto; }
+.rent-log li { padding: 6px 0; line-height: 1.5; }
+.rent-log li + li { border-top: 1px solid var(--line-soft); }
+.rent-log time { color: var(--muted); margin-right: 12px; }
+.rent-log li span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rent-application-form p[role="alert"] { color: var(--danger-strong); }
+.rent-application-form footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 13px; margin-top: 16px; }
+.rent-application-form footer button { padding: 7px 13px; border-radius: 7px; font-size: .875rem; font-weight: 550; }
+.rent-application-form footer button:first-child:nth-last-child(3) { margin-right: auto; padding-inline: 6px; color: var(--text-secondary); font-size: .8125rem; }
+
+.rent-table .rent-table-actions .rent-application { padding-inline: 4px; gap: 2px; }
+.rent-table .rent-table-actions .rent-walk { margin: 0; padding-inline: 6px; }
+.rent-table .rent-priority:is([data-state="taken"], [data-state="rented"], [data-state="rejected"], [data-state="foreign"]) {
+  background: var(--danger-wash); color: var(--danger-strong); border-color: var(--danger-line); white-space: normal;
+}
+/* 在常见的桌面宽度下给筛选结果和清除按钮留出位置。 */
+@container housing (max-width: 1250px) {
+  .rent-filters:has(.rent-reset) .rent-trigger > svg:first-child { display: none; }
+}

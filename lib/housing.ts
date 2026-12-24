@@ -1,3 +1,4 @@
+import { applicationLabel, applicationSearch, applicationText, matchesApplication, isClosed, type ApplicationFilterKey, type rentalApplication } from "./housing-application.ts";
 
 import { twoLargeZones, preferenceNotes, reviewStatus, screeningReason, validReview, reviewWarning, type RentalReview } from "./housing-review.ts";
 
@@ -54,6 +55,8 @@ export type RentalCatalog = {
   /** 三处在卡片上的小图标，写一个表情符号。放在笔记里，公开的代码就看不出是哪些地方。 */
   officeIcon?: string; workIcon?: string; friendIcon?: string;
   defaults: RentalDefaults; listings: Listing[];
+  /** 仅申请记录查询和补录需要。日常候选、批量调查和推荐仍只用 listings。 */
+  archive?: Listing[];
 };
 
 function validGuest(row: Listing) {
@@ -61,7 +64,8 @@ function validGuest(row: Listing) {
   if (guestSleep === undefined && guestMat === undefined && guestNote === undefined) return true;
   if (!guestSleep || !guestOptions.includes(guestSleep) || !guestMat || !matOptions.includes(guestMat)
     || typeof guestNote !== "string" || !guestNote.trim()) return false;
-  if (guestSleep === "可分睡") return !!row.twoRooms && guestMat === "能铺下";
+  // 方正的厨房也能临时打地铺。不能据此给户型加两间房的分，或在示意图上画第二张床。
+  if (guestSleep === "可分睡") return guestMat === "能铺下";
   if (row.twoRooms) return false;
   return guestSleep !== "有希望" || guestMat === "可能铺下" || guestMat === "能铺下";
 }
@@ -125,7 +129,7 @@ function eligible(row: Listing, catalog: RentalCatalog) {
   return !tooLate(row.entry, catalog);
 }
 
-export function readRentals(markdown: string): RentalCatalog {
+export function readRentals(markdown: string, { includeArchive = false } = {}): RentalCatalog {
   const data = markdown.match(/^\x60{3}json\s*\n([\s\S]*?)^\x60{3}\s*$/m);
   if (!data) throw new Error("找房笔记里没有房源列表");
   const catalog: RentalCatalog = JSON.parse(data[1]);
@@ -165,7 +169,12 @@ export function readRentals(markdown: string): RentalCatalog {
     ranks.add(row.rank);
   }
   // 在生成收藏、对比和各分组计数前处理。预算只在用户选择上限时生效。
-  return { ...catalog, listings: catalog.listings.filter(row => eligible(row, catalog)).map(reviewStatus) };
+  const listings: Listing[] = [], archive: Listing[] = [];
+  for (const row of catalog.listings) {
+    if (eligible(row, catalog)) listings.push(reviewStatus(row));
+    else if (includeArchive) archive.push(row);
+  }
+  return { ...catalog, listings, archive };
 }
 
 /** 四项满分合计 100。人工加减另算，最后收在 1 到 100 之间。 */
@@ -230,8 +239,8 @@ export function priceRental(row: Listing, d: RentalDefaults, override?: number) 
     networkTerms: override === undefined ? row.networkTerms : "自填报价",
   };
 }
-export type Rental = ReturnType<typeof priceRental>;
-export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey" | "review" | "space">;
+export type Rental = ReturnType<typeof priceRental> & { application?: ReturnType<typeof rentalApplication> };
+export type SortKey = Exclude<keyof Rental, "application" | "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey" | "review" | "space">;
 export type RentalSort = { key: SortKey; descending: boolean };
 
 const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
@@ -241,7 +250,10 @@ export function compareRentals(a: Rental, b: Rental, { key, descending }: Rental
   if (a[key] === undefined || b[key] === undefined) {
     return Number(a[key] === undefined) - Number(b[key] === undefined) || a.rank - b.rank;
   }
-  if (key === "guestSleep") {
+  if (key === "priority") {
+    const progress = (row: Rental) => row.application?.status ? applicationLabel(row.application.status, false) : row.priority;
+    delta = collator.compare(progress(a), progress(b));
+  } else if (key === "guestSleep") {
     delta = guestOptions.indexOf(a.guestSleep!) - guestOptions.indexOf(b.guestSleep!);
   } else if (key === "guestMat") {
     delta = matOptions.indexOf(a.guestMat!) - matOptions.indexOf(b.guestMat!);
@@ -260,12 +272,13 @@ export function compareRentals(a: Rental, b: Rental, { key, descending }: Rental
 
 // 分睡只改变默认次序，缺图不加分。手动排序及总分不因临时铺床的推测改变。
 function guestPriority(row: Listing) {
-  return row.twoRooms ? 0 : row.guestSleep === "有希望" ? 1 : row.guestSleep === "待实测" ? 2 : 3;
+  if (row.twoRooms || row.guestSleep === "可分睡") return 0;
+  return row.guestSleep === "有希望" ? 1 : row.guestSleep === "待实测" ? 2 : 3;
 }
 
 export function recommendedOrder(stars: readonly string[]) {
   const saved = new Set(stars);
-  const group = (row: Rental) => row.priority === "已申请" ? 0 : saved.has(row.url) ? 1 : 2;
+  const group = (row: Rental) => isClosed(row.application?.status) ? 3 : row.priority === "已申请" ? 0 : saved.has(row.url) ? 1 : 2;
   return (a: Rental, b: Rental) => Number(a.status === "hold") - Number(b.status === "hold")
     || group(a) - group(b) || guestPriority(a) - guestPriority(b) || b.score - a.score || b.scoring.home - a.scoring.home || a.rank - b.rank;
 }
@@ -280,6 +293,7 @@ export function routeLink(row: Listing, key: "office" | "work" | "friend", catal
 }
 
 export type RentalFilter = {
+  application: readonly ApplicationFilterKey[];
   guestSleep: "" | NonNullable<Listing["guestSleep"]>;
   query: string; group: "all" | "candidate" | "hold" | "favorite"; cap: "fixed" | "monthly" | "off";
   found: string; office: number; work: number; friend: number; foreign: boolean; separate: boolean; twoRooms: boolean; free: boolean; noKey: boolean;
@@ -289,6 +303,7 @@ export type RentalFilter = {
   survey: "" | "done" | "none";
 };
 export const defaultFilters: RentalFilter = {
+  application: [],
   query: "", group: "all", cap: "off", found: "", office: 0, work: 0, friend: 0,
   guestSleep: "",
   foreign: false, separate: false, twoRooms: false, free: false, noKey: false, space: false, survey: "",
@@ -296,26 +311,31 @@ export const defaultFilters: RentalFilter = {
 export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, stars: string[]) {
   // 「三 D」「3 D」「三维」说的都是 3D。语音输入常出这几种写法。
   const tokens = f.query.normalize("NFKC").toLowerCase().replace(/(?<!\d)[3三]\s*d(?![a-z])|三[维維]/g, "3d").trim().split(/\s+/);
+  const { statuses, rest } = applicationSearch(tokens);
   return rows.filter(row => {
-    if (f.group === "favorite" ? !stars.includes(row.url) : f.group !== "all" && f.group !== row.status) return false;
+    if (!matchesApplication(row, f.application, statuses)) return false;
+    if (f.group === "favorite" ? !stars.includes(row.url) : f.group !== "all" && f.group !== row.status && !(f.group === "candidate" && row.application?.archived)) return false;
     if (f.cap !== "off" && row[f.cap] > budget) return false;
     if (f.found && row.found !== f.found) return false;
     if (f.office && !(row.office && row.office.max <= f.office)) return false;
     if (f.work && row.work.max > f.work || f.friend && row.friend.max > f.friend) return false;
     if (f.separate && (!row.bath.includes("分离") || row.bath.includes("待核"))) return false;
     if (f.twoRooms && !row.twoRooms || f.space && !row.space) return false;
-    if (f.guestSleep && (row.twoRooms ? "可分睡" : row.guestSleep) !== f.guestSleep) return false;
+    const sleep = row.twoRooms ? "可分睡" : row.guestSleep;
+    if (f.guestSleep && sleep !== f.guestSleep) return false;
     if (f.survey && (f.survey === "done") !== Boolean(row.survey)) return false;
-    if (f.foreign && (foreignPolicy(row.foreign) !== "open" || /可谈|相談|商量|押金要/.test(row.foreign)
-      || row.review?.sources.some(s => s.foreign === "consult" || s.foreign === "conditional"))) return false;
+    if (f.foreign && (row.application?.status === "foreign" || foreignPolicy(row.foreign) !== "open" || /可谈|相談|商量|押金要/.test(row.foreign)
+      || row.review?.sources.some(s => s.foreign === "consult" || s.foreign === "conditional" || s.foreign === "refused"))) return false;
     if (f.free && !row.included || f.noKey && row.keyMoney > 0) return false;
     // 卡片上看得到的字都能搜。网址里有长串数字，短词会误中，只有像房源编号那么长时才去比。
     const search = ["#" + row.rank, row.name, row.address, row.station, row.layout, row.structure, row.bath, row.foreign, row.entry, row.merit, row.verify, row.twoRooms ?? "",
-      row.guestSleep && "临时分睡 单人床垫 90×190", row.guestSleep, row.guestMat, row.guestNote,
+      applicationText(row.application), row.guestSleep && "临时分睡 单人床垫 地垫 打地铺 90×190", sleep, row.guestMat, row.guestNote,
+      row.priority, row.facing, row.desk, row.roomNotes, row.network, row.networkTerms, row.trash, row.road, row.feeNotes, row.travelNotes,
+      ...(row.survey?.good ?? []).map(item => item.text), ...(row.survey?.bad ?? []).map(item => item.text),
       row.found, reviewWarning(row), ...(row.review?.sources ?? []).flatMap(s => [s.label, s.text]),
       row.space ? "可进屋走走 可进去走走 可以3D看房 3D模型 3D建模 室内を歩く 室内を歩ける 3D内見" : "",
       row.survey ? "已深查 已深入调查 深度调查 深度调研 深度搜索 調査済み" : "",
       ...(row.scoreNotes ?? []).map(note => note.text)].join(" ").normalize("NFKC").toLowerCase();
-    return tokens.every(token => search.includes(token) || token.length > 5 && row.url.toLowerCase().includes(token));
+    return rest.every(token => search.includes(token) || token.length > 5 && row.url.toLowerCase().includes(token));
   });
 }

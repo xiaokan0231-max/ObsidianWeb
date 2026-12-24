@@ -80,3 +80,47 @@ test("写入静默失败时不报告成功", async () => {
   assert.equal((await api.set(c, true)).status, 409);
   assert.deepEqual(await api.stars(), [a.url]);
 });
+
+test("按房源独立保存中介反馈，重新读取、取消星标和撤销都保留其余记录", async () => {
+  const initial = favoriteList().update(b, true).replaceAll("\n", "\r\n") + "私人备注\r\n";
+  const api = await setup(initial);
+  const change = (row, status, expected = null, note = "") => api.post({
+    url: row.url, application: status ? { status, note } : null, expected,
+  });
+  const log = async () => (await (await api.GET(new Request(url))).json()).applications;
+  const note = "已交材料\n<!-- /housing-applications -->\n```";
+  await Promise.all([change(a, "asked", null, note), api.set(a, true), change(c, "rented")]);
+  const first = (await log())[a.url][0];
+  assert.equal(first.note, note);
+  assert.deepEqual(await api.stars(), [b.url, a.url]);
+  await api.set(a, false);
+  await change(a, "foreign", first.at, "中介已确认");
+  const history = (await log())[a.url];
+  assert.deepEqual(history.map(e => e.status), ["asked", "foreign"]);
+  assert.equal((await change(a, null, first.at)).status, 409);
+  assert.equal((await change(a, "taken", first.at)).status, 409);
+  assert.deepEqual((await log())[a.url], history);
+  await change(a, null, history[1].at);
+  assert.deepEqual((await log())[a.url], [first]);
+  await change(a, null, first.at);
+  const remaining = await log();
+  assert.deepEqual(Object.keys(remaining), [c.url]);
+  await change(c, null, remaining[c.url][0].at);
+  assert.equal(api.content(), initial);
+});
+
+test("申请标记拒绝非本机、越界、非法或混合写入，笔记损坏和回读不一致时报告失败", async () => {
+  const api = await setup();
+  const mark = { url: a.url, application: {status:"applied", note:""}, expected:null };
+  for (const body of [{...mark, starred:true}, {...mark, expected:undefined}, {...mark, url:"https://example.org/other"},
+    {...mark, application:{status:"invalid", note:""}}, {...mark, application:{status:"rented", note:"字".repeat(241)}},
+    {...mark, application:{status:"taken", note:null}}]) assert.equal((await api.post(body)).status, 400);
+  assert.equal((await api.post(mark, "https://example.org")).status, 403);
+  assert.equal((await (await setup(undefined, true)).post(mark)).status, 404);
+  assert.equal(api.writes(), 0);
+  const broken = await setup(favoriteList().update(a, true) + "<!-- housing-applications -->\n");
+  assert.equal((await broken.post(mark)).status, 502);
+  assert.equal(broken.writes(), 0);
+  const ignored = await setup(favoriteList().update(a, true), false, true);
+  assert.equal((await ignored.post(mark)).status, 409);
+});

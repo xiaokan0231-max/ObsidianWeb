@@ -151,6 +151,27 @@ test("「能分两间睡」只留看过户型图、写了两间大小的，有�
   for (const twoRooms of [true, ""]) assert.throws(() => readRentals(note([{...fixture, twoRooms}])));
 });
 
+test("挪桌后能临时铺地垫的厨房可筛选和优先显示，不算第二间卧室", async () => {
+  const input = [
+    {guestSleep:"不适合", guestMat:"会挡路", guestNote:"地垫会堵住唯一的窄过道"},
+    {guestSleep:"有希望", guestMat:"可能铺下", guestNote:"需要确认隔门"},
+    {guestSleep:"可分睡", guestMat:"能铺下", guestNote:"挪开桌椅，沿窗平铺，留出入口"},
+  ].map((extra,i) => ({...fixture, ...extra, rank:i+1, url:fixture.url + "/" + i}));
+  const catalog = readRentals(note(input));
+  const rows = catalog.listings.map(r => priceRental(r,defaults));
+  const select = changes => filterRentals(rows, {...defaultFilters, ...changes}, 0, []).map(r=>r.rank);
+  assert.deepEqual(select({guestSleep:"可分睡"}), [3]);
+  assert.deepEqual(select({query:"地垫 可分睡"}), [3]);
+  assert.deepEqual(select({twoRooms:true}), []);
+  assert.equal(rows[0].score, rows[2].score);
+  assert.deepEqual([...rows].sort(recommendedOrder([])).map(r=>r.rank), [3,2,1]);
+  assert.throws(() => readRentals(note([{...input[2],guestMat:"会挡路"}])));
+  const { RentalCard } = await loadAppModule("app/housing-card.tsx");
+  const html = renderToStaticMarkup(createElement(RentalCard,{row:rows[2],catalog,budget:defaults.budget}));
+  assert.match(html,/临时分睡.*可分睡.*地垫.*90×190.*能铺下.*挪开桌椅/);
+  assert.doesNotMatch(html,/能分两间睡/);
+});
+
 test("临时分睡和床垫分开评估，有希望不等于已确认两间，手选排序仍按原字段", async () => {
   const possible = {guestSleep:"有希望", guestMat:"可能铺下", guestNote:"靠长墙试铺，量门扇回转范围"};
   const input = [

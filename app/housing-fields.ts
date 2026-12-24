@@ -1,3 +1,4 @@
+import { applicationLabel } from "../lib/housing-application.ts";
 import type { Rental, RentalCatalog, RentalPhoto, scoreLimits, SortKey } from "../lib/housing.ts";
 import type { UiLocale } from "../lib/ui-locale.ts";
 
@@ -23,8 +24,8 @@ const fields = {
   area: ["面积", "面積", 98, "area"], floor: ["楼层", "階", 86], layout: ["户型", "間取り", 161],
   twoRooms: ["能分两间睡", "2部屋で寝られる", 230, "long"],
   guestSleep: ["临时分睡", "別室で宿泊", 112],
-  guestMat: ["单人床垫 90×190 cm", "マット 90×190 cm", 178],
-  guestNote: ["铺床位置与限制", "寝具の配置と注意点", 340, "long"],
+  guestMat: ["单人地垫 90×190 cm", "マット 90×190 cm", 178],
+  guestNote: ["铺垫位置与限制", "マットの位置と注意点", 340, "long"],
   year: ["建年", "築年", 88], structure: ["结构", "構造", 92], facing: ["朝向", "向き", 90],
   bath: ["浴厕", "風呂・トイレ", 106], desk: ["宽桌摆放", "机の配置", 260, "long"],
   network: ["网络条件", "ネット環境", 184], networkTerms: ["网费依据", "回線料金", 132],
@@ -102,6 +103,7 @@ export function guestLabel(value: NonNullable<Rental["guestSleep" | "guestMat"]>
   return locale === "ja" ? guestJa[value] : value;
 }
 export function formatRental(row: Rental, key: SortKey, locale: UiLocale) {
+  if (key === "priority" && row.application?.status) return applicationLabel(row.application.status, locale === "ja");
   if (key === "guestSleep" || key === "guestMat") return row[key] ? guestLabel(row[key], locale) : "—";
   const value = row[key];
   const format = fieldFormat(key);
