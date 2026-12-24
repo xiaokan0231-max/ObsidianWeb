@@ -3,6 +3,7 @@ import type { MarkIcon } from "../lib/housing-marks";
 /** 一套自己画的图标：24 格见方、线一样粗。前一笔描线，后一笔填实。卡片、筛选栏和按钮共用，认得一处就认得另一处。 */
 type Shape = [line: string, solid?: string];
 const shapes = {
+  chevron: ["m5 9 7 7 7-7"],
   money: ["M12 2.5a9.5 9.5 0 1 0 .01 0ZM8 7l4 5 4-5M12 12v5.5M8.5 12.3h7M8.5 15.2h7"],
   pair: ["", "M7.5 3.5a2.9 2.9 0 1 0 .01 0ZM16.5 3.5a2.9 2.9 0 1 0 .01 0ZM2.2 20.5v-5a4.5 4.5 0 0 1 4.3-4.5h2a4.5 4.5 0 0 1 2.7 1v8.5ZM12.8 20.5V12a4.5 4.5 0 0 1 2.7-1h2a4.5 4.5 0 0 1 4.3 4.5v5Z"],
   rooms: ["M2.5 4h19v16h-19ZM12 4v5M12 15v5", "M5.5 7.5H9v9H5.5ZM15 7.5h3.5v9H15Z"],

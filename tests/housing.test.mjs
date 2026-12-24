@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { appViewFromPathname, appViewHref } from "../app/app-route.ts";
 import { NAVIGATION, getPageCommands } from "../app/navigation.ts";
 import { allColumns } from "../app/housing-fields.ts";
-import { compareRentals, defaultFilters, filterRentals, priceRental, readRentals, routeLink, scoreLimits } from "../lib/housing.ts";
+import { recommendedOrder, compareRentals, defaultFilters, filterRentals, priceRental, readRentals, routeLink, scoreLimits } from "../lib/housing.ts";
 import { bathTerm, entryTerm, foreignTerm, rentalMarks, rentalRooms, rentalStations, rentalStatus } from "../lib/housing-marks.ts";
 import { measurePhoto, measurePlan, planBox } from "../app/housing-plan.ts";
 import { mergeListings } from "../scripts/housing-add.mjs";
@@ -149,6 +149,32 @@ test("「能分两间睡」只留看过户型图、写了两间大小的，有�
   assert.equal(rows[1].score, rows[0].score + 2);
   assert.equal(readRentals(note([{...fixture, twoRooms:two}])).listings[0].twoRooms, two);
   for (const twoRooms of [true, ""]) assert.throws(() => readRentals(note([{...fixture, twoRooms}])));
+});
+
+test("临时分睡和床垫分开评估，有希望不等于已确认两间，手选排序仍按原字段", async () => {
+  const possible = {guestSleep:"有希望", guestMat:"可能铺下", guestNote:"靠长墙试铺，量门扇回转范围"};
+  const input = [
+    {guestSleep:"不适合", guestMat:"会挡路", guestNote:"堵住通道"},
+    {guestSleep:"待实测", guestMat:"待实测", guestNote:"缺尺寸"},
+    possible, {twoRooms:"两间有门，各能铺床"}, {...possible, status:"hold"}, {},
+  ].map((extra,i) => ({...fixture, ...extra, rank:i+1, url:fixture.url + "/" + i}));
+  const catalog = readRentals(note(input));
+  const rows = catalog.listings.map((r,i) => ({...priceRental(r,defaults),score:80-i}));
+  const select = changes => filterRentals(rows, {...defaultFilters, ...changes}, 0, []).map(r=>r.rank);
+  assert.deepEqual(select({twoRooms:true}), [4]);
+  assert.deepEqual(select({guestSleep:"可分睡"}), [4]);
+  assert.deepEqual(select({guestSleep:"有希望", group:"candidate"}), [3]);
+  assert.deepEqual(select({query:"床垫 长墙"}), [3,5]);
+  assert.deepEqual([...rows].sort(recommendedOrder([])).map(r=>r.rank), [4,3,2,1,6,5]);
+  assert.deepEqual([...rows].sort(recommendedOrder([rows[0].url,rows[4].url])).map(r=>r.rank), [1,4,3,2,6,5]);
+  assert.deepEqual([...rows].sort((a,b)=>compareRentals(a,b,{key:"score",descending:true})).map(r=>r.rank), [1,2,3,4,5,6]);
+  for (const bad of [{guestNote:" "}, {guestSleep:"可分睡"}, {guestMat:"会挡路"}, {guestMat:"未知状态"}]) {
+    assert.throws(()=>readRentals(note([{...fixture,...possible,...bad}])));
+  }
+  const { RentalCard } = await loadAppModule("app/housing-card.tsx");
+  const html = renderToStaticMarkup(createElement(RentalCard,{row:rows[2],catalog,budget:defaults.budget}));
+  assert.match(html,/临时分睡.*有希望.*90×190.*可能铺下.*靠长墙/);
+  assert.doesNotMatch(html,/能分两间睡/);
 });
 
 const PHOTO = "0123456789abcdef01234567.jpg";

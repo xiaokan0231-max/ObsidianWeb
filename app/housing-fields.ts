@@ -22,6 +22,9 @@ const fields = {
   walk: ["到最近站", "駅徒歩", 112, "minutes"], address: ["地址", "所在地", 232],
   area: ["面积", "面積", 98, "area"], floor: ["楼层", "階", 86], layout: ["户型", "間取り", 161],
   twoRooms: ["能分两间睡", "2部屋で寝られる", 230, "long"],
+  guestSleep: ["临时分睡", "別室で宿泊", 112],
+  guestMat: ["单人床垫 90×190 cm", "マット 90×190 cm", 178],
+  guestNote: ["铺床位置与限制", "寝具の配置と注意点", 340, "long"],
   year: ["建年", "築年", 88], structure: ["结构", "構造", 92], facing: ["朝向", "向き", 90],
   bath: ["浴厕", "風呂・トイレ", 106], desk: ["宽桌摆放", "机の配置", 260, "long"],
   network: ["网络条件", "ネット環境", 184], networkTerms: ["网费依据", "回線料金", 132],
@@ -36,11 +39,11 @@ const fields = {
 } satisfies Record<SortKey, [string, string, number, Format?]>;
 
 export const sections = {
-  overview: ["score", "fixed", "monthly", "area", "office", "work", "friend", "priority", "merit"],
+  overview: ["score", "guestSleep", "guestMat", "fixed", "monthly", "area", "office", "work", "friend", "priority", "merit"],
   cost: ["fixed", "monthly", "upfront", "average", "total", "areaCost", "rent", "management", "surcharge", "internet",
     "annualNet", "deposit", "keyMoney", "depositMonths", "keyMonths", "broker", "guarantee", "insurance", "signing", "cleaning", "renewal", "feeNotes"],
   commute: ["office", "work", "friend", "longest", "walk", "station", "road", "bicycle", "address", "travelNotes"],
-  living: ["area", "layout", "twoRooms", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
+  living: ["area", "layout", "guestSleep", "guestMat", "guestNote", "twoRooms", "floor", "year", "bath", "networkTerms", "desk", "network", "trash", "elevator", "structure", "facing", "roomNotes"],
   apply: ["entry", "found", "checked", "foreign", "student", "smoke", "verify", "visitor", "contract", "penalty"],
   all: ["url", "score", "priority", "merit", "verify"],
 } satisfies Record<string, SortKey[]>;
@@ -91,7 +94,15 @@ export const tripText = ({ mode, min, max }: { mode: string; min: number; max: n
 
 const number = new Intl.NumberFormat("ja-JP");
 export const yen = (value: number) => "¥" + number.format(value);
+const guestJa = {
+  可分睡: "別室可", 有希望: "見込みあり", 待实测: "要採寸", 资料不足: "情報不足", 不适合: "不向き",
+  能铺下: "敷ける", 可能铺下: "敷けそう", 待核图: "図面要確認", 会挡路: "通路を塞ぐ", 放不下: "入らない", 无独立区: "別室なし",
+};
+export function guestLabel(value: NonNullable<Rental["guestSleep" | "guestMat"]>, locale: UiLocale) {
+  return locale === "ja" ? guestJa[value] : value;
+}
 export function formatRental(row: Rental, key: SortKey, locale: UiLocale) {
+  if (key === "guestSleep" || key === "guestMat") return row[key] ? guestLabel(row[key], locale) : "—";
   const value = row[key];
   const format = fieldFormat(key);
   if (value === undefined) return "—";

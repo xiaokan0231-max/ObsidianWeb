@@ -4,14 +4,14 @@ import "./styles/housing.css";
 import "./styles/housing-card.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
-  HOUSING_PATH, readRentals, priceRental, filterRentals, compareRentals, defaultFilters, scoreLimits,
+  HOUSING_PATH, readRentals, priceRental, filterRentals, compareRentals, recommendedOrder, guestOptions, defaultFilters, scoreLimits,
   type Rental, type RentalCatalog, type RentalDefaults, type RentalFilter, type RentalSort, type SortKey,
 } from "../lib/housing";
 import { useHousingFavorites } from "./use-housing-favorites";
 import { readNoteDetail } from "./note-detail-resource";
 import { ReadModelFetchError } from "./read-model-resource";
 import { useUiLocale } from "./ui-locale";
-import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, groupLabels, placeName, scoreNames, sections, yen, type RentalView } from "./housing-fields";
+import { allColumns, dayName, details, fieldFormat, fieldLabel, fieldWidth, formatRental, guestLabel, groupLabels, placeName, scoreNames, sections, yen, type RentalView } from "./housing-fields";
 import { Assumptions, RentalComparison, RentalDialog, SourceLink } from "./housing-dialog";
 import { Doll, RentalCard, RentalCover, RentalGallery, SurveyMark, WalkButton } from "./housing-card";
 import { Legend } from "./housing-figures";
@@ -76,8 +76,8 @@ function preferences(catalog: RentalCatalog): Preferences {
 }
 
 const toggle = (list: string[], url: string) => list.includes(url) ? list.filter(id => id !== url) : [...list, url];
-// 再找一轮时，新房源要一打开就在最上面。同一天找到的按推荐分。
-const newest: RentalSort = { key: "found", descending: true };
+type BoardSort = RentalSort | { key: "recommended"; descending: true };
+const recommended: BoardSort = { key: "recommended", descending: true };
 const cardSorts: SortKey[] = ["found", "score", "office", "work", "friend", "longest", "fixed", "upfront", "area"];
 const views: RentalView[] = ["overview", ...details, "all"];
 // 综合页在展开侧栏后也能看到最后的取舍。明细表保留完整列宽。
@@ -99,7 +99,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     const found = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("rentFound");
     return found && catalog.listings.some(row => row.found === found) ? { ...defaultFilters, found } : defaultFilters;
   });
-  const [sort, setSort] = useState(newest);
+  const [sort, setSort] = useState<BoardSort>(recommended);
   const [view, setView] = useState<RentalView>("overview");
   const [dialog, setDialog] = useState<"settings" | "compare" | string | null>(null);
   const [gallery, setGallery] = useState<{ row: Rental; start: number }>();
@@ -121,7 +121,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     scroll.current?.scrollTo({ top: 0 });
   }
   const rows = catalog.listings.map(row => priceRental(row, settings, quotes[row.url]));
-  const filtered = filterRentals(rows, filters, settings.budget, stars).sort((a, b) => compareRentals(a, b, sort));
+  const filtered = filterRentals(rows, filters, settings.budget, stars).sort(sort.key === "recommended" ? recommendedOrder(stars) : (a, b) => compareRentals(a, b, sort));
   const focusRows = (dialog === "compare" ? selected : [dialog]).flatMap(url => rows.filter(r => r.url === url));
   const columns: SortKey[] = view === "all" ? allColumns : sections[view];
   const width = (key: SortKey) => view === "overview" && !ja ? compactWidths[key] ?? fieldWidth(key) : fieldWidth(key);
@@ -135,7 +135,6 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const checks = [
     ["foreign", "passport", ja ? "外国籍可" : "收外籍"],
     ["separate", "tub", ja ? "バス・トイレ別" : "浴厕分离"],
-    ["twoRooms", "rooms", fieldLabel("twoRooms", locale)],
     ["free", "wifi", ja ? "ネット無料" : "免网费"],
     ["noKey", "money", ja ? "礼金なし" : "免礼金"],
   ] as const;
@@ -161,7 +160,7 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const places = (["office", "work", "friend"] as const).filter(key => key !== "office" || catalog.officeLabel);
   const limits = [10, 15, 20, 25, 30, 35, 40, 45];
   const surveyed = rows.filter(row => row.survey).length;
-  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || filters.survey || filters.space || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
+  const narrowed = Boolean(filters.query.trim() || filters.cap !== "off" || filters.found || filters.survey || filters.guestSleep || filters.space || places.some(key => filters[key]) || checks.some(([key]) => filters[key]));
   function reset() {
     setFilters(defaultFilters);
     scroll.current?.scrollTo({ top: 0, left: 0 });
@@ -236,13 +235,14 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
           setView(mode);
           scroll.current?.scrollTo({ left: 0 });
         }}>{groupLabels[mode][ja ? 1 : 0]}</button>)}
-      </div> : <select className="rent-sort" aria-label={ja ? "並び順" : "排序"} value={sort.key} onChange={e => {
-        const key = e.target.value as SortKey;
-        setSort({ key, descending: largestFirst(key) });
+      </div> : <select className="rent-sort" aria-label={ja ? "並び順" : "排序"} title={ja ? "別室での宿泊を優先" : "默认推荐优先考虑分开睡，暂缓排在候选后"} value={sort.key} onChange={e => {
+        const key = e.target.value as BoardSort["key"];
+        setSort(key === "recommended" ? recommended : { key, descending: largestFirst(key) });
         scroll.current?.scrollTo({ top: 0 });
       }}>
         {/* 从表格带过来的排序也要能显示，否则下拉框会停在别的选项上。 */}
-        {(cardSorts.includes(sort.key) ? cardSorts : [sort.key, ...cardSorts]).map(key => <option key={key} value={key}>{sortName(key)}</option>)}
+        <option value="recommended">{ja ? "おすすめ順" : "默认推荐"}</option>
+        {(sort.key === "recommended" || cardSorts.includes(sort.key) ? cardSorts : [sort.key, ...cardSorts]).map(key => <option key={key} value={key}>{sortName(key)}</option>)}
       </select>}
       <button className="rent-setup" onClick={() => setDialog("settings")} title={ja ? "予算、ネット代、仲介手数料などの試算条件" : "预算、网费、中介费等估算条件"}>
         <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" stroke="currentColor" strokeWidth="1.6" fill="none">
@@ -279,9 +279,12 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
         <option value="done">{ja ? "調査済" : "已深查"}（{surveyed} {ja ? "件" : "套"}）</option>
         <option value="none">{ja ? "未調査" : "还没深查"}（{rows.length - surveyed} {ja ? "件" : "套"}）</option>
       </select>
-      {/* 光看名字猜不到标准；不影响推荐分也要说清，免得以为没标的就是差。 */}
-      {checks.map(([key, icon, name]) => <button key={key} className="rent-chip" aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}
-        title={key !== "twoRooms" ? undefined : ja ? "間取り図で確認：扉で仕切れて、どちらにも布団を敷ける。おすすめ度には影響しない" : "看过户型图：两间有门隔开，都铺得下一床被褥。不影响推荐分"}>
+      <select aria-label={label("guestSleep")} data-on={!!filters.guestSleep} value={filters.guestSleep}
+        onChange={e => apply({guestSleep:e.target.value as RentalFilter["guestSleep"]})}>
+        <option value="">{label("guestSleep")}</option>
+        {guestOptions.map(v => <option key={v} value={v}>{v === "可分睡" ? label("twoRooms") : guestLabel(v, locale)}</option>)}
+      </select>
+      {checks.map(([key, icon, name]) => <button key={key} className="rent-chip" aria-pressed={filters[key]} onClick={() => apply({[key]: !filters[key]})}>
         <RentalIcon name={icon} size={16} />{name}</button>)}
       {/* 没有筛选时，总数已经写在「全部」旁边。 */}
       <span className="rent-count" aria-live="polite">{narrowed && <><b>{filtered.length}</b> {ja ? "件" : "套"}</>}</span>

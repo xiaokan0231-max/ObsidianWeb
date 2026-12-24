@@ -78,9 +78,12 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
   const [different, setDifferent] = useState(false);
   const single = rows.length === 1;
   const summary: SortKey[] = ["score", "priority", "merit", "verify", "fixed", "monthly", "average", "office", "work", "friend", "area", "entry", "found", "checked"];
+  const guestFields: SortKey[] = ["guestSleep", "guestMat", "guestNote"];
+  const showField = (field: SortKey) => !different || new Set(rows.map(row => formatRental(row, field, locale))).size > 1;
+  const guestRows = guestFields.filter(field => rows.some(r => r[field]) && showField(field));
   const columnGroups = ["overview" as const, ...details].map(key => ({
-    key, items: (key === "overview" ? summary : sections[key].filter(k => !summary.includes(k)))
-      .filter(field => !different || new Set(rows.map(row => formatRental(row, field, locale))).size > 1),
+    key, items: (key === "overview" ? summary : sections[key].filter(k => !summary.includes(k) && !guestFields.includes(k)))
+      .filter(showField),
   }));
   return <RentalDialog title={single ? rows[0].name : (ja ? "物件比較" : "并排对比") + " · " + rows.length} compact={single} onClose={onClose}
     tools={single ? tools : <label><input type="checkbox" checked={different} onChange={e => setDifferent(e.currentTarget.checked)} />{ja ? "違いのみ" : "只看差异"}</label>}>
@@ -92,6 +95,12 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
             <strong>{String(r.rank).padStart(2, "0")} · {single ? r.station : r.name}</strong>
             <SourceLink row={r} /><a href={r.map} target="_blank" rel="noopener noreferrer">{ja ? "地図" : "地图"} ↗</a>
           </th>)}</tr></thead>
+        {guestRows.length > 0 && <tbody>
+          {guestRows.map(field => <tr key={field}>
+            <th scope="row">{label(field)}</th>
+            {rows.map(row => <td key={row.url}>{formatRental(row, field, locale)}</td>)}
+          </tr>)}
+        </tbody>}
         {rows.some(r => r.review || reviewWarning(r)) && <tbody className="rent-review">
           <tr className="rent-group"><th scope="rowgroup" colSpan={rows.length + 1}>{ja ? "同じ部屋の掲載条件" : "同一房间 · 跨中介核对"}</th></tr>
           <tr><th scope="row">{ja ? "確認事項" : "申请前注意"}</th>

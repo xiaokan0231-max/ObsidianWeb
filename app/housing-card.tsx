@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
-import { dayName, photoName, photoUrl, siteName } from "./housing-fields";
+import { dayName, guestLabel, photoName, photoUrl, siteName } from "./housing-fields";
 import { RentalDialog } from "./housing-dialog";
 import { HomeFigure, Marks, MoneyFigure, ScoreSeal, Terms, TripLanes } from "./housing-figures";
 import { DoorIcon, RentalIcon, SurveyIcon, type RentalIconName } from "./housing-icons";
@@ -181,6 +181,14 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, fresh
       </header>
       <TripLanes row={row} catalog={catalog} />
       <HomeFigure row={row} />
+      {row.guestSleep && row.guestMat && <details className="rent-guest" data-fit={row.guestSleep}>
+        <summary>
+          <span><RentalIcon name="rooms" size={16} />{ja ? "別室で宿泊" : "临时分睡"} <strong>{guestLabel(row.guestSleep, locale)}</strong></span>
+          <span>{ja ? "マット" : "床垫"} 90×190 <strong>{guestLabel(row.guestMat, locale)}</strong></span>
+          <RentalIcon name="chevron" size={14} />
+        </summary>
+        <p>{row.guestNote}</p>
+      </details>}
       <MoneyFigure row={row} budget={budget} />
       <Terms row={row} />
       {warning && <button type="button" className="rent-review-warning" onClick={onDetail} title={warning}>

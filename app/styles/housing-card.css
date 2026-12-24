@@ -177,6 +177,17 @@
 .rent-compass g svg path { opacity: 1; fill: none; }
 .rent-compass g svg path + path { fill: currentColor; }
 
+.rent-guest { border-radius: 6px; background: var(--surface-sunken); color: var(--text-secondary); font-size: .8125rem; }
+.rent-guest summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 7px 8px; list-style: none; cursor: pointer; }
+.rent-guest summary::-webkit-details-marker { display: none; }
+.rent-guest summary span { display: inline-flex; gap: 5px; align-items: center; }
+.rent-guest strong { color: var(--ink); }
+.rent-guest:is([data-fit="有希望"], [data-fit="可分睡"]) { background: color-mix(in srgb, var(--green) 10%, var(--surface-raised-solid)); }
+.rent-guest:is([data-fit="有希望"], [data-fit="可分睡"]) strong { color: var(--green); }
+.rent-guest[open] summary > svg { transform: rotate(180deg); }
+.rent-guest summary:hover { color: var(--ink); }
+.rent-guest p { padding: 0 9px 8px; line-height: 1.55; overflow-wrap: anywhere; }
+
 /* 钱：左边每月，右边签约。 */
 .rent-money { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
 .rent-money svg { display: block; }

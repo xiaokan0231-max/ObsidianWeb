@@ -5,6 +5,9 @@ import { twoLargeZones, preferenceNotes, reviewStatus, screeningReason, validRev
 export const HOUSING_PATH = "80_AI分析/_找房.md";
 
 export type Journey = { mode: string; min: number; max: number };
+// 评估的是主卧以外的落脚处。能塞下床垫但会堵门时，不能当成两间可睡的房。
+export const guestOptions = ["可分睡", "有希望", "待实测", "资料不足", "不适合"] as const;
+const matOptions = ["能铺下", "可能铺下", "待实测", "待核图", "会挡路", "放不下", "无独立区"] as const;
 /** 顺序就是看图时的先后。 */
 export const photoKinds = ["plan", "room", "kitchen", "bath", "storage", "fitting", "balcony", "exterior", "common"] as const;
 /** note 写图上看不出来的事，例如拍的是同楼另一间。 */
@@ -32,6 +35,9 @@ export type Listing = {
   scoreNotes?: { text: string; points: number }[];
   /** 家人来住时能分开睡的两个空间各多大。看过户型图才填：同样写 1DK，餐厨有的铺得下一床，有的只是过道。 */
   twoRooms?: string;
+  guestSleep?: typeof guestOptions[number];
+  guestMat?: typeof matOptions[number];
+  guestNote?: string;
   survey?: RentalSurvey;
   review?: RentalReview;
   /** 哪天搭好了能走进去看的房间。数据在 `_找房3D/编号/model.json`，点开才读，由 scripts/housing-space.mjs 写入。 */
@@ -49,6 +55,16 @@ export type RentalCatalog = {
   officeIcon?: string; workIcon?: string; friendIcon?: string;
   defaults: RentalDefaults; listings: Listing[];
 };
+
+function validGuest(row: Listing) {
+  const { guestSleep, guestMat, guestNote } = row;
+  if (guestSleep === undefined && guestMat === undefined && guestNote === undefined) return true;
+  if (!guestSleep || !guestOptions.includes(guestSleep) || !guestMat || !matOptions.includes(guestMat)
+    || typeof guestNote !== "string" || !guestNote.trim()) return false;
+  if (guestSleep === "可分睡") return !!row.twoRooms && guestMat === "能铺下";
+  if (row.twoRooms) return false;
+  return guestSleep !== "有希望" || guestMat === "可能铺下" || guestMat === "能铺下";
+}
 
 function amount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -137,6 +153,7 @@ export function readRentals(markdown: string): RentalCatalog {
       || row.checked !== undefined && typeof row.checked !== "string"
       || row.photos !== undefined && !(Array.isArray(row.photos) && row.photos.every(photo))
       || row.twoRooms !== undefined && (typeof row.twoRooms !== "string" || !row.twoRooms)
+      || !validGuest(row)
       || row.survey !== undefined && !survey(row.survey)
       || row.review !== undefined && !validReview(row.review, validDay, validLink)
       || row.space !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(row.space)
@@ -224,7 +241,11 @@ export function compareRentals(a: Rental, b: Rental, { key, descending }: Rental
   if (a[key] === undefined || b[key] === undefined) {
     return Number(a[key] === undefined) - Number(b[key] === undefined) || a.rank - b.rank;
   }
-  if (key === "work" || key === "friend" || key === "office") {
+  if (key === "guestSleep") {
+    delta = guestOptions.indexOf(a.guestSleep!) - guestOptions.indexOf(b.guestSleep!);
+  } else if (key === "guestMat") {
+    delta = matOptions.indexOf(a.guestMat!) - matOptions.indexOf(b.guestMat!);
+  } else if (key === "work" || key === "friend" || key === "office") {
     // 出行方式只用于展示，先按时间上限，再按下限比较。
     const x = a[key]!, y = b[key]!;
     delta = x.max - y.max || x.min - y.min;
@@ -237,6 +258,18 @@ export function compareRentals(a: Rental, b: Rental, { key, descending }: Rental
   return (descending ? -delta : delta) || key === "found" && b.score - a.score || a.rank - b.rank;
 }
 
+// 分睡只改变默认次序，缺图不加分。手动排序及总分不因临时铺床的推测改变。
+function guestPriority(row: Listing) {
+  return row.twoRooms ? 0 : row.guestSleep === "有希望" ? 1 : row.guestSleep === "待实测" ? 2 : 3;
+}
+
+export function recommendedOrder(stars: readonly string[]) {
+  const saved = new Set(stars);
+  const group = (row: Rental) => row.priority === "已申请" ? 0 : saved.has(row.url) ? 1 : 2;
+  return (a: Rental, b: Rental) => Number(a.status === "hold") - Number(b.status === "hold")
+    || group(a) - group(b) || guestPriority(a) - guestPriority(b) || b.score - a.score || b.scoring.home - a.scoring.home || a.rank - b.rank;
+}
+
 const travelModes: Record<string, string> = { 电车: "transit", 步行: "walking", 骑车: "bicycling" };
 /** 谷歌地图路线：从这套房到三处之一，方式与页面上写的一致。 */
 export function routeLink(row: Listing, key: "office" | "work" | "friend", catalog: RentalCatalog) {
@@ -247,6 +280,7 @@ export function routeLink(row: Listing, key: "office" | "work" | "friend", catal
 }
 
 export type RentalFilter = {
+  guestSleep: "" | NonNullable<Listing["guestSleep"]>;
   query: string; group: "all" | "candidate" | "hold" | "favorite"; cap: "fixed" | "monthly" | "off";
   found: string; office: number; work: number; friend: number; foreign: boolean; separate: boolean; twoRooms: boolean; free: boolean; noKey: boolean;
   /** 搭过房间、能进去走的。 */
@@ -256,6 +290,7 @@ export type RentalFilter = {
 };
 export const defaultFilters: RentalFilter = {
   query: "", group: "all", cap: "off", found: "", office: 0, work: 0, friend: 0,
+  guestSleep: "",
   foreign: false, separate: false, twoRooms: false, free: false, noKey: false, space: false, survey: "",
 };
 export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, stars: string[]) {
@@ -269,12 +304,14 @@ export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, s
     if (f.work && row.work.max > f.work || f.friend && row.friend.max > f.friend) return false;
     if (f.separate && (!row.bath.includes("分离") || row.bath.includes("待核"))) return false;
     if (f.twoRooms && !row.twoRooms || f.space && !row.space) return false;
+    if (f.guestSleep && (row.twoRooms ? "可分睡" : row.guestSleep) !== f.guestSleep) return false;
     if (f.survey && (f.survey === "done") !== Boolean(row.survey)) return false;
     if (f.foreign && (foreignPolicy(row.foreign) !== "open" || /可谈|相談|商量|押金要/.test(row.foreign)
       || row.review?.sources.some(s => s.foreign === "consult" || s.foreign === "conditional"))) return false;
     if (f.free && !row.included || f.noKey && row.keyMoney > 0) return false;
     // 卡片上看得到的字都能搜。网址里有长串数字，短词会误中，只有像房源编号那么长时才去比。
     const search = ["#" + row.rank, row.name, row.address, row.station, row.layout, row.structure, row.bath, row.foreign, row.entry, row.merit, row.verify, row.twoRooms ?? "",
+      row.guestSleep && "临时分睡 单人床垫 90×190", row.guestSleep, row.guestMat, row.guestNote,
       row.found, reviewWarning(row), ...(row.review?.sources ?? []).flatMap(s => [s.label, s.text]),
       row.space ? "可进屋走走 可进去走走 可以3D看房 3D模型 3D建模 室内を歩く 室内を歩ける 3D内見" : "",
       row.survey ? "已深查 已深入调查 深度调查 深度调研 深度搜索 調査済み" : "",
