@@ -5,6 +5,7 @@ import { useUiLocale } from "./ui-locale";
 import { dayName, details, formatRental, groupLabels, sections, siteName, yen } from "./housing-fields";
 import { reviewWarning, roadSummary } from "../lib/housing-review";
 import { RentalScoreParts, RouteLink } from "./housing-score";
+import { RentalReport } from "./housing-report";
 import type { Rental, RentalCatalog, RentalDefaults, SortKey } from "../lib/housing";
 
 export function SourceLink({ row }: { row: Rental }) {
@@ -68,6 +69,24 @@ export function Assumptions({ catalog, settings, onSave, onClose }: {
   </RentalDialog>;
 }
 
+function InternetQuote({ row, quote, onQuote }: {
+  row: Rental; quote?: number; onQuote: (url: string, amount?: number) => void;
+}) {
+  const ja = useUiLocale().locale === "ja";
+  return <>
+    <form className="rent-quote" onSubmit={event => {
+      event.preventDefault();
+      const value = String(new FormData(event.currentTarget).get("net") ?? "");
+      onQuote(row.url, value === "" ? undefined : Number(value));
+    }}>
+      <input type="number" name="net" min="0" max="999999" aria-label={row.name + (ja ? "ネット料金" : "月网费")}
+        placeholder={yen(row.internet)} defaultValue={quote ?? ""} />
+      <button type="submit">{ja ? "反映" : "应用"}</button>
+    </form>
+    <small>{ja ? "空欄で既定値、0で無料" : "留空恢复估算，免费填 0"}</small>
+  </>;
+}
+
 export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, label, cover, tools }: {
   rows: Rental[]; catalog: RentalCatalog; onClose: () => void; quotes: Record<string, number>; onQuote: (url: string, amount?: number) => void;
   label: (key: SortKey) => string; cover: (row: Rental) => ReactNode;
@@ -78,6 +97,14 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
   const ja = locale === "ja";
   const [different, setDifferent] = useState(false);
   const single = rows.length === 1;
+  const row = rows[0];
+  if (single && row.survey) {
+    return <RentalDialog title={String(row.rank).padStart(2, "0") + " · " + row.name} onClose={onClose}
+      tools={<><SourceLink row={row} /><a href={row.map} target="_blank" rel="noopener noreferrer">{ja ? "地図" : "地图"} ↗</a>{tools}</>}>
+      <RentalReport key={row.url} row={row} survey={row.survey} catalog={catalog} label={label} cover={cover(row)}
+        quote={<InternetQuote row={row} quote={quotes[row.url]} onQuote={onQuote} />} />
+    </RentalDialog>;
+  }
   const summary: SortKey[] = ["score", "priority", "merit", "verify", "fixed", "monthly", "average", "office", "work", "friend", "area", "entry", "found", "checked"];
   const guestFields: SortKey[] = ["guestSleep", "guestMat", "guestNote"];
   const showField = (field: SortKey) => !different || new Set(rows.map(row => formatRental(row, field, locale))).size > 1;
@@ -150,16 +177,7 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
         <tbody>
           <tr className="rent-group"><th colSpan={rows.length + 1}>{ja ? "回線料金と出典" : "网费报价与原始链接"}</th></tr>
           <tr><th scope="row">{ja ? "回線の実額" : "单套月网费"}</th>{rows.map(r => <td key={r.url}>
-            <form className="rent-quote" onSubmit={event => {
-              event.preventDefault();
-              const value = String(new FormData(event.currentTarget).get("net") ?? "");
-              onQuote(r.url, value === "" ? undefined : Number(value));
-            }}>
-              <input type="number" name="net" min="0" max="999999" aria-label={r.name + (ja ? "ネット料金" : "月网费")}
-                placeholder={yen(r.internet)} defaultValue={quotes[r.url] ?? ""} />
-              <button type="submit">{ja ? "反映" : "应用"}</button>
-            </form>
-            <small>{ja ? "空欄で既定値、0で無料" : "留空恢复估算，免费填 0"}</small>
+            <InternetQuote row={r} quote={quotes[r.url]} onQuote={onQuote} />
           </td>)}</tr>
           <tr><th scope="row">{ja ? "物件 URL" : "房源网址"}</th>{rows.map(r =>
             <td key={r.url}><a className="rent-url" href={r.url} target="_blank" rel="noopener noreferrer">{r.url}</a></td>)}</tr>
