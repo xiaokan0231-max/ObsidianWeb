@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
 import { dayName, details, formatRental, groupLabels, sections, siteName, yen } from "./housing-fields";
-import { reviewWarning } from "../lib/housing-review";
+import { reviewWarning, roadSummary } from "../lib/housing-review";
 import { RentalScoreParts, RouteLink } from "./housing-score";
 import type { Rental, RentalCatalog, RentalDefaults, SortKey } from "../lib/housing";
 
@@ -97,6 +97,8 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
           <tr><th scope="row">{ja ? "確認事項" : "申请前注意"}</th>
             {rows.map(r => <td key={r.url}>{r.review && <time dateTime={r.review.on}>{dayName(r.review.on, locale)} · </time>}
               {reviewWarning(r, ja) ?? (ja ? "審査結果は未確定" : "仍以管理方实际受理为准")}</td>)}</tr>
+          <tr><th scope="row">{ja ? "道路と交通量" : "临街与车流"}</th>
+            {rows.map(r => <td key={r.url}><strong>{roadSummary(r, ja)}</strong><div>{r.road}</div></td>)}</tr>
           <tr><th scope="row">{ja ? "掲載元別" : "逐条依据"}</th>
             {rows.map(r => <td key={r.url}>{r.review ? <ul className="rent-findings">
               {r.review.sources.map((s, i) => <li key={i}>

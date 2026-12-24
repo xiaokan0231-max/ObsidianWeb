@@ -4,6 +4,8 @@ import type { Listing } from "./housing.ts";
 export type RentalReview = {
   on: string;
   frontage: "direct" | "side" | "unknown";
+  /** 窗向与车流分别取证。普通街道不代表没有夜间人声。 */
+  traffic?: "heavy" | "local" | "unknown";
   seismic?: "old" | "new" | "unknown";
   alert?: string;
   sources: {
@@ -16,6 +18,7 @@ export type RentalReview = {
 export function validReview(r: RentalReview, day: (s: string) => boolean, link: (s: string) => boolean) {
   const written = (s: string) => typeof s === "string" && !!s.trim();
   return r && written(r.on) && day(r.on) && ["direct", "side", "unknown"].includes(r.frontage)
+    && (r.traffic === undefined || ["heavy", "local", "unknown"].includes(r.traffic))
     && (r.seismic === undefined || ["old", "new", "unknown"].includes(r.seismic))
     && (r.alert === undefined || written(r.alert)) && Array.isArray(r.sources) && r.sources.length > 0
     && r.sources.every(s => s && written(s.label) && written(s.text)
@@ -35,6 +38,29 @@ export function queued(row: Listing) {
   return /(?:^|[,，。、;； ·]|\d{4}-\d{2}-\d{2})(?:已有申请|已有(?:[1-9]\d*|一|多)?人?申请|有人先申请|申込(?:み)?(?:あり|有)|WEB申込[1-9]\d*件)(?![？?])/.test(status);
 }
 
+/** 旧记录只采信明确写出的繁忙干道暴露。路名带「通り」、路口或两车道都不能证明车流大。 */
+function facesBusyRoad(row: Listing) {
+  const r = row.review;
+  if (r?.traffic !== undefined) return r.frontage === "direct" && r.traffic === "heavy";
+  if (r?.frontage === "side") return false;
+  const road = (row.road ?? "").normalize("NFKC").replace(/\s/g, "");
+  if (/未确认|待核|是否|不直接|不临|不正对|背街|背路|隔着|车流(?:量)?(?:小|不大|少)|[?？]/.test(road)) return false;
+  const busy = /主干道|主幹道|环七|環七|環状七号|甲州街道|靖国通|首都高|车流(?:量)?(?:很大|大|密集|繁忙)|交通量が多/;
+  const direct = /^(?:(?:窗户?|主窗|卧室|阳台|窗和阳台)?(?:正对|直面|紧贴|直接临|紧邻|临(?!近))|在(?:环七|環七|甲州街道)边上)/;
+  if ((r?.frontage === "direct" || /^(完全|直接)临街/.test(road)) && /车流(?:量)?(?:很大|大|密集|繁忙)/.test(road)) return true;
+  return road.split(/[,。;]/).some(part => direct.test(part) && busy.test(part));
+}
+
+export function roadSummary(row: Listing, ja = false) {
+  const r = row.review;
+  if (!r) return "—";
+  const direction = ja ? { direct: "道路に面する", side: "道路から奥・裏側", unknown: "窓の向き未確認" }
+    : { direct: "直接临街", side: "侧面、背街或有遮挡", unknown: "窗向待核" };
+  const flow = ja ? { heavy: "交通量の多い幹線", local: "生活道路・商店街", unknown: "交通量未確認" }
+    : { heavy: "繁忙干道", local: "普通街道或小路", unknown: "车流待核" };
+  return direction[r.frontage] + " · " + flow[r.traffic ?? "unknown"];
+}
+
 export function screeningReason(row: Listing) {
   const review = row.review;
   if (review?.sources.some(s => s.foreign === "refused")) return "外籍不受理";
@@ -43,9 +69,7 @@ export function screeningReason(row: Listing) {
   if (/^(?:0?1|一)(?:[Ff楼階层])?(?:$|[/／(・、]|[-~〜至或])/.test(floor)) return "一楼";
   // 竣工年只能排除明显早于制度切换的房子，不能据此声称已经验证了新耐震。
   if (review?.seismic === "old" || (row.year > 0 && row.year < 1981)) return "旧耐震";
-  const road = (row.road ?? "").normalize("NFKC").replace(/\s/g, "");
-  if (review?.frontage === "direct" || (review?.frontage !== "side" && !/未确认|待核|是否|不直接|不临|不正对|背街|背路|[?？]/.test(road)
-    && /^(?:完全临街|直接临街|临街$|(?:窗户?|主窗|卧室|阳台|窗和阳台)?(?:正对|直面|紧贴|直接临)(?:[^，。]{0,15}(?:通り|街道|大路|干道|车道|环七))|在环七边上)/.test(road))) return "直接临街";
+  if (facesBusyRoad(row)) return "直接临繁忙干道";
 }
 
 /** 没有申请数时留在暂缓区，避免把「募集中」读成无人排队。 */
@@ -75,5 +99,6 @@ export function reviewWarning(row: Listing, ja = false) {
   if (row.year === 1981 && r?.seismic !== "new") return ja ? "建築確認日を要確認" : "1981 年建成，待核建筑确认日";
   if (!r) return;
   if (!r.sources.some(x => x.queue === "clear")) return ja ? "申込状況は未確認" : "申请排位待确认";
+  if (r.frontage === "direct" && r.traffic !== "local") return ja ? "交通量と夜間の騒音を確認" : "临街，核高峰和夜间车流";
   if (r.frontage === "unknown") return ja ? "窓の向きは要確認" : "主窗是否临街待确认";
 }
