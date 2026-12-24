@@ -1,8 +1,8 @@
 /* 申请记录与收藏平行，反馈结果不改变房子本身的分数。 */
 .rent-application-filter { position: relative; flex: none; }
 .rent-application-filter .rent-application-trigger {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 10px;
-  border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-raised-solid);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 9px;
+  border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface-raised-solid);
   font-weight: 550; color: var(--ink);
 }
 .rent-application-trigger > svg:first-child { color: var(--text-secondary); }
@@ -48,17 +48,9 @@
 .rent-compare .rent-application { margin: 7px 0 0; }
 .rent-outside { color: var(--muted); font-weight: 500; font-size: .75rem; margin-left: 5px; white-space: nowrap; }
 
-/* 使用封面右上角，与左侧日期、调查标识错开。原始招租提示仍可单独查看。 */
-.rent-card .rent-show button.rent-application {
-  position: absolute; top: 8px; right: 8px; z-index: 3; min-height: 27px; padding-inline: 7px;
-  border-color: #ffffffb3; box-shadow: 0 1px 5px #0003; color: #fff; background: #24609a;
-}
-.rent-card .rent-show .rent-application[data-state="none"] { color: #253740; background: #fffffff2; border-color: #17252c33; font-weight: 550; }
-.rent-card .rent-show .rent-application[data-state="approved"] { background: #14633e; }
-.rent-card .rent-show .rent-application:is([data-state="taken"], [data-state="rented"], [data-state="rejected"], [data-state="foreign"]) { background: #ab3228; }
-.rent-card .rent-show .rent-application:enabled:hover { outline: 2px solid #fff; box-shadow: 0 2px 7px #0006; }
-.rent-show:has(.rent-application) .rent-plate { top: 42px; right: 8px; font-size: .75rem; }
-.rent-show:has(.rent-application) .rent-survey-logo { left: min(calc(var(--seam) + 10px), calc(100% - 193px)); }
+/* 卡片、表格和详情使用同一套状态色，卡片单独对齐到右边。 */
+.rent-card-status button.rent-application { margin-left: auto; padding: 3px 6px; font-size: .75rem; }
+.rent-card-status .rent-application[data-state="none"] { background: transparent; font-weight: 550; }
 
 .rent-board .rent-dialog:has(.rent-application-form) { width: min(476px, 90vw); }
 .rent-application-form { padding: 17px 20px 16px; overflow: auto; font-size: .875rem; }

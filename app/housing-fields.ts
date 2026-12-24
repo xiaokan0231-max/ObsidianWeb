@@ -134,7 +134,12 @@ export function formatRental(row: Rental, key: SortKey, locale: UiLocale) {
   if (format === "yen" && typeof value === "number") return yen(value);
   if (format === "area") return value + " ㎡";
   if (format === "minutes") return value + " 分";
-  if (format === "months") return value + (locale === "ja" ? " か月" : " 个月");
+  if (format === "months" && typeof value === "number") {
+    // 固定金额除以月租可能是循环小数，近似值只用于展示，不回填费用计算。
+    const rounded = Math.round(value * 100) / 100;
+    const prefix = rounded === value ? "" : locale === "ja" ? "約" : "约";
+    return prefix + rounded + (locale === "ja" ? " か月" : " 个月");
+  }
   if (key === "floor" && typeof value === "number") return value + (locale === "ja" ? " 階" : " 楼");
   return String(value);
 }

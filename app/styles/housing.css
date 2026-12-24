@@ -28,36 +28,47 @@
 .rent-board .rent-primary:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--muted); opacity: 1; }
 .rent-board .rent-primary:enabled:hover { filter: brightness(1.12); }
 .rent-setup:hover, .rent-dialog button:not(.rent-primary, .rent-walk):hover, .rent-status button:hover, .rent-empty button:hover { background: var(--rent-tint, var(--surface-sunken)); }
-/* 顶部两行高度一致：每个控件 32px，窄了才换行。 */
-.rent-bar, .rent-filters { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: .84375rem; }
+/* 导航和筛选分两排，窄了才换行。 */
+.rent-bar, .rent-filters { flex: none; flex-wrap: wrap; gap: 7px; margin-bottom: 7px; font-size: .84375rem; }
 .rent-bar > *, .rent-filters > * { flex: none; }
 .rent-bar button, .rent-filters button { white-space: nowrap; }
-.rent-segment, .rent-tabs { gap: 0; height: 32px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
-.rent-segment button, .rent-tabs button { height: 100%; padding: 0 10px; color: var(--text-secondary); }
-.rent-segment button:hover, .rent-tabs button:hover { color: var(--green); }
-.rent-segment button[aria-pressed="true"] { color: var(--green); font-weight: 620; background: var(--rent-tint); }
-.rent-tabs button[aria-pressed="true"] { color: var(--on-fill); font-weight: 620; background: var(--green); }
+.rent-segment, .rent-tabs { gap: 0; height: 34px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); }
+.rent-segment button, .rent-tabs button { height: 100%; padding: 0 10px; color: var(--text-secondary); font-weight: 550; }
+.rent-segment button:hover, .rent-tabs button:hover, .rent-board .rent-setup:hover { background: var(--rent-tint); color: var(--green); }
+.rent-segment button[aria-pressed="true"] { color: var(--on-fill); background: var(--green); font-weight: 650; }
+.rent-tabs button[aria-pressed="true"] { color: var(--on-fill); font-weight: 650; background: var(--green); }
 .rent-tabs button span { margin-left: 2px; font-size: .78rem; opacity: .85; }
-.rent-search { gap: 7px; height: 32px; padding: 0 10px; color: var(--muted); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
+.rent-search { gap: 7px; height: 34px; padding: 0 10px; color: var(--muted); background: var(--surface-raised-solid); border: 1px solid var(--line-strong); border-radius: 7px; }
 .rent-bar > .rent-search { flex: 1 1 120px; }
 .rent-search:focus-within { border-color: var(--green); }
 .rent-search input[type="search"] { outline: none; border: none; background: none; width: 100%; min-width: 0; color: var(--ink); }
 .rent-search input::placeholder { color: var(--muted); }
-.rent-setup { gap: 6px; height: 32px; padding: 0 10px; border-radius: 7px; }
-.rent-board .rent-setup, .rent-board .rent-chip { border: 1px solid var(--line); color: var(--text-secondary); background: var(--surface); }
+.rent-setup { gap: 6px; height: 34px; padding: 0 10px; border-radius: 7px; }
+.rent-board .rent-setup, .rent-board .rent-chip { border: 1px solid var(--line-strong); color: var(--text-secondary); background: var(--surface); }
 .rent-picked { gap: 2px; }
-.rent-picked .rent-primary { height: 32px; padding: 0 12px; border-radius: 7px; }
-.rent-picked button + button { width: 26px; height: 32px; font-size: 1.1rem; color: var(--muted); }
-.rent-filters { gap: 5px; margin-bottom: 10px; }
-.rent-filters select, .rent-sort { height: 32px; padding: 0 6px; font-size: .84375rem; color: var(--text-secondary); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
+.rent-picked .rent-primary { height: 34px; padding: 0 12px; border-radius: 7px; }
+.rent-picked button + button { width: 26px; height: 34px; font-size: 1.1rem; color: var(--muted); }
+.rent-filters { gap: 6px; margin-bottom: 8px; }
+.rent-sort { height: 34px; }
+.rent-filters select { height: 30px; }
+.rent-filters select, .rent-sort { padding: 0 6px; font-size: .84375rem; color: var(--text-secondary); background: var(--surface-raised-solid); border: 1px solid var(--line); border-radius: 7px; }
 /* 没选时框里只有两三个字，按最长的选项留宽会把整排挤成两行。 */
 .rent-filters select { max-width: 170px; field-sizing: content; }
 /* 正在起作用的条件要一眼看得出来。 */
-.rent-filters select[data-on="true"], .rent-board .rent-chip[aria-pressed="true"] { color: var(--green); font-weight: 600; border-color: color-mix(in oklab, var(--green) 55%, var(--line)); background: var(--rent-tint); }
-.rent-chip { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px 0 7px; border-radius: 16px; }
+.rent-filters select[data-on="true"], .rent-board .rent-chip[aria-pressed="true"] { color: var(--success); background: var(--success-wash); border-color: var(--success-line); font-weight: 620; }
+.rent-chip { display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 7px; border-radius: 6px; }
+.rent-filters .rent-chip { border-color: transparent; background: none; }
+.rent-filters .rent-chip > svg { display: none; }
+.rent-filters .rent-chip::before {
+  content: ""; width: 22px; height: 13px; border-radius: 7px;
+  background: radial-gradient(circle at 6.5px center, var(--highlight) 4.3px, transparent 5px) color-mix(in srgb, var(--muted) 58%, transparent);
+}
+.rent-filters .rent-chip[aria-pressed="true"]::before {
+  background: radial-gradient(circle at 15.5px center, var(--highlight) 4.3px, transparent 5px) var(--green);
+}
 .rent-board .rent-chip:hover { color: var(--green); }
 .rent-count { margin-left: auto; color: var(--text-secondary); }
-.rent-count b { font-size: 1rem; color: var(--ink); }
+.rent-count b { font-size: 1rem; color: var(--success); }
 .rent-dialog header label { white-space: nowrap; gap: 6px; }
 .rent-board .rent-reset { color: var(--green); font-weight: 550; background: transparent; padding: 4px; border: 0; }
 .rent-reset:hover, .rent-table a:hover, .rent-dialog a:hover, .rent-table .rent-walk:hover, .rent-detail:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -152,9 +163,6 @@
 .rent-gallery[data-many="true"] { flex-direction: row; }
 .rent-gallery[data-many="true"] figure { flex: 1; min-width: 0; height: min(78dvh, 860px); }
 .rent-gallery[data-many="true"] nav { flex: none; flex-direction: column; flex-wrap: nowrap; width: 302px; height: min(78dvh, 860px); overflow-y: auto; border-top: 0; border-left: 1px solid var(--line); }
-.rent-card .rent-review-warning { display: flex; gap: 6px; align-items: center; width: 100%; padding: 6px 9px; color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); border: 0; border-radius: 6px; text-align: left; cursor: pointer; font-size: .8125rem; line-height: 1.45; }
-.rent-review-warning span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.rent-review-warning:hover b { text-decoration: underline; }
 .rent-review td { white-space: normal; overflow-wrap: anywhere; }
 .rent-review .rent-findings a { white-space: normal; font-weight: 650; }
 .rent-review .rent-findings li { border-color: var(--line); }
@@ -164,7 +172,7 @@
 .rent-findings a { font-size: .8125rem; white-space: nowrap; }
 .rent-compare .rent-cover { height: 150px; margin-bottom: 9px; border-radius: 6px; overflow: hidden; }
 
-.rent-foot { justify-content: space-between; padding: 10px 46px 0 0; font-size: .78rem; color: var(--muted); }
+.rent-foot { justify-content: space-between; padding: 8px 46px 0 0; font-size: .78rem; color: var(--muted); }
 /* 把交流入口收在页脚，避免挡住最后一套的详情。 */
 body:has(.rent-board) .feedback-floating { bottom: 7px; right: 14px; }
 body:has(.rent-board) .feedback-floating .feedback-entry { width: 32px; height: 32px; min-height: 32px; padding: 5px; border-radius: 50%; }

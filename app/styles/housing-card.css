@@ -1,152 +1,180 @@
-/* 房源卡片：像贴在橱窗里的传单，图形说话，字只留关键的几个。
-   贴纸、牌子和电车是印刷品，颜色固定；底色和文字跟主题走。最亮的黄只给「进屋走走」。 */
+/* 卡片靠网格对齐，颜色沿用工作区。亮黄保留给漫游和户型示意。 */
 .rent-board {
-  --pop: #ffd42e; --pop-edge: #c98a00; --pop-ink: #221500;
+  --pop: #ffda55; --pop-ink: #291f04;
   --lit: #ffe08a; --tile: #cfe3dc; --wall: #a9b5ac; --rest: #34473e; --beam: #ffe08a2b;
-  --near: #56bb88; --fair: #8b9fb2; --far: #eba53a; --coin: #e0a92f; --bill: #d3c797; --bill-fill: #57533a;
-  --torn: polygon(0 0, 3px 17%, 0 34%, 3px 50%, 0 67%, 3px 84%, 0 100%, 100% 100%, calc(100% - 3px) 84%, 100% 67%, calc(100% - 3px) 50%, 100% 34%, calc(100% - 3px) 17%, 100% 0);
+  --near: #66ca9b; --fair: #91b4d0; --far: #e6b269; --coin: #e0b554; --bill: #d3c797; --bill-fill: #57533a;
 }
 :root[data-theme="light"] .rent-board {
   --lit: #ffe9a3; --tile: #dcebe6; --wall: #4c4636; --rest: #ddd7c8; --beam: #ffd42e47;
-  --near: #2b9765; --fair: #6f869b; --far: #dd8420; --coin: #b27d10; --bill: #6b6449; --bill-fill: #e6dab0;
+  --near: #2b9765; --fair: #6f869b; --far: #c97720; --coin: #b27d10; --bill: #6b6449; --bill-fill: #e6dab0;
 }
 
-/* 进屋走走：一块会反光的黄牌子。顶上那个是筛选，卡片上那个走进这一套，表格和详情里是小的。 */
-.rent-board :is(.rent-walk, .rent-walk-all) { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--pop-ink); background: var(--pop); font-weight: 800; white-space: nowrap; }
-.rent-walk > span { position: relative; display: flex; align-items: center; gap: 6px; }
-.rent-board .rent-walk { height: 30px; padding: 0 12px 0 9px; border-radius: 6px; box-shadow: inset 0 -3px 0 var(--pop-edge); font-size: .875rem; }
+/* 卡片上只留进屋按钮，顶部筛选有足够的空间放模型小图。 */
+.rent-board :is(.rent-walk, .rent-walk-all) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap;
+  color: var(--pop-ink); background: var(--pop); font-weight: 700; box-shadow: inset 0 0 0 1px #6a430029;
+}
+.rent-board .rent-walk { height: 29px; padding: 0 10px; border-radius: 6px; font-size: .875rem; }
 .rent-table .rent-walk { height: 26px; margin: 4px 0 1px; }
-.rent-board :is(.rent-walk, .rent-walk-all):hover { background: #ffe06a; }
+.rent-board :is(.rent-walk, .rent-walk-all):hover { background: #ffe58a; }
 .rent-door { flex: none; }
-.rent-board .rent-walk-all { height: 42px; margin: -5px 0; padding: 0 74px 3px 11px; border-radius: 9px; box-shadow: inset 0 -4px 0 var(--pop-edge), 0 2px 7px #0004; font-size: 1.1875rem; }
-.rent-walk-all b { min-width: 23px; padding: 0 6px; border-radius: 12px; font-size: .9375rem; line-height: 23px; text-align: center; color: #fff; background: #d8301c; }
-.rent-walk-all .rent-doll { position: absolute; right: 3px; bottom: 3px; width: 68px; height: 45px; }
-/* 小图还没拍时，不给它留空位。 */
-.rent-board .rent-walk-all:not(:has(.rent-doll)) { padding-right: 13px; }
-.rent-board .rent-walk-all[aria-pressed="true"] { color: var(--pop); background: var(--pop-ink); box-shadow: inset 0 0 0 2.5px var(--pop); }
-/* 反光只扫过牌子表面，不扫到探出来的小房间。只挪位置不重画，页面一直开着也不费电。 */
-.rent-glint { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
-.rent-glint::after { content: ""; position: absolute; inset: 0 auto 0 -60%; width: 55%; background: linear-gradient(105deg, #0000 28%, #fffb 43% 57%, #0000 72%); animation: rent-glint 5s ease-in-out infinite; }
-@keyframes rent-glint { 0%, 62% { transform: none; } 92%, 100% { transform: translateX(310%); } }
-.rent-board button > .rent-doll { object-fit: contain; object-position: 100% 100%; filter: drop-shadow(1px 0 #fff) drop-shadow(-1px 0 #fff) drop-shadow(0 1px #fff) drop-shadow(0 -1px #fff) drop-shadow(0 4px 4px #0006); }
+.rent-board .rent-walk-all { position: relative; height: 34px; padding: 0 47px 0 10px; border-radius: 7px; font-size: .875rem; }
+.rent-walk-all b { min-width: 21px; padding: 0 4px; border-radius: 5px; font-size: .8125rem; line-height: 20px; color: inherit; background: #6a43001a; }
+.rent-walk-all .rent-doll { position: absolute; right: 5px; bottom: 3px; width: 39px; height: 28px; object-fit: contain; filter: drop-shadow(0 1px 2px #0004); }
+.rent-board .rent-walk-all:not(:has(.rent-doll)) { padding-right: 10px; }
+.rent-board .rent-walk-all[aria-pressed="true"] { color: var(--pop); background: var(--pop-ink); box-shadow: inset 0 0 0 2px var(--pop); }
 
-.rent-list-scroll[data-layout="cards"] { border: 0; border-radius: 0; background: none; margin-left: -2px; padding: 0 11px 14px 2px; }
-.rent-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: 30px 18px; padding-top: 15px; }
-.rent-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised-solid); }
-.rent-card[data-selected="true"] { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+.rent-list-scroll[data-layout="cards"] { border: 0; border-radius: 0; background: none; padding: 2px 6px 12px 2px; margin-left: -2px; scrollbar-width: thin; }
+.rent-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 356px), 1fr)); gap: 12px; }
+.rent-card {
+  container: rental / inline-size; display: flex; flex-direction: column; min-width: 0; padding: 0 9px 8px;
+  border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface-raised-solid);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--shade) 5%, transparent);
+}
+.rent-card:hover { border-color: color-mix(in srgb, var(--green) 52%, var(--line-strong)); }
+.rent-card[data-selected="true"] { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
 .rent-card p { margin: 0; }
 .rent-card button { padding: 0; }
 .rent-card a { color: inherit; }
 
-/* 封面。--seam 是户型图和照片的接缝，「已深查」的牌子也挂在这条线上。 */
-.rent-show { --seam: clamp(34%, calc(var(--ratio, .84) * 220px + 18px), 56%); position: relative; display: grid; grid-template-columns: var(--seam) minmax(0, 1fr); gap: 4px; height: 246px; }
-/* 能走进去看的，亮眼的那块要够大，户型图让一点。 */
-.rent-show:has(.rent-walk) { --seam: clamp(34%, calc(var(--ratio, .84) * 200px + 18px), 48%); }
-.rent-show[data-shape="none"] { --seam: 12px; grid-template-columns: minmax(0, 1fr); }
-.rent-show[data-shape="band"] { --seam: 122px; grid-template: 98px minmax(0, 1fr) / minmax(0, 1fr); }
-.rent-show[data-shape="band"]:has(.rent-walk) { --seam: 57%; grid-template-rows: 124px minmax(0, 1fr); }
-.rent-show button { position: relative; min-width: 0; min-height: 0; cursor: zoom-in; }
-.rent-show button > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* 户型图多是白底黑线，深色皮肤下也垫白，线条才看得清。上面留出胶带的位置。 */
-.rent-card .rent-plan { padding: 17px 8px 8px; border-radius: 9px 0 0; background: #fff; }
-.rent-show button.rent-plan > img { object-fit: contain; }
-/* 右边留空，分数贴压不到图。 */
-.rent-show[data-shape="band"] .rent-plan { order: 1; padding: 8px 48px 8px 14px; border-radius: 0; }
-.rent-shots { display: grid; grid-template: minmax(0, 1fr) 62px / repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; min-height: 0; }
-.rent-shots > :first-child { grid-column: 1 / -1; }
-.rent-shots > :first-child, .rent-shots > :first-child > img { border-top-right-radius: 9px; }
-.rent-show[data-shape="none"] .rent-shots > :first-child, .rent-show[data-shape="none"] .rent-shots > :first-child > img { border-radius: 9px 9px 0 0; }
-.rent-show[data-shape="band"] .rent-shots > :first-child, .rent-show[data-shape="band"] .rent-shots > :first-child > img { border-radius: 9px 0 0; }
-.rent-show[data-shape="band"] .rent-shots > :last-child, .rent-show[data-shape="band"] .rent-shots > :last-child > img { border-top-right-radius: 9px; }
-.rent-shots[data-count="1"] { grid-template: minmax(0, 1fr) / 1fr; }
-.rent-shots[data-count="2"] { grid-template: minmax(0, 3fr) minmax(0, 2fr) / 1fr; }
-.rent-shots[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rent-show[data-shape="band"] .rent-shots { grid: minmax(0, 1fr) / auto-flow minmax(0, 1fr); }
-.rent-show[data-shape="band"] .rent-shots > :first-child { grid-column: span 2; }
-.rent-show[data-shape="band"] .rent-shots > .rent-walk { grid-column: span 4; }
-/* 分数贴压着右下角，张数写在右上角。 */
-.rent-total { position: absolute; top: 0; right: 0; padding: 0 6px; font-size: .75rem; font-weight: 600; line-height: 19px; color: #fff; background: #000a; }
-/* 横条户型图的照片在最上面一排，右上角要留给「有人先申请」的牌子。 */
-.rent-show[data-shape="band"] .rent-total { top: auto; bottom: 0; }
-.rent-card[data-status="hold"] .rent-shots img { filter: grayscale(.85) contrast(.92); }
+/* 长日期、申请记录、原站的顺位提示都参与排版，避免遮住户型和照片。 */
+.rent-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0; font-size: .75rem; line-height: 18px; color: var(--text-secondary); }
+.rent-card-status:empty { padding: 4px 0; }
+.rent-tape { font-weight: 550; }
+.rent-tape b { color: var(--success); background: var(--success-wash); padding: 2px 4px; border-radius: 4px; margin-right: 4px; }
+.rent-tape[data-update] { color: var(--success); }
+.rent-card-status .rent-survey-logo { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 5px; font-weight: 650; color: var(--info); background: color-mix(in srgb, var(--info) 10%, transparent); }
+.rent-card-status .rent-survey-logo:hover { background: color-mix(in srgb, var(--info) 20%, transparent); }
+.rent-plate { font-weight: 600; overflow-wrap: anywhere; }
+.rent-plate[data-tone="queued"] { color: var(--danger-strong); }
+.rent-plate[data-tone="mine"] { color: var(--success); }
 
-.rent-card .rent-walk[data-big] { align-items: end; height: auto; padding: 0 0 11px; border-radius: 0; box-shadow: inset 0 -6px 0 var(--pop-edge); font-size: 1.5625rem; line-height: 1; cursor: pointer; }
-.rent-card .rent-walk[data-big] .rent-doll { position: absolute; top: -15px; right: -10px; width: calc(100% - 44px); height: calc(100% - 28px); transition: translate .2s; }
-.rent-card .rent-walk[data-big]:not(:has(.rent-doll)) { align-items: center; padding: 0; }
-.rent-show[data-shape="band"] .rent-walk .rent-doll { right: 5px; height: calc(100% - 22px); }
-.rent-walk[data-big]:hover .rent-doll { translate: 0 -4px; }
+/* 右侧一张主图，余下实拍沿右边排。容器有明确高度，图片加载不会把正文推走。 */
+.rent-media {
+  --cover: clamp(132px, min(40cqw, 18.5dvh), 170px);
+  display: grid; grid-template-columns: clamp(25%, calc(var(--ratio, .8) * var(--cover) + 6px), 43%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); height: var(--cover); gap: 3px; margin: 0 -3px;
+}
+.rent-show:is([data-shape="none"], [data-shape="plan"]) .rent-media { grid-template-columns: minmax(0, 1fr); }
+.rent-media button { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 4px; cursor: zoom-in; background: var(--surface-sunken); }
+.rent-media button:focus-visible { outline-offset: -3px; }
+.rent-media button > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rent-media button:hover > img { filter: brightness(1.06); }
+.rent-media .rent-plan { padding: 4px; background: #fff; }
+.rent-media .rent-plan > img { object-fit: contain; }
+.rent-media .rent-photo-missing { padding: 3px; line-height: 1.25; font-size: .75rem; }
+.rent-shots { display: grid; grid-template-columns: minmax(0, 1fr) 29%; grid-auto-rows: minmax(0, 1fr); grid-auto-flow: column; gap: 3px; min-width: 0; min-height: 0; }
+.rent-shots[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.rent-shots[data-count="2"] { grid-template-columns: 56% minmax(0, 1fr); }
+.rent-shots[data-count="3"] { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.rent-shots[data-count="4"] { grid-template-rows: repeat(3, minmax(0, 1fr)); }
+.rent-shots > :first-child { grid-row: 1 / -1; }
+.rent-total { position: absolute; right: 0; bottom: 0; padding: 0 5px; border-top-left-radius: 4px; font-size: .75rem; font-weight: 600; line-height: 18px; color: #fff; background: #09130dc4; }
+/* 横向户型图下方利用剩余高度放小图，主图和其他卡片一样高。 */
+.rent-show[data-shape="band"] .rent-media { grid-template: minmax(0, 1fr) 33% / repeat(3, minmax(0, 1fr)) 46%; }
+.rent-show[data-shape="band"] .rent-plan { grid-column: 1 / 4; }
+.rent-show[data-shape="band"] .rent-shots { display: contents; }
+.rent-show[data-shape="band"] .rent-shots > :first-child { grid-column: 4; }
+.rent-show[data-shape="band"] .rent-shots[data-count="2"] > :last-child { grid-column: span 3; }
+.rent-show[data-shape="band"] .rent-shots[data-count="3"] > :last-child { grid-column: span 2; }
+.rent-show[data-shape="band"] .rent-media:has(.rent-shots[data-count="1"]) .rent-plan { grid-row: 1 / -1; }
 
-/* 上沿的三样东西：胶带写哪天找到，蓝牌子是已深查，右边的红牌子是有人抢先。 */
-.rent-tape { position: absolute; z-index: 3; top: -11px; left: 16px; padding: 2px 11px 3px; font-size: .8125rem; font-weight: 700; line-height: 18px; color: #4b432f; background: #ecd894; rotate: -2deg; clip-path: var(--torn); }
-.rent-tape b { margin-right: 5px; color: #c4210f; }
-.rent-tape[data-update] { left: 7px; padding-inline: 8px; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rent-card .rent-survey-logo { position: absolute; z-index: 3; top: -8px; left: calc(var(--seam) + 10px); display: grid; justify-items: center; gap: 2px; width: 56px; padding: 9px 0 7px; border: 1.5px solid #fff; border-radius: 4px; box-shadow: 0 3px 6px #0006; font-size: .875rem; font-weight: 700; line-height: 1.2; color: #fff; background: radial-gradient(circle at 5.5px 5.5px, #fff 1.3px, #0000 1.7px), radial-gradient(circle at calc(100% - 5.5px) 5.5px, #fff 1.3px, #0000 1.7px), #1f458f; cursor: pointer; }
-.rent-card .rent-survey-logo:hover { background-color: #2f62bd; }
-.rent-plate { position: absolute; z-index: 4; top: -15px; right: -7px; padding: 3px 11px; border: 2px solid #fff; border-radius: 5px; box-shadow: 0 3px 6px #0005; font-size: .875rem; font-weight: 700; line-height: 1.4; color: #fff; background: #51606d; rotate: 2deg; }
-.rent-plate[data-tone="queued"] { background: #c4210f; }
-.rent-plate[data-tone="mine"] { background: #176a45; }
-
-.rent-card-body { display: flex; flex: 1; flex-direction: column; gap: 9px; padding: 9px 15px 0; }
-.rent-card header { position: relative; padding-right: 60px; }
-.rent-card h3 { margin: 0; font-size: 1.03125rem; font-weight: 650; line-height: 24px; }
-.rent-card h3 span { display: inline-block; min-width: 29px; margin-right: 8px; padding: 0 5px; border-radius: 3px; font-size: .875rem; font-weight: 700; line-height: 21px; text-align: center; color: #fff; background: #1f7a55; box-shadow: inset 0 0 0 1.5px #1f7a55, inset 0 0 0 2.4px #ffffffb0; }
+.rent-card-body { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.rent-card header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 5px 0; }
+.rent-card-actions { display: flex; align-items: center; gap: 7px; }
+.rent-card-actions .rent-walk { height: 27px; padding: 0 7px; gap: 4px; font-size: .8125rem; }
+.rent-card h3 { margin: 0; font-size: 1rem; font-weight: 700; line-height: 21px; overflow-wrap: anywhere; text-wrap: pretty; }
+.rent-card h3 span { display: inline-block; vertical-align: 1px; min-width: 26px; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: .8125rem; line-height: 19px; text-align: center; color: var(--on-fill); background: var(--green); }
 .rent-card h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
-/* 站牌一行放不下的不挤，全部写在提示里。 */
-.rent-card header p { display: flex; flex-wrap: wrap; gap: 4px 7px; height: 25px; margin-top: 4px; overflow: hidden; }
-.rent-card header p > span { display: flex; align-items: center; height: 25px; padding: 0 7px 4px; border-radius: 3px; font-size: .8125rem; font-weight: 700; color: #141414; background: linear-gradient(#0000 78%, #2f9e62 78% 92%, #0000 92%) #fff; box-shadow: inset 0 0 0 1px #0002; white-space: nowrap; }
-.rent-card header p svg { margin: 0 1px 0 4px; }
-.rent-card header p small { font-size: .75rem; font-weight: 500; }
+.rent-card header p { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 8px; margin-top: 2px; line-height: 17px; font-size: .78125rem; color: var(--text-secondary); }
+.rent-origin { font-size: .75rem; font-weight: 600; letter-spacing: .01em; }
+.rent-origin[data-source="itandi"] { color: var(--info); }
+.rent-origin[data-source="suumo"] { color: var(--success); }
+.rent-card header p > span { display: inline-flex; align-items: center; gap: 1px; overflow-wrap: anywhere; }
+.rent-card header p > span::before { content: ""; height: 10px; width: 1px; margin-right: 6px; background: var(--line-strong); }
+.rent-card header p svg { flex: none; margin-left: 2px; }
+.rent-card header p small { font-size: .75rem; }
 
-/* 高分是爆炸贴，其余是进度环，数字都在正中。 */
-.rent-card .rent-score { position: absolute; z-index: 4; top: -39px; right: -24px; width: 72px; height: 72px; color: var(--ink); }
-.rent-score svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.rent-score text { font-size: 25px; font-weight: 800; letter-spacing: -.02em; text-anchor: middle; fill: currentColor; }
-.rent-score circle { fill: var(--surface-raised-solid); stroke: var(--line-strong); stroke-width: 5; }
-.rent-score .rent-ring { fill: none; stroke: var(--fair); stroke-linecap: round; }
-.rent-score[data-grade="low"] text { fill: var(--muted); }
-.rent-score[data-grade="low"] .rent-ring { stroke: var(--muted); }
-.rent-card .rent-score[data-grade="high"] { color: var(--pop-ink); filter: drop-shadow(0 2px 3px #0006); }
-.rent-score[data-grade="high"] polygon { fill: #d8301c; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
-.rent-score[data-grade="high"] circle { fill: #ffc21f; stroke: #fff; stroke-width: 2; }
-.rent-shine { fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; }
-.rent-card .rent-score:hover { scale: 1.06; }
+.rent-card .rent-score { width: 40px; height: 40px; color: var(--ink); }
+.rent-score svg { display: block; width: 100%; height: 100%; }
+.rent-score text { font-size: 28px; font-weight: 750; text-anchor: middle; fill: currentColor; }
+.rent-score circle { fill: none; stroke: var(--line-strong); stroke-width: 6; }
+.rent-score .rent-ring { stroke: var(--success); stroke-linecap: round; }
+.rent-score[data-grade="high"] .rent-ring { stroke-width: 8; }
+.rent-score[data-grade="low"] .rent-ring { stroke: var(--fair); }
+.rent-card .rent-score:hover { color: var(--success); }
 
-/* 一节车厢 10 分钟：三行、每张卡片都是同一把尺。骑车画虚线，走路画脚印，后面的小点是最慢要多久。 */
-.rent-lanes { margin: 0 -15px; padding: 4px 15px; background: var(--surface-sunken); }
+/* 金额与月数分开排。押金、礼金共用右列，在窄卡片里也能读完日元金额。 */
+.rent-money { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; padding: 3px 0; border-top: 1px solid var(--line-soft); }
+.rent-money > div { display: grid; align-items: center; }
+.rent-money p { font-size: .75rem; line-height: 17px; color: var(--text-secondary); }
+.rent-money strong { margin-right: 5px; font-size: 1.3125rem; font-weight: 760; line-height: 1.1; letter-spacing: -.025em; color: var(--ink); }
+.rent-money [data-over="true"] strong { color: var(--danger-strong); }
+.rent-money svg { display: block; }
+.rent-money > div:first-child > svg { height: 10px; width: auto; }
+.rent-money > div + div { grid-template-columns: auto auto auto; gap: 6px; margin-left: auto; }
+.rent-money > div + div > svg { width: 24px; height: 30px; }
+.rent-money > div + div strong { margin: 0 2px 0 3px; font-size: 1rem; }
+.rent-money p + p { display: grid; padding-left: 8px; border-left: 1px solid var(--line); }
+.rent-money p > span { display: flex; align-items: baseline; gap: 4px; }
+.rent-money p b { font-size: .78125rem; color: var(--ink); font-weight: 650; }
+.rent-money [data-free="true"] b { color: var(--success); }
+@container rental (max-width: 360px) {
+  .rent-money > div + div { gap: 4px; }
+  .rent-money > div + div > svg { width: 19px; }
+  .rent-money p + p { padding-left: 5px; }
+}
+.rent-money circle { fill: none; stroke: var(--coin); }
+.rent-money circle[data-empty="true"] { stroke-dasharray: 1.5 1.8; }
+.rent-money .rent-coin { fill: var(--coin); stroke: none; }
+.rent-coin + path { stroke: #fff; stroke-width: 1.2; }
+.rent-money g[data-over="true"] circle { stroke: var(--danger-strong); }
+.rent-money g[data-over="true"] .rent-coin { fill: var(--danger-strong); }
+.rent-flag { fill: var(--ink); stroke: var(--ink); stroke-width: 1.2; }
+.rent-money rect { fill: var(--bill-fill); stroke: var(--bill); }
+.rent-money g > path { fill: var(--bill); }
+
+/* 三列固定顺序，时间按同一小时刻度对齐。没有路线的格子仍保留目的地。 */
+.rent-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px 0; border-block: 1px solid var(--line); }
 .rent-lanes > div { --run: var(--fair); }
+.rent-lanes > div + div { border-left: 1px solid var(--line-strong); }
 .rent-lanes [data-reach="near"] { --run: var(--near); }
 .rent-lanes [data-reach="far"] { --run: var(--far); }
 .rent-lanes .rent-route { display: block; text-decoration: none; }
-.rent-lane { display: grid; grid-template-columns: 24px 45px minmax(0, 1fr) 53px 13px; align-items: center; height: 25px; font-size: .8125rem; color: var(--text-secondary); }
-.rent-lane > span:nth-child(2) { overflow: hidden; white-space: nowrap; }
-.rent-face { font-size: 1.125rem; line-height: 1; }
-.rent-face svg { display: block; }
-.rent-lane strong { font-size: .9375rem; font-weight: 700; text-align: right; white-space: nowrap; color: var(--ink); }
-.rent-lane > small { font-size: .75rem; text-align: right; white-space: nowrap; }
+.rent-lane { display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; column-gap: 3px; line-height: 16px; color: var(--text-secondary); font-size: .78125rem; }
+.rent-face { grid-column: 2; justify-self: end; font-size: .875rem; line-height: 1; }
+.rent-face svg { display: block; width: 14px; height: 14px; }
+.rent-lane > span:nth-child(2) { overflow-wrap: anywhere; }
+.rent-lane strong { font-size: 1rem; line-height: 20px; letter-spacing: -.02em; color: var(--ink); }
+.rent-duration { grid-area: 2 / 1 / auto / -1; text-align: center; }
+.rent-duration small { margin-left: 2px; font-size: .75rem; }
+.rent-lane .rent-no-trip { grid-column: 1 / -1; text-align: center; }
 .rent-route:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.rent-track { container-type: inline-size; display: flex; align-items: center; gap: 4px; height: 100%; color: var(--run); }
-.rent-run { display: flex; width: calc((var(--from) + var(--more)) * 100cqw / 60); height: 14px; }
+.rent-track { grid-area: 3 / 1 / auto / -1; container-type: inline-size; display: flex; align-items: center; justify-self: center; width: clamp(78px, 24cqw, 110px); height: 11px; gap: 2px; color: var(--run); }
+.rent-run { display: flex; width: calc((var(--from) + var(--more)) * 100cqw / 60); height: 9px; }
 .rent-run::before { content: ""; flex: none; width: calc(var(--from) * 100cqw / 60); background: var(--run); }
-.rent-run::after { content: ""; flex: 1; background: radial-gradient(circle, var(--run) 1.2px, #0000 1.6px) 1px 50% / 5px 5px repeat-x; }
+.rent-run::after { content: ""; flex: 1; background: radial-gradient(circle, var(--run) 1px, transparent 1.3px) 0 50% / 4px 4px repeat-x; }
 .rent-run[data-mode="电车"]::before {
-  border-radius: 3px 9px 3px 3px;
-  background: linear-gradient(90deg, #0000 calc(100% - 1.5px), #0009 0) 0 0 / calc(100cqw / 6) 100%,
-    linear-gradient(90deg, #0000 40%, #fff 40% 80%, #0000 0) 0 3px / calc(100cqw / 18) 4.5px repeat-x,
-    linear-gradient(#0000 10px, #0003 10px 11.5px, #0000 0), var(--run);
+  border-radius: 2px 5px 2px 2px;
+  background: linear-gradient(90deg, transparent calc(100% - 1px), #0007 0) 0 0 / calc(100cqw / 6) 100%,
+    linear-gradient(90deg, transparent 25%, #fff 25% 73%, transparent 73%) 0 2px / calc(100cqw / 12) 3px repeat-x, var(--run);
 }
-.rent-run[data-mode="骑车"]::before { background: linear-gradient(90deg, var(--run) 68%, #0000 0) 0 50% / calc(100cqw / 30) 3px repeat-x; }
-.rent-run[data-mode="步行"]::before { background: radial-gradient(3px 1.7px at 3px 4px, var(--run) 96%, #0000) 0 0 / calc(100cqw / 30) 14px, radial-gradient(3px 1.7px at calc(3px + 100cqw / 60) 10px, var(--run) 96%, #0000) 0 0 / calc(100cqw / 30) 14px; }
-.rent-track svg { flex: none; }
+.rent-run[data-mode="骑车"]::before { background: linear-gradient(90deg, var(--run) 64%, transparent 0) 0 50% / 5px 2px repeat-x; }
+.rent-run[data-mode="步行"]::before { background: radial-gradient(2px 1.2px at 2px 3px, var(--run) 90%, transparent) 0 0 / 6px 9px, radial-gradient(2px 1.2px at 5px 6px, var(--run) 90%, transparent) 0 0 / 6px 9px; }
+.rent-track svg { flex: none; width: 14px; height: 14px; }
 
-/* 小楼亮着的那层，放大成右边这条地板。床一张占一帖，深色那格是浴室、玄关和收纳。 */
-.rent-home, .rent-home > span { display: flex; justify-content: space-between; }
-.rent-home { align-items: flex-start; gap: 6px; }
-.rent-home svg { display: block; overflow: visible; }
-.rent-home small { display: block; margin-top: 3px; font-size: .75rem; line-height: 1.2; white-space: nowrap; color: var(--text-secondary); }
-.rent-home small b { font-size: .84375rem; color: var(--ink); }
-.rent-home text { font-size: 12px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
-.rent-home > span > span:first-child text { font-size: 13px; }
-.rent-home > span > span + span { padding-top: 5px; }
+/* 楼层、建造年、房间帖数、总面积和朝向同排。图形按比例收缩，文字独立保留字号。 */
+.rent-home, .rent-home > span, .rent-home > span > span { display: flex; align-items: center; gap: 6px; }
+.rent-home { padding: 3px 0; }
+.rent-home > span { flex: 1; min-width: 0; justify-content: space-between; }
+.rent-home > span > span + span { min-width: 0; flex: 1; justify-content: space-evenly; }
+.rent-home span > svg { display: block; height: 36px; width: auto; overflow: visible; }
+.rent-home svg.rent-floor { min-width: 0; height: 31px; overflow: hidden; }
+.rent-home small { font-size: .78125rem; line-height: 16px; white-space: nowrap; color: var(--text-secondary); }
+.rent-home small b { font-size: .875rem; color: var(--ink); }
+.rent-home text { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
+.rent-home > span > span:first-child text, .rent-compass text { font-size: 16px; }
+.rent-home .rent-compass { flex: none; }
 .rent-beam { fill: var(--beam); }
 .rent-home g > rect { fill: var(--rest); stroke: var(--wall); stroke-width: 1.2; }
 .rent-home g > path { fill: var(--wall); opacity: .5; }
@@ -169,7 +197,6 @@
 .rent-home .rent-bed > rect + rect { fill: #c3cede; stroke: none; }
 .rent-home .rent-bed > path { fill: #3d6fbf; opacity: 1; }
 .rent-home .rent-bed[data-second="true"] > path { fill: #d8301c; }
-.rent-compass { flex: none; }
 .rent-compass circle { fill: none; stroke: var(--text-tertiary); stroke-width: 1.3; }
 .rent-compass circle[data-unsure="true"] { stroke-dasharray: 3 3; }
 .rent-compass .rent-sky { fill: var(--surface-raised-solid); stroke: none; }
@@ -178,48 +205,28 @@
 .rent-compass g svg path { opacity: 1; fill: none; }
 .rent-compass g svg path + path { fill: currentColor; }
 
-.rent-guest { border-radius: 6px; background: var(--surface-sunken); color: var(--text-secondary); font-size: .8125rem; }
-.rent-guest summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 7px 8px; list-style: none; cursor: pointer; }
+.rent-guest { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text-secondary); font-size: .8125rem; }
+.rent-guest summary { display: flex; align-items: center; justify-content: space-between; gap: 3px; padding: 4px 7px; line-height: 17px; list-style: none; cursor: pointer; }
 .rent-guest summary::-webkit-details-marker { display: none; }
-.rent-guest summary span { display: inline-flex; gap: 5px; align-items: center; }
+.rent-guest summary span { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.rent-guest summary span + span { font-size: .78125rem; }
 .rent-guest strong { color: var(--ink); }
-.rent-guest:is([data-fit="有希望"], [data-fit="可分睡"]) { background: color-mix(in srgb, var(--green) 10%, var(--surface-raised-solid)); }
-.rent-guest:is([data-fit="有希望"], [data-fit="可分睡"]) strong { color: var(--green); }
+.rent-guest:is([data-fit="有希望"], [data-fit="可分睡"]) { background: var(--success-wash); border-color: var(--success-line); }
+.rent-guest:is([data-fit="有希望"], [data-fit="可分睡"]) strong { color: var(--success); }
 .rent-guest[open] summary > svg { transform: rotate(180deg); }
 .rent-guest summary:hover { color: var(--ink); }
-.rent-guest p { padding: 0 9px 8px; line-height: 1.55; overflow-wrap: anywhere; }
+.rent-guest p { padding: 2px 8px 7px; line-height: 1.55; overflow-wrap: anywhere; color: var(--ink); }
 
-/* 钱：左边每月，右边签约。 */
-.rent-money { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
-.rent-money svg { display: block; }
-.rent-money p { font-size: .8125rem; color: var(--text-secondary); white-space: nowrap; }
-.rent-money strong { margin-right: 4px; font-size: 1.4375rem; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; color: var(--ink); }
-.rent-money [data-over="true"] strong { color: var(--danger-strong); }
-.rent-money circle { fill: none; stroke: var(--coin); }
-.rent-money circle[data-empty="true"] { stroke-dasharray: 1.5 1.8; }
-.rent-money .rent-coin { fill: var(--coin); stroke: none; }
-.rent-coin + path { stroke: #fff; stroke-width: 1.2; }
-.rent-money g[data-over="true"] circle { stroke: var(--danger-strong); }
-.rent-money g[data-over="true"] .rent-coin { fill: var(--danger-strong); }
-.rent-flag { fill: var(--ink); stroke: var(--ink); stroke-width: 1.2; }
-.rent-money > div + div { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 9px; }
-.rent-money > div + div > svg { grid-row: span 2; }
-.rent-money > div + div strong { margin: 0 2px 0 5px; font-size: 1.0625rem; letter-spacing: 0; }
-.rent-money rect { fill: var(--bill-fill); stroke: var(--bill); }
-.rent-money g > path { fill: var(--bill); }
-.rent-money p > span { display: inline-flex; align-items: center; gap: 5px; margin-right: 9px; font-size: .75rem; }
-.rent-money p b { font-size: .875rem; color: var(--ink); }
-/* 不用付的押金、礼金是一枚金币：这一格越亮，签约越省。 */
-.rent-money [data-free="true"] b { width: 19px; border-radius: 50%; line-height: 19px; text-align: center; color: var(--pop-ink); background: #ffc21f; box-shadow: inset 0 0 0 1.5px #fff9, 0 0 0 1px var(--pop-edge); }
-
-/* 三个租得租不到的条件。 */
-.rent-terms { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px; margin: 0; padding: 7px 0 0; border-top: 1px dashed var(--line-strong); list-style: none; }
-.rent-terms li { display: flex; align-items: center; gap: 4px; font-size: .8125rem; font-weight: 600; line-height: 1.25; }
+.rent-terms { display: flex; justify-content: space-between; gap: 6px; margin: 0; padding: 5px 0; list-style: none; }
+.rent-terms li { display: flex; align-items: center; gap: 4px; font-size: .8125rem; font-weight: 550; line-height: 1.3; }
+.rent-terms li > svg { width: auto; height: 19px; color: var(--text-secondary); }
 .rent-terms li[data-state="ask"] { font-weight: 400; color: var(--text-secondary); }
+.rent-terms li[data-state="no"] { color: var(--danger-strong); }
 .rent-terms svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.rent-terms :is(.rent-yes, .rent-talk, .rent-ask) { stroke-dasharray: none; stroke-width: 1.9; }
+.rent-terms :is(.rent-yes, .rent-no, .rent-talk, .rent-ask) { stroke-dasharray: none; stroke-width: 1.9; }
 .rent-yes circle { fill: #1f7a55; stroke: var(--surface-raised-solid); }
-.rent-yes path { stroke: #fff; }
+.rent-no circle { fill: #c4210f; stroke: var(--surface-raised-solid); }
+:is(.rent-yes, .rent-no) path { stroke: #fff; }
 .rent-talk path { fill: var(--far); stroke: var(--surface-raised-solid); stroke-width: 1.2; }
 .rent-talk path + path { stroke: var(--pop-ink); stroke-width: 2.3; }
 .rent-ask circle { fill: var(--surface-raised-solid); stroke: none; }
@@ -227,14 +234,31 @@
 .rent-terms .rent-then { stroke: #d8301c; stroke-width: 3; }
 .rent-terms .rent-else { stroke-width: 3; opacity: .25; }
 
-/* 优点是发亮的绿圆贴，要留意的是橙方牌，形状也不同，不靠颜色认。扣得多的是红牌白图，字也加粗。 */
-.rent-marks { display: flex; flex-wrap: wrap; gap: 6px 11px; margin: 0; padding: 0; list-style: none; font-size: .8125rem; line-height: 25px; }
-.rent-marks li { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
-.rent-marks i { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 5px; color: var(--pop-ink); background: var(--far); }
-.rent-marks [data-good="true"] i { border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 24%, #ffffffb8, #fff0 38%), #1f8a5c; box-shadow: inset 0 0 0 1.5px #ffffff70; }
-.rent-marks [data-heavy="true"] { font-weight: 700; }
-.rent-marks [data-heavy="true"] i { color: #fff; background: #c4210f; }
-.rent-marks button { color: var(--info); font-weight: 600; }
+.rent-marks { display: flex; flex-wrap: wrap; gap: 1px 11px; margin: 0; padding: 5px 0; border-top: 1px solid var(--line-soft); list-style: none; font-size: .8125rem; line-height: 18px; }
+.rent-marks li { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.rent-marks i { display: inline-flex; flex: none; color: var(--warning); }
+.rent-marks [data-good="true"] i { color: var(--success); }
+.rent-marks [data-good="true"] { color: var(--success); font-weight: 550; }
+.rent-marks [data-heavy="true"] { font-weight: 650; color: var(--danger-strong); }
+.rent-marks [data-heavy="true"] i { color: inherit; }
+.rent-marks button { color: var(--info); font-weight: 650; padding-inline: 3px; }
+.rent-card .rent-review-warning {
+  display: block; margin-top: auto; padding: 4px 7px; border: 1px solid var(--warning-line); border-radius: 6px;
+  text-align: left; color: var(--warning-strong); background: var(--warning-wash-soft); font-size: .8125rem; line-height: 1.4;
+}
+.rent-review-warning > svg { display: inline-block; margin-right: 5px; vertical-align: -2px; }
+.rent-review-warning span { overflow-wrap: anywhere; }
+.rent-review-warning b { display: inline-flex; align-items: center; margin-left: 6px; font-size: .75rem; white-space: nowrap; color: var(--success); }
+.rent-review-warning b svg { transform: rotate(-90deg); }
+.rent-review-warning:hover b, .rent-marks button:hover { text-decoration: underline; }
+.rent-card footer { display: grid; grid-template-columns: minmax(max-content, 1.18fr) repeat(3, 1fr) minmax(max-content, 1.36fr); gap: 4px; margin-top: auto; padding-top: 6px; font-size: .78125rem; }
+.rent-review-warning + footer { margin-top: 0; }
+.rent-card footer > * { display: flex; align-items: center; justify-content: center; gap: 3px; height: 29px; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-secondary); white-space: nowrap; }
+.rent-card footer a:last-child { color: var(--info); font-weight: 600; }
+.rent-card footer > :hover:not(:disabled) { color: var(--success); border-color: var(--success-line); background: var(--rent-tint); }
+.rent-card footer [aria-pressed="true"] { font-weight: 650; color: var(--success); background: var(--success-wash); border-color: var(--success-line); }
+.rent-card footer [aria-pressed="true"]:first-child { color: var(--warning-strong); background: var(--warning-wash-soft); border-color: var(--warning-line); }
+.rent-card footer [aria-pressed="true"] path { fill: currentColor; }
 
 /* 页脚的图例和卡片上画的是同样的东西。 */
 .rent-legend { display: flex; gap: 16px; white-space: nowrap; }
@@ -243,11 +267,3 @@
 .rent-legend .rent-coin { fill: var(--coin); }
 .rent-legend rect.rent-bill { fill: var(--bill-fill); stroke: var(--bill); }
 .rent-legend .rent-bill + path { fill: var(--bill); }
-
-.rent-card footer { display: grid; grid-template-columns: repeat(4, 1fr) minmax(max-content, 1.25fr); margin: auto -15px 0; border-top: 1px solid var(--line-soft); font-size: .8125rem; }
-.rent-card footer > * { display: flex; align-items: center; justify-content: center; gap: 4px; height: 37px; padding: 0 4px; color: var(--text-secondary); white-space: nowrap; }
-.rent-card footer > * + * { border-left: 1px solid var(--line-soft); }
-.rent-card footer > :hover:not(:disabled) { color: var(--green); background: var(--rent-tint); }
-.rent-card footer [aria-pressed="true"] { font-weight: 650; color: var(--green); }
-.rent-card footer [aria-pressed="true"]:first-child { color: var(--warning-strong); }
-.rent-card footer [aria-pressed="true"] path { fill: currentColor; }

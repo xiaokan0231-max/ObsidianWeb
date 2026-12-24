@@ -37,9 +37,11 @@ function scan(img: HTMLImageElement, white: number) {
 }
 type Lines = NonNullable<ReturnType<typeof scan>>["across"];
 
-function keep(file: string, { across, down }: { across: Lines; down: Lines }, range: (lines: Lines) => [from: number, to: number]) {
+function keep(file: string, { across, down }: { across: Lines; down: Lines }, range: (lines: Lines) => [from: number, to: number], narrowPlan = false) {
   const [left, right] = range(across), [top, bottom] = range(down), width = across.count, height = down.count;
-  if (right - left < width * .15 || bottom - top < height * .15) return;
+  // 竖长的户型图有时只占横版原稿的一成宽。保留足够的高度约束，避免把几个噪点当户型。
+  const minWidth = narrowPlan && bottom - top > height * .6 ? .07 : .15;
+  if (right - left < width * minWidth || bottom - top < height * .15) return;
   const percent = (part: number, whole: number) => (part / whole * 100).toFixed(1) + "%";
   const box = {
     inset: `inset(${percent(top, height)} ${percent(width - right, width)} ${percent(height - bottom, height)} ${percent(left, width)})`,
@@ -53,7 +55,7 @@ function keep(file: string, { across, down }: { across: Lines; down: Lines }, ra
 /** 户型图：压缩过的图白底上有浅灰的噪点，一行里至少两个深色点才算有内容。四周多留 4 格。 */
 export function measurePlan(img: HTMLImageElement, file: string) {
   const found = scan(img, 228);
-  return found && keep(file, found, ({ ink, count }) => [Math.max(0, ink.findIndex(n => n > 1) - 4), Math.min(count, ink.findLastIndex(n => n > 1) + 5)]);
+  return found && keep(file, found, ({ ink, count }) => [Math.max(0, ink.findIndex(n => n > 1) - 4), Math.min(count, ink.findLastIndex(n => n > 1) + 5)], true);
 }
 
 /** 照片：屋里也有白墙，最外一行几乎纯白才算补过白边。紧挨照片的几行压缩后发花，但平均还是白的，一起裁掉。 */

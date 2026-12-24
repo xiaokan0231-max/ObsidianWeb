@@ -2,17 +2,13 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
-import { formatRental, placeName, scoreNames, yen } from "./housing-fields";
+import { fieldLabel, formatRental, placeName, scoreNames, yen } from "./housing-fields";
 import { RentalIcon } from "./housing-icons";
 import { parts, RouteLink, scoreGrade, signed } from "./housing-score";
 import { bathTerm, entryTerm, foreignTerm, rentalMarks, rentalRooms, type RoomShape, type Term } from "../lib/housing-marks";
 import { scoreLimits, type Rental, type RentalCatalog } from "../lib/housing";
 
-/** 高分是一枚爆炸贴，其余是一圈进度环：一排卡片扫过去，先看到的就是最值得看的几套。 */
-const spikes = Array.from({ length: 40 }, (_, i) => {
-  const turn = i / 20 * Math.PI, reach = i % 2 ? 29.5 : 35.5;
-  return `${(36 + reach * Math.sin(turn)).toFixed(1)},${(36 - reach * Math.cos(turn)).toFixed(1)}`;
-}).join(" ");
+/** 分值用同一把刻度，切换排序后仍能横向比较。 */
 export function ScoreSeal({ row, onOpen }: { row: Rental; onOpen: () => void }) {
   const ja = useUiLocale().locale === "ja";
   const grade = scoreGrade(row.score);
@@ -20,11 +16,8 @@ export function ScoreSeal({ row, onOpen }: { row: Rental; onOpen: () => void }) 
     ...row.scoring.notes ? [`${ja ? "加点・減点" : "优缺点"} ${signed(row.scoring.notes)}`] : []].join(ja ? "、" : "，");
   return <button type="button" className="rent-score" data-grade={grade} onClick={onOpen} title={detail} aria-label={`${ja ? "おすすめ度" : "推荐分"} ${row.score} · ${row.name}`}>
     <svg aria-hidden="true" viewBox="0 0 72 72">
-      {grade === "high" ? <>
-        <polygon points={spikes} /><circle cx="36" cy="36" r="25.5" /><path className="rent-shine" d="M17.5 31.5a19 19 0 0 1 11-12.6" />
-      </> : <>
-        <circle cx="36" cy="36" r="29" /><circle className="rent-ring" cx="36" cy="36" r="29" pathLength="100" strokeDasharray={`${row.score} 100`} transform="rotate(-90 36 36)" />
-      </>}
+      <circle cx="36" cy="36" r="30" />
+      <circle className="rent-ring" cx="36" cy="36" r="30" pathLength="100" strokeDasharray={`${row.score} 100`} transform="rotate(-90 36 36)" />
       <text x="36" y="45">{row.score}</text>
     </svg>
   </button>;
@@ -42,7 +35,7 @@ export function TripLanes({ row, catalog }: { row: Rental; catalog: RentalCatalo
       <span className="rent-face" aria-hidden="true">{icon ?? <RentalIcon name={key} />}</span><span>{name}</span>
       {trip ? <><i className="rent-track"><i className="rent-run" data-mode={trip.mode} style={{ "--from": from, "--more": to - from } as CSSProperties} />
         {trip.mode !== "电车" && <RentalIcon name={trip.mode === "步行" ? "walk" : "ride"} size={16} />}</i>
-        <strong>{trip.min}–{trip.max}</strong><small>分</small></> : <small>{locale === "ja" ? "未確認" : "没查过"}</small>}
+        <span className="rent-duration"><strong>{trip.min}–{trip.max}</strong><small>分</small></span></> : <small className="rent-no-trip">{locale === "ja" ? "未確認" : "没查过"}</small>}
     </span>;
     return <div key={key} data-reach={trip && reachOf(trip.min)}>{trip ? <RouteLink row={row} place={key} catalog={catalog} name={name}>{lane}</RouteLink> : lane}</div>;
   })}</div>;
@@ -52,7 +45,9 @@ export function TripLanes({ row, catalog }: { row: Rental; catalog: RentalCatalo
 const turns: Record<string, number> = { 北: 0, 东北: 45, 东: 90, 东南: 135, 南: 180, 西南: 225, 西: 270, 西北: 315 };
 function Compass({ facing }: { facing: string }) {
   const { locale } = useUiLocale();
-  const side = /^[东西南北]{1,2}/.exec(facing)?.[0], turn = side !== undefined ? turns[side] : undefined;
+  const side = /^[东西南北]{1,2}/.exec(facing)?.[0];
+  // 日文房源常用「南西」「北东」的顺序，保留原文，只统一指针角度。
+  const turn = side ? turns[side] ?? turns[side.split("").reverse().join("")] : undefined;
   const angle = (turn ?? 0) * Math.PI / 180, x = 25 + 19 * Math.sin(angle), y = 25 - 19 * Math.cos(angle);
   return <span className="rent-compass" role="img" title={(locale === "ja" ? "向き：" : "朝向：") + facing} aria-label={(locale === "ja" ? "向き " : "朝向 ") + facing}>
     <svg aria-hidden="true" viewBox="0 0 50 50" width="50" height="50">
@@ -107,7 +102,8 @@ function floorPlan(row: Rental) {
 function Room({ room, at, width, second }: RoomCell) {
   // 窄的房间床横着放，数字挪到上面。
   const lie = width < 43, kitchen = room.kind === "kitchen", step = kitchen ? 9 : 6;
-  const lines = kitchen ? Array.from({ length: Math.ceil(width / step) }, (_, i) => `M${i * step} 0v36`).join("") + "M0 9h999M0 18h999M0 27h999" : "M0 6h999M0 12h999M0 18h999M0 24h999M0 30h999";
+  const horizontal = Array.from({ length: 36 / step - 1 }, (_, i) => `M0 ${(i + 1) * step}h${width}`).join("");
+  const lines = kitchen ? horizontal + Array.from({ length: Math.ceil(width / step) }, (_, i) => `M${i * step} 0v36`).join("") : horizontal;
   return <svg x={at + 1} y="1" width={Math.max(0, width)} height="36" data-kind={room.kind} data-blank={!room.size}>
     <rect width="100%" height="36" />{room.size && <path d={lines} />}
     {room.bed && <g className="rent-bed" data-second={second} transform={lie ? "translate(4 33) rotate(-90)" : "translate(4 6)"}><rect width="12" height="24" rx="2" /><rect x="2" y="2" width="8" height="5" rx="1.5" /><path d="M0 9.5h12V22a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2Z" /></g>}
@@ -125,7 +121,7 @@ export function HomeFigure({ row }: { row: Rental }) {
   return <div className="rent-home">
     <span role="img" aria-label={label} title={label}>
       <span><Tower row={row} /><small>{[row.year || "", structures[row.structure]?.[ja ? 1 : 0] ?? row.structure].join(" ")}</small></span>
-      <span><svg aria-hidden="true" className="rent-floor" width={end + 2} height="38">
+      <span><svg aria-hidden="true" className="rent-floor" viewBox={`0 0 ${end + 2} 38`} width={end + 2} height="38">
         <rect className="rent-rest" x="1" y="1" width={whole} height="36" />
         {rest > 24 && <g transform={`translate(${used + rest / 2 - 8} 10)`}><RentalIcon name={bathIcon(row)} /></g>}
         {cells.map((cell, i) => <Room key={i} {...cell} />)}
@@ -140,15 +136,22 @@ export function HomeFigure({ row }: { row: Rental }) {
 
 /** 一枚硬币一万，旗子插在预算那里，多出来的是红的。右边那摞是签约要拿出的现金，一层十万。 */
 export function MoneyFigure({ row, budget }: { row: Rental; budget: number }) {
-  const ja = useUiLocale().locale === "ja";
+  const { locale } = useUiLocale();
+  const ja = locale === "ja";
   const cost = row.fixed / 1e4, limit = budget / 1e4, coins = Math.ceil(Math.max(cost, limit)), gap = Math.min(11.5, 150 / coins), r = gap * .4;
   // 零头不到两万时不另画一层，那一小截认不出是钞票。
   const layers = Math.max(1, Math.ceil(row.upfront / 1e5 - .2)), step = Math.min(6.2, 36 / layers);
-  const months = (name: string, title: string, count: number) => <span title={`${title} ${count} ${ja ? "か月" : "个月"}`} data-free={!count}>{name}<b>{count}</b></span>;
+  function fee(key: "deposit" | "keyMoney") {
+    const months = key === "deposit" ? "depositMonths" : "keyMonths";
+    const label = fieldLabel(key, locale), cash = yen(row[key]), duration = formatRental(row, months, locale);
+    // 一个月、半个月沿用月数。反算出的零碎月数直接报整笔金额。
+    const text = !row[key] ? "0" : Number.isInteger(row[months] * 2) ? duration : cash;
+    return <span title={`${label} ${cash} · ${duration}`} data-free={!row[key]}>{label}<b>{text}</b></span>;
+  }
   return <div className="rent-money">
     <div data-over={row.fixed > budget} title={ja ? `月額固定費 ${yen(row.fixed)}、予算 ${yen(budget)}` : `每月固定 ${yen(row.fixed)}，预算 ${yen(budget)}`}>
-      <p><strong>{yen(row.fixed)}</strong>{ja ? "/月" : "/ 月"}</p>
-      {coins <= 24 && <svg aria-hidden="true" width={coins * gap + 12} height="15">
+      <p><strong>{yen(row.fixed)}</strong>{fieldLabel("fixed", locale)}</p>
+      {coins <= 24 && <svg aria-hidden="true" viewBox={`0 0 ${coins * gap + 12} 15`} width={coins * gap + 12} height="15">
         {Array.from({ length: coins }, (_, i) => {
           const over = i >= limit, full = Math.max(0, Math.min(1, cost - i)), x = i * gap + (over ? 8 : 0);
           return <g key={i} data-over={over}><circle cx={x + r + .5} cy="8.5" r={r} data-empty={!full} /><svg x={x} y="0" width={(r * 2 + 1) * full} height="15"><circle cx={r + .5} cy="8.5" r={r} className="rent-coin" /><path d={`M${r + .5} 6.3v4.4`} /></svg></g>;
@@ -157,12 +160,12 @@ export function MoneyFigure({ row, budget }: { row: Rental; budget: number }) {
       </svg>}
     </div>
     <div title={(ja ? "初期費用の目安 " : "签约时大约要付 ") + yen(row.upfront)}>
-      <svg aria-hidden="true" width="40" height="40">{Array.from({ length: layers }, (_, i) => {
+      <svg aria-hidden="true" viewBox="0 0 40 40" width="40" height="40">{Array.from({ length: layers }, (_, i) => {
         const width = 34 * Math.min(1, row.upfront / 1e5 - i);
         return <g key={i} transform={`translate(${1 + i % 2 * 2} ${(34 - i * step).toFixed(1)})`}><rect width={width} height="5" rx="1" />{width > 21 && <path d="M14 0h6v5h-6Z" />}</g>;
       })}</svg>
       <p>{ja ? "初期" : "签约"}<strong>{Math.round(row.upfront / 1e4)}</strong>万</p>
-      <p>{months(ja ? "敷" : "押", ja ? "敷金" : "押金", row.depositMonths)}{months("礼", "礼金", row.keyMonths)}</p>
+      <p>{fee("deposit")}{fee("keyMoney")}</p>
     </div>
   </div>;
 }
@@ -213,7 +216,7 @@ export function Marks({ row, onMore }: { row: Rental; onMore: () => void }) {
   const all = rentalMarks(row).filter(mark => !told.includes(mark.zh)), bad = all.filter(mark => !mark.good).slice(0, 4), good = all.filter(mark => mark.good).slice(0, 5 - bad.length);
   const more = all.length - good.length - bad.length;
   return all.length > 0 && <ul className="rent-marks">
-    {[...good, ...bad].map(mark => <li key={mark.zh} data-good={mark.good} data-heavy={mark.points <= -6} title={[mark.points && signed(mark.points), mark.text].filter(Boolean).join(" ")}><i><RentalIcon name={mark.icon} size={17} /></i>{ja ? mark.ja : mark.zh}</li>)}
+    {[...good, ...bad].map(mark => <li key={mark.zh} data-good={mark.good} data-heavy={mark.points <= -6} title={[mark.points && signed(mark.points), mark.text].filter(Boolean).join(" ")}><i><RentalIcon name={mark.icon} size={15} /></i>{ja ? mark.ja : mark.zh}</li>)}
     {more > 0 && <li><button type="button" onClick={onMore} aria-label={ja ? `ほか ${more} 件を詳細で見る` : `还有 ${more} 条，看详情`}>+{more}</button></li>}
   </ul>;
 }

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { appViewFromPathname, appViewHref } from "../app/app-route.ts";
 import { NAVIGATION, getPageCommands } from "../app/navigation.ts";
-import { allColumns } from "../app/housing-fields.ts";
+import { allColumns, formatRental } from "../app/housing-fields.ts";
 import { recommendedOrder, compareRentals, defaultFilters, filterRentals, priceRental, readRentals, routeLink, scoreLimits } from "../lib/housing.ts";
 import { bathTerm, entryTerm, foreignTerm, rentalMarks, rentalRooms, rentalStations, rentalStatus } from "../lib/housing-marks.ts";
 import { measurePhoto, measurePlan, planBox } from "../app/housing-plan.ts";
@@ -273,6 +273,21 @@ test("加房源只需几项必填，自动编号记日期；同一网址是更�
   assert.throws(() => mergeListings(start, [{...extra, url:"http://example.org/plain"}], "2025-01-05"));
 });
 
+test("押礼按整笔金额展示零碎月数，表格标明近似值，计算不舍入月数", async () => {
+  const { MoneyFigure } = await loadAppModule("app/housing-figures.tsx");
+  const row = priceRental({ ...fixture, depositMonths: 40000 / fixture.rent, keyMonths: 60000 / fixture.rent }, defaults);
+  const render = row => renderToStaticMarkup(createElement(MoneyFigure, { row, budget: defaults.budget }));
+  assert.equal(row.deposit, 40000);
+  assert.equal(row.keyMoney, 60000);
+  assert.equal(formatRental(row, "keyMonths", "zh"), "约0.86 个月");
+  assert.equal(formatRental(row, "depositMonths", "ja"), "約0.57 か月");
+  const html = render(row);
+  assert.match(html, /押金<b>¥40,000<\/b>/);
+  assert.match(html, /礼金<b>¥60,000<\/b>/);
+  assert.doesNotMatch(html, /0\.(57142|85714)/);
+  assert.match(render(priceRental({ ...fixture, keyMonths: 1.5, depositMonths: 0 }, defaults)), /押金<b>0<\/b>[^]*礼金<b>1.5 个月<\/b>/);
+});
+
 test("卡片写明哪天找到、到三处要多久，户型图之后每类照片先放一张", async () => {
   const { RentalCard } = await loadAppModule("app/housing-card.tsx");
   const catalog = readRentals(note([{...fixture, office:{mode:"电车",min:12,max:21}, found:"2025-01-03", checked:"2025-01-04 仍在募集",
@@ -281,6 +296,7 @@ test("卡片写明哪天找到、到三处要多久，户型图之后每类照�
   const html = (change, props) => renderToStaticMarkup(createElement(RentalCard, { row:priceRental({...catalog.listings[0], ...change}, defaults), catalog, budget:80000,
     starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {}, ...props }));
   const full = html({});
+  assert.match(full, /class="rent-card-status"[^]*class="rent-media"[^]*class="rent-money"[^]*class="rent-lanes"[^]*class="rent-home"/);
   assert.match(full, /<time[^>]*title="1 月 3 日找到，1 月 4 日 仍在募集">1\/3 找到<\/time>/);
   assert.match(html({}, {fresh:true}), /<b>新<\/b>1\/3 找到/);
   assert.match(full, /东站<\/span>[^]*<strong>12–21<\/strong>[^]*西站<\/span>[^]*<strong>9–18<\/strong>[^]*朋友家<\/span>[^]*data-mode="步行"[^]*<strong>6–11<\/strong>/);
@@ -297,9 +313,15 @@ test("卡片写明哪天找到、到三处要多久，户型图之后每类照�
   assert.doesNotMatch(marked, /押礼全免/);
   assert.match(html({photos:[photo("exterior")]}), /data-shape="none"[^]*class="rent-shots" data-count="1"/);
   assert.match(html({photos:undefined}), /没有找到图片/);
-  // 搭过房间的，最大那格是带小图的「进屋走走」，照片少放一张；表格里那个小的不带图。
+  // 进屋按钮紧邻分数，不能占用照片或打开相册。
   const walk = html({space:"2025-01-04"}, {onWalk() {}});
-  assert.match(walk, /class="rent-shots" data-count="4"><button type="button" class="rent-walk" data-big="true"[^]*?src="\/api\/housing\/doll\?rank=1"[^]*?进屋走走/);
+  assert.deepEqual(shown(walk), shown(full));
+  assert.match(walk, /class="rent-shots" data-count="3"><button [^>]*aria-label="放大 测试公寓 2 室内"/);
+  assert.match(walk, /class="rent-card-actions"><button [^>]*class="rent-score"[^]*?<\/button><button [^>]*class="rent-walk"[^>]*aria-label="进屋走走 测试公寓 2"/);
+  assert.equal(walk.match(/class="rent-walk"/g).length, 1);
+  assert.match(html({space:"2025-01-04", photos:[photo("plan")]}, {onWalk() {}}), /data-shape="plan"[^]*class="rent-walk"/);
+  assert.match(html({space:"2025-01-04", photos:[]}, {onWalk() {}}), /没有找到图片[^]*class="rent-walk"/);
+  assert.match(html({}, {starred:true}), /aria-pressed="true" aria-label="收藏 测试公寓 2"[^]*已收藏/);
   assert.doesNotMatch(html({space:"2025-01-04"}) + full, /rent-walk/);
   const { WalkButton } = await loadAppModule("app/housing-card.tsx");
   assert.doesNotMatch(renderToStaticMarkup(createElement(WalkButton, { row:{...fixture, space:"2025-01-04"}, onWalk() {} })), /doll/);
@@ -359,6 +381,8 @@ test("户型图只留有内容的范围，零星噪点不算；整张空白的�
   assert.equal(planBox("a.jpg").ratio, 1.86);
   assert.equal(measurePlan(draw([]), "b.jpg"), undefined);
   assert.equal(planBox("b.jpg"), undefined);
+  assert.equal(measurePlan(draw([[91, 10, 109, 90]]), "tall.jpg").ratio, .3);
+  assert.equal(measurePlan(draw([[91, 10, 109, 24]]), "speck.jpg"), undefined);
   // 照片：两边补的白边裁掉，紧挨照片那几列发花的也算白边；没有白边的一点都不动。
   assert.equal(measurePhoto(draw([[50, 0, 150, 100], [44, 10, 50, 14]]), "c.jpg").inset, "inset(0.0% 25.5% 0.0% 25.5%)");
   assert.equal(measurePhoto(draw([[0, 0, 200, 100]]), "d.jpg").inset, "inset(0.0% 0.0% 0.0% 0.0%)");
@@ -378,7 +402,7 @@ test("深入调查的优点和要留意的事分开列、带出处，不影响�
   const { RentalCard } = await loadAppModule("app/housing-card.tsx");
   const card = row => renderToStaticMarkup(createElement(RentalCard, { row, catalog:readRentals(note([fixture])), budget:80000,
     starred:false, checked:false, full:false, onStar() {}, onCheck() {}, onDetail() {}, onPhoto() {} }));
-  // 标志在封面之后、正文之前，整张卡片只出现一次：以前放在房名后和正文下面，本人看不到重点。
+  // 深查标志紧靠发现日期，整张卡片只出现一次。
   assert.match(card(checked), /class="rent-show"[^]*<button type="button" class="rent-survey-logo" title="已深入调查 · 1 月 4 日：优点 1 条，要留意 2 条"[^>]*><svg[^]*?<\/svg>已深查<\/button>[^]*class="rent-card-body"/);
   assert.equal(card(checked).split("深入调查").length - 1, 2);
   assert.doesNotMatch(card(plain), /深入调查|已深查|rent-survey/);
