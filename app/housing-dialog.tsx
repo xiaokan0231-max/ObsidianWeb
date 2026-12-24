@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useUiLocale } from "./ui-locale";
 import { dayName, details, formatRental, groupLabels, sections, siteName, yen } from "./housing-fields";
+import { reviewWarning } from "../lib/housing-review";
 import { RentalScoreParts, RouteLink } from "./housing-score";
 import type { Rental, RentalCatalog, RentalDefaults, SortKey } from "../lib/housing";
 
@@ -91,6 +92,19 @@ export function RentalComparison({ rows, catalog, onClose, quotes, onQuote, labe
             <strong>{String(r.rank).padStart(2, "0")} · {single ? r.station : r.name}</strong>
             <SourceLink row={r} /><a href={r.map} target="_blank" rel="noopener noreferrer">{ja ? "地図" : "地图"} ↗</a>
           </th>)}</tr></thead>
+        {rows.some(r => r.review || reviewWarning(r)) && <tbody className="rent-review">
+          <tr className="rent-group"><th scope="rowgroup" colSpan={rows.length + 1}>{ja ? "同じ部屋の掲載条件" : "同一房间 · 跨中介核对"}</th></tr>
+          <tr><th scope="row">{ja ? "確認事項" : "申请前注意"}</th>
+            {rows.map(r => <td key={r.url}>{r.review && <time dateTime={r.review.on}>{dayName(r.review.on, locale)} · </time>}
+              {reviewWarning(r, ja) ?? (ja ? "審査結果は未確定" : "仍以管理方实际受理为准")}</td>)}</tr>
+          <tr><th scope="row">{ja ? "掲載元別" : "逐条依据"}</th>
+            {rows.map(r => <td key={r.url}>{r.review ? <ul className="rent-findings">
+              {r.review.sources.map((s, i) => <li key={i}>
+                {s.href ? <a href={s.href} target="_blank" rel="noopener noreferrer">{s.label} ↗</a> : <strong>{s.label}</strong>}
+                <div>{s.text}</div>
+              </li>)}
+            </ul> : "—"}</td>)}</tr>
+        </tbody>}
         {rows.some(r => r.survey) && <tbody>
           <tr className="rent-group"><th scope="rowgroup" colSpan={rows.length + 1}>{ja ? "詳しい調査" : "深入调查"}{single && ` · ${dayName(rows[0].survey!.on, locale)}`}</th></tr>
           {(["good", "bad"] as const).map(side => <tr key={side}>

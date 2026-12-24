@@ -1,4 +1,6 @@
 
+import { twoLargeZones, preferenceNotes, reviewStatus, screeningReason, validReview, reviewWarning, type RentalReview } from "./housing-review.ts";
+
 /** 私人找房资料只存在 Vault。页面只读这一篇，不把个人地址打包进静态资源。 */
 export const HOUSING_PATH = "80_AI分析/_找房.md";
 
@@ -14,7 +16,7 @@ export type RentalDefaults = {
   budget: number; internet: number; brokerPercent: number;
   guaranteePercent: number; insurance: number; renewal: number;
 };
-type Listing = {
+export type Listing = {
   rank: number; name: string; priority: string; status: "candidate" | "hold" | "excluded";
   address: string; station: string; walk: number; work: Journey; friend: Journey;
   area: number; floor: number | string; layout: string; year: number; structure: string; facing: string; bath: string;
@@ -31,6 +33,7 @@ type Listing = {
   /** 家人来住时能分开睡的两个空间各多大。看过户型图才填：同样写 1DK，餐厨有的铺得下一床，有的只是过道。 */
   twoRooms?: string;
   survey?: RentalSurvey;
+  review?: RentalReview;
   /** 哪天搭好了能走进去看的房间。数据在 `_找房3D/编号/model.json`，点开才读，由 scripts/housing-space.mjs 写入。 */
   space?: string;
 };
@@ -98,7 +101,7 @@ function tooLate(entry: string, { asOf, moveOut, moveInBy = moveOut }: RentalCat
 }
 
 function eligible(row: Listing, catalog: RentalCatalog) {
-  if (row.status === "excluded") return false;
+  if (row.status === "excluded" || screeningReason(row)) return false;
   // 只匹配国籍栏的明确拒绝，不用“留学生不可”或相互矛盾的备注推断。
   const foreign = row.foreign.normalize("NFKC").replace(/[\s:]/g, "").replace(/^明[确確]/, "").replace(/。$/, "");
   if (/^(?:外国籍|外籍|外国人)?(?:不可|NG|不接受|不接收)$/i.test(foreign)
@@ -135,6 +138,7 @@ export function readRentals(markdown: string): RentalCatalog {
       || row.photos !== undefined && !(Array.isArray(row.photos) && row.photos.every(photo))
       || row.twoRooms !== undefined && (typeof row.twoRooms !== "string" || !row.twoRooms)
       || row.survey !== undefined && !survey(row.survey)
+      || row.review !== undefined && !validReview(row.review, validDay, validLink)
       || row.space !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(row.space)
       || row.scoreNotes !== undefined && !(Array.isArray(row.scoreNotes) && row.scoreNotes.every(scoreNote))
       || !Array.isArray(row.evidence) || !row.evidence.every(e => typeof e.label === "string" && validLink(e.href))) {
@@ -144,7 +148,7 @@ export function readRentals(markdown: string): RentalCatalog {
     ranks.add(row.rank);
   }
   // 在生成收藏、对比和各分组计数前处理。预算只在用户选择上限时生效。
-  return { ...catalog, listings: catalog.listings.filter(row => eligible(row, catalog)) };
+  return { ...catalog, listings: catalog.listings.filter(row => eligible(row, catalog)).map(reviewStatus) };
 }
 
 /** 四项满分合计 100。人工加减另算，最后收在 1 到 100 之间。 */
@@ -158,8 +162,8 @@ function ramp(value: number, best: number, worst: number, points: number) {
 
 /** 图纸写明可以、附条件，或没写要问。打分、筛选和卡片用同一个判断。 */
 export function foreignPolicy(text: string) {
-  if (/未写|没写|要问|冲突/.test(text)) return "unknown";
-  if (/须|需|仅|限|条件/.test(text)) return "limited";
+  if (/未写|没写|要问|冲突|待核|不明|不可[?？]|(?:外籍|外国籍|外国人)\s*不可/.test(text)) return "unknown";
+  if (/须|需|仅|限|条件|可谈|相談|押金要/.test(text)) return "limited";
   return /可/.test(text) ? "open" : "unknown";
 }
 
@@ -180,12 +184,13 @@ function scoreRental(row: Listing, average: number, budget: number): RentalScore
   const place = (/南/.test(row.facing) ? 1 : 0) + (typeof row.floor === "number" && row.floor >= 3 ? 1 : 0);
   return {
     travel: Math.round(travel), value: Math.round(value), access: foreign + entry, home: Math.round(bath + build + place),
-    notes: (row.scoreNotes ?? []).reduce((sum, note) => sum + note.points, 0),
+    notes: (row.scoreNotes ?? []).reduce((sum, note) => sum + note.points, 0) + (twoLargeZones(row.twoRooms) ? 2 : 0),
   };
 }
 
 // 报价 0 表示明确免费。可退押金只占用现金，首月租金已包含在 24 个月里。
 export function priceRental(row: Listing, d: RentalDefaults, override?: number) {
+  if (row.scoreNotes) row = { ...row, scoreNotes: preferenceNotes(row.scoreNotes) };
   const fixed = row.rent + row.management + row.surcharge;
   const internet = override ?? (row.included ? 0 : d.internet);
   const monthly = fixed + internet;
@@ -209,7 +214,7 @@ export function priceRental(row: Listing, d: RentalDefaults, override?: number) 
   };
 }
 export type Rental = ReturnType<typeof priceRental>;
-export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey" | "space">;
+export type SortKey = Exclude<keyof Rental, "evidence" | "included" | "map" | "status" | "photos" | "scoring" | "scoreNotes" | "survey" | "review" | "space">;
 export type RentalSort = { key: SortKey; descending: boolean };
 
 const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
@@ -265,10 +270,12 @@ export function filterRentals(rows: Rental[], f: RentalFilter, budget: number, s
     if (f.separate && (!row.bath.includes("分离") || row.bath.includes("待核"))) return false;
     if (f.twoRooms && !row.twoRooms || f.space && !row.space) return false;
     if (f.survey && (f.survey === "done") !== Boolean(row.survey)) return false;
-    if (f.foreign && foreignPolicy(row.foreign) !== "open") return false;
+    if (f.foreign && (foreignPolicy(row.foreign) !== "open" || /可谈|相談|商量|押金要/.test(row.foreign)
+      || row.review?.sources.some(s => s.foreign === "consult" || s.foreign === "conditional"))) return false;
     if (f.free && !row.included || f.noKey && row.keyMoney > 0) return false;
     // 卡片上看得到的字都能搜。网址里有长串数字，短词会误中，只有像房源编号那么长时才去比。
     const search = ["#" + row.rank, row.name, row.address, row.station, row.layout, row.structure, row.bath, row.foreign, row.entry, row.merit, row.verify, row.twoRooms ?? "",
+      row.found, reviewWarning(row), ...(row.review?.sources ?? []).flatMap(s => [s.label, s.text]),
       row.space ? "可进屋走走 可进去走走 可以3D看房 3D模型 3D建模 室内を歩く 室内を歩ける 3D内見" : "",
       row.survey ? "已深查 已深入调查 深度调查 深度调研 深度搜索 調査済み" : "",
       ...(row.scoreNotes ?? []).map(note => note.text)].join(" ").normalize("NFKC").toLowerCase();

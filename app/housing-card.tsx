@@ -7,6 +7,7 @@ import { RentalDialog } from "./housing-dialog";
 import { HomeFigure, Marks, MoneyFigure, ScoreSeal, Terms, TripLanes } from "./housing-figures";
 import { DoorIcon, RentalIcon, SurveyIcon, type RentalIconName } from "./housing-icons";
 import { measurePhoto, measurePlan, planBox } from "./housing-plan";
+import { reviewWarning } from "../lib/housing-review";
 import { rentalStations, rentalStatus } from "../lib/housing-marks";
 import { photoKinds, type Rental, type RentalCatalog, type RentalPhoto } from "../lib/housing";
 
@@ -161,6 +162,7 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, fresh
 }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
+  const warning = reviewWarning(row, ja);
   const status = rentalStatus(row), checkedOn = row.checked?.replace(/^\d{4}-\d{2}-\d{2}/, day => dayName(day, locale));
   const act = (icon: RentalIconName, text: string) => <><RentalIcon name={icon} />{text}</>;
   return <article className="rent-card" data-rank={row.rank} data-status={row.status} data-selected={checked}>
@@ -181,6 +183,9 @@ export function RentalCard({ row, catalog, budget, starred, checked, full, fresh
       <HomeFigure row={row} />
       <MoneyFigure row={row} budget={budget} />
       <Terms row={row} />
+      {warning && <button type="button" className="rent-review-warning" onClick={onDetail} title={warning}>
+        <RentalIcon name="alert" size={15} /><span>{warning}</span><b>{ja ? "詳細" : "核对详情"} ›</b>
+      </button>}
       <Marks row={row} onMore={onDetail} />
       <footer>
         <button type="button" aria-pressed={starred} aria-label={(ja ? "お気に入り " : "收藏 ") + row.name} disabled={!onStar} onClick={onStar}>{act("star", ja ? "保存" : "收藏")}</button>

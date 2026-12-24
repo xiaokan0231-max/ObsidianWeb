@@ -130,7 +130,7 @@ async function main(input) {
   for (const row of added) console.log(`新增 ${row.rank} ${row.name}（图 ${row.photos?.length ?? 0} 张）`);
   if (updated.length) console.log(`更新 ${updated.length} 套`);
   const hidden = [...added, ...updated].filter((row) => !visible.some((item) => item.url === row.url));
-  if (hidden.length) console.log(`页面不显示（已排除、不收外籍或入住太晚）：${hidden.map((row) => row.name).join("、")}`);
+  if (hidden.length) console.log(`页面不显示（已排除或不符合当前找房条件）：${hidden.map((row) => row.name).join("、")}`);
   console.log(`页面共 ${visible.length} 套`);
 }
 

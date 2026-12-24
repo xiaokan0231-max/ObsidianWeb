@@ -23,6 +23,10 @@ Next(vinext/Cloudflare Workers) 前端，**读 Obsidian vault 作为唯一数据
   汇总按资料版本与 JST 日期隔离，沿用统一的公司去重和选考状态口径。
 - `npm run dev` 会先从 Obsidian 插件配置里读 API key，不要直接跑 `dev:web`。
 
+### 找房 · 筛选和深入调查
+
+- 新搜、重筛、复核申请顺位或做深入调查时，先读 [housing-deep-dive](skills/housing-deep-dive/SKILL.md)。这是现行的 2.0 流程，优先于同名旧说明。条件以私有找房笔记为准，原有照片与灾害查询工具仍可使用。
+
 ### 老师交流信箱
 
 - 求职资料仍以 Vault 为正本；`/api/feedback/*` 是独立的私有交流接口，使用 R2 文件信箱，不进入 SQL 查询索引。

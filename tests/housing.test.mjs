@@ -141,12 +141,12 @@ test("搭过 3D 的：顶上按钮写明几套，卡片和表格只给搭过的�
   }
 });
 
-test("「能分两间睡」只留看过户型图、写了两间大小的，不影响推荐分", () => {
+test("「能分两间睡」只留看过户型图、写了两间大小的，有门的大空间优先", () => {
   const two = "餐厨 6 帖＋洋室 6 帖，有门隔开";
   const rows = [{layout:"1DK"}, {layout:"1DK", twoRooms:two}].map((change, i) => priceRental({...fixture, ...change, rank:i+1, url:fixture.url + "/" + i}, defaults));
   const show = f => filterRentals(rows, {...defaultFilters, ...f}, 0, []).map(r => r.rank);
   assert.deepEqual([show({}), show({twoRooms:true}), show({query:"有门隔开"})], [[1,2], [2], [2]]);
-  assert.equal(rows[1].score, rows[0].score);
+  assert.equal(rows[1].score, rows[0].score + 2);
   assert.equal(readRentals(note([{...fixture, twoRooms:two}])).listings[0].twoRooms, two);
   for (const twoRooms of [true, ""]) assert.throws(() => readRentals(note([{...fixture, twoRooms}])));
 });
@@ -187,7 +187,7 @@ test("推荐分：三处都方便、便宜、写明收外籍的分高，明显�
   const trip = max => ({mode:"电车", min:max - 9, max});
   assert.ok(rate({office:trip(35), work:trip(35), friend:trip(35)}).scoring.travel > rate({office:trip(25), work:trip(25), friend:trip(55)}).scoring.travel);
   const access = foreign => rate({foreign, entry:"可即住"}).scoring.access;
-  assert.deepEqual(["外籍可谈（图纸写明）", "外籍可，联系人须日本籍", "未写明，要问", "外籍标签与图冲突"].map(access), [15,11,9,9]);
+  assert.deepEqual(["外籍可谈（图纸写明）", "外籍可，联系人须日本籍", "未写明，要问", "外籍标签与图冲突"].map(access), [11,11,9,9]);
   for (const scoreNotes of [[{text:"", points:3}], [{text:"吵", points:-11}], [{text:"吵", points:"-3"}], [{text:"平", points:0}], "吵"]) {
     assert.throws(() => readRentals(note([{...fixture, scoreNotes}])), JSON.stringify(scoreNotes));
   }

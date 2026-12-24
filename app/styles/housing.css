@@ -152,6 +152,12 @@
 .rent-gallery[data-many="true"] { flex-direction: row; }
 .rent-gallery[data-many="true"] figure { flex: 1; min-width: 0; height: min(78dvh, 860px); }
 .rent-gallery[data-many="true"] nav { flex: none; flex-direction: column; flex-wrap: nowrap; width: 302px; height: min(78dvh, 860px); overflow-y: auto; border-top: 0; border-left: 1px solid var(--line); }
+.rent-card .rent-review-warning { display: flex; gap: 6px; align-items: center; width: 100%; padding: 6px 9px; color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); border: 0; border-radius: 6px; text-align: left; cursor: pointer; font-size: .8125rem; line-height: 1.45; }
+.rent-review-warning span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rent-review-warning:hover b { text-decoration: underline; }
+.rent-review td { white-space: normal; overflow-wrap: anywhere; }
+.rent-review .rent-findings a { white-space: normal; font-weight: 650; }
+.rent-review .rent-findings li { border-color: var(--line); }
 .rent-findings { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .rent-findings li { padding-left: 11px; border-left: 3px solid var(--warning); }
 .rent-findings[data-side="good"] li { border-color: var(--green); }

@@ -95,7 +95,10 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const available = new Set(catalog.listings.map(row => row.url));
   const stars = [...new Set(urls?.filter(url => available.has(url)))];
   const starDisabled = !urls || saving || readFailed;
-  const [filters, setFilters] = useState(defaultFilters);
+  const [filters, setFilters] = useState(() => {
+    const found = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("rentFound");
+    return found && catalog.listings.some(row => row.found === found) ? { ...defaultFilters, found } : defaultFilters;
+  });
   const [sort, setSort] = useState(newest);
   const [view, setView] = useState<RentalView>("overview");
   const [dialog, setDialog] = useState<"settings" | "compare" | string | null>(null);
