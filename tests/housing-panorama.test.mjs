@@ -4,6 +4,11 @@ import * as THREE from "three";
 import { homeLens, roomPhotos, floorTargets, screenTargets } from "../app/housing-panorama-navigation.ts";
 import { panoramaPoints, nearestPanoramas, makePanoramaLayer } from "../app/housing-panorama.ts";
 
+import { passBy, walkRoute, walkTrack } from "../app/housing-panorama-motion.ts";
+import { positions, zBuffer } from "../app/housing-panorama-depth.ts";
+import { canStand } from "../lib/housing-space.ts";
+import { defaultArrangement } from "../app/housing-furniture-finish.ts";
+
 const point = {
   label: ["房间","部屋"], pose: [0,1.5,0,0], pitch: -.2,
   image: "UklGRg==", depth: "iVBORw0KGgo=",
@@ -122,4 +127,58 @@ test("只解码相邻机位的高清图，移出缓存后迟到的回调不能�
   jobs[19]();
   assert.equal(draws,1);
   layer.dispose();
+});
+
+test("过渡避开家具，取最短转角，终点高度和目标方向没有残余偏移", () => {
+  const space={scale:100,rooms:[{id:"a",outline:[[0,0],[500,0],[500,400],[0,400]]}],boxes:[],openings:[]};
+  const desk={kind:"desk",size:[1,1,.75],at:[250,200],turn:0};
+  const from={x:1,z:2,height:1.46,yaw:3.1,pitch:-.2},to={x:4,z:2,height:1.48,yaw:-3.1,pitch:-.5};
+  const direct=walkRoute(space,[],[],from,to);
+  assert.equal(direct.length,2);
+  const track=walkTrack(walkRoute(space,[],[desk],from,to),from,to);
+  assert.ok(track.length>3);
+  assert.deepEqual(track.sample(0),from);
+  assert.deepEqual(track.sample(track.duration),to);
+  for (let i=0;i<100;i++) {
+    const p=track.sample(track.duration*i/100);
+    assert.ok(Math.abs(p.yaw)>3);
+    assert.ok(canStand(space,[],p.x*100,p.z*100,[desk],.13));
+  }
+  space.boxes.push({rect:[245,0,255,400],from:0,to:2.2});
+  assert.equal(walkRoute(space,[],[],from,to),undefined);
+});
+
+test("测距图还原三维坐标，向前一步后同一面墙的相机深度变小", () => {
+  const depth={width:4,height:2,data:new Uint8Array(32).fill(128)};
+  const xyz=positions(depth,point);
+  assert.equal(positions(depth,point),xyz);
+  const plane=[];
+  const range=-xyz[20];
+  assert.ok(Math.abs(range-3)<.05);
+  for(let i=-50;i<=50;i++) for(let j=-50;j<=50;j++) plane.push(i*.06,1.5+j*.06,-range);
+  const at=z=>1/zBuffer(plane,{x:0,height:1.5,z,pitch:0,yaw:0},100,100,75).z[10*22+10];
+  assert.ok(Math.abs(at(0)-3)<.05);
+  assert.ok(Math.abs(at(0)-at(-.35)-.35)<.001);
+});
+
+test("家具附图仅接受本地球面、深度与可选的机位细节", () => {
+  const staged={image:point.image,depth:point.depth};
+  const list=panoramaPoints({panoramas:[{...point,staged},{...point,staged:{...staged,focus:"https://example.org/scene"}}]});
+  assert.equal(list.length,1);
+});
+
+test("跨房间走动会依次使用沿途机位，偏离路线的机位不参与混合", () => {
+  const a={x:0,z:0,height:1.46,yaw:0,pitch:0},b={...a,x:8};
+  const stops=passBy(walkTrack([a,b],a,b),[a,b,{x:5,z:0},{x:4,z:1.2},{x:2,z:.1}],0,1);
+  assert.deepEqual(stops.map(s=>s.index),[0,4,2,1]);
+});
+
+test("摆放、款式或门扇发生变化时，停用默认家具细节", () => {
+  const chair={kind:"chair",turn:2,at:[20,40],size:[.6,.55,1]};
+  const space={furniture:[chair],openings:[{open:true}]};
+  assert.ok(defaultArrangement(space,[structuredClone(chair)],[true]));
+  assert.ok(!defaultArrangement(space,[chair],[false]));
+  assert.ok(!defaultArrangement(space,[],[true]));
+  assert.ok(!defaultArrangement(space,[{...chair,at:[25,40]}],[true]));
+  assert.ok(!defaultArrangement(space,[{...chair,look:"wood"}],[true]));
 });

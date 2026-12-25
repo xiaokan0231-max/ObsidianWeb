@@ -29,7 +29,7 @@ export function focalLength(w: number, h: number, zoom: number) {
 }
 
 // 地面落点与画图使用同一组投影参数。深度比落点近时，前面有墙、门框或柜子。
-export function floorTargets(space: RentalSpace, points: Point[], from: Point, depth: ImageData) {
+export function floorTargets(space: RentalSpace, points: Point[], from: Point, depth: ImageData, furnished=false) {
   const [x,y,z,heading] = from.pose;
   const { width,height,data } = depth;
   const doors = space.openings.map(o => o.open);
@@ -44,7 +44,7 @@ export function floorTargets(space: RentalSpace, points: Point[], from: Point, d
     // 玻璃不写深度。再沿直线检查站立范围，防止点到固定窗扇另一侧。
     const steps = Math.ceil(run/.06);
     for (let i=1;i<=steps;i++) {
-      if (!canStand(space,doors,(x+dx*i/steps)*space.scale,(z+dz*i/steps)*space.scale,[],.12)) return [];
+      if (!canStand(space,doors,(x+dx*i/steps)*space.scale,(z+dz*i/steps)*space.scale,furnished ? space.furniture??[] : [],.14)) return [];
     }
     return [{ index,dx,dz,run }];
   }).sort((a,b) => a.run-b.run);

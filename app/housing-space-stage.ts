@@ -1,4 +1,7 @@
 // 房间漫游的 three.js 部分。只允许被 housing-space.tsx 引用，它本身按需加载，three 才不会进首屏。
+import { walkRoute, walkTrack } from "./housing-panorama-motion";
+import { prefersReducedMotion as lessPanoramaMotion } from "../lib/motion";
+import { defaultArrangement, furnitureFinish, furnishedView } from "./housing-furniture-finish";
 import * as THREE from "three";
 import { makePanoramaLayer, panoramaPoints } from "./housing-panorama";
 import { hasReconstruction, makeReconstruction } from "./housing-reconstruction";
@@ -139,6 +142,14 @@ export class SpaceStage {
   private reconstruction?: ReturnType<typeof makeReconstruction>;
   private panorama?: ReturnType<typeof makePanoramaLayer>;
   private panoramic = true;
+  private journey?: { track:ReturnType<typeof walkTrack>; elapsed:number };
+  private stride = 0;
+  private stopJourney() {
+    this.journey=undefined;
+    this.stride=0;
+  }
+  private photoFurniture?: ReturnType<typeof furnishedView>;
+  private fabrics?: ReturnType<typeof furnitureFinish>;
   private leaves: { mesh: THREE.Mesh; opening: number; when: "open" | "closed" }[] = [];
   private solids: { mesh: THREE.Mesh; panels: Panel[] }[] = [];
   private overhead: THREE.Mesh[] = [];
@@ -197,6 +208,10 @@ export class SpaceStage {
       const layer = this.panorama = makePanoramaLayer(space, () => this.draw());
       if (layer) {
         this.trash.push(layer);
+        this.fabrics = furnitureFinish(space, () => this.draw());
+        if (this.fabrics) this.trash.push(this.fabrics);
+        this.photoFurniture = furnishedView(this.scene,panoramaPoints(space),()=>this.draw());
+        if (this.photoFurniture) this.trash.push(this.photoFurniture);
         for (const material of this.reconstruction.surfaces) layer.attach(material);
         // 只给固定设备补图。试摆的家具和它们的投影随后才加入场景。
         this.scene.traverse(node => {
@@ -303,6 +318,7 @@ export class SpaceStage {
     for (const { mesh, opening, when } of this.leaves) mesh.visible = this.doors[opening] === (when === "open");
   }
   private changeDoors(open: boolean[]) {
+    this.stopJourney();
     this.doors = open;
     this.showDoors();
     this.placeFurniture();
@@ -329,6 +345,7 @@ export class SpaceStage {
       e.preventDefault();
       e.stopPropagation();
       if (edits[e.code]) return edits[e.code]();
+      this.stopJourney();
       this.keys.add(moves[e.code]);
       this.target = undefined;
       this.wake();
@@ -337,6 +354,7 @@ export class SpaceStage {
     window.addEventListener("blur", () => this.keys.clear(), { signal });
     c.addEventListener("blur", () => this.keys.clear(), { signal });
     c.addEventListener("pointerdown", e => {
+      this.stopJourney();
       if (e.button) return;
       this.focus();
       c.setPointerCapture(e.pointerId);
@@ -434,6 +452,19 @@ export class SpaceStage {
 
   /** 按 dt 秒推进一步。返回是否还要继续动。 */
   private advance(dt: number) {
+    if (this.journey) {
+      const {track}=this.journey;
+      this.journey.elapsed+=dt;
+      const eye=track.sample(this.journey.elapsed);
+      this.x=eye.x*this.space.scale;
+      this.y=eye.z*this.space.scale;
+      this.turn=-eye.yaw;
+      this.pitch=eye.pitch;
+      this.stride=eye.height-EYE;
+      this.ground+=(groundAt(this.space,this.x,this.y)-this.ground)*(1-Math.exp(-14*dt));
+      if (this.journey.elapsed>=track.duration) this.stopJourney();
+      return true;
+    }
     const has = (key: string) => this.keys.has(key) ? 1 : 0;
     if (this.above) { this.keys.clear(); return false; }
     this.turn += (has("turnLeft") - has("turnRight")) * TURN * dt;
@@ -485,7 +516,7 @@ export class SpaceStage {
       this.camera.position.set(cx + far * Math.cos(tilt) * Math.sin(turn), far * Math.sin(tilt), cz + far * Math.cos(tilt) * Math.cos(turn));
       this.camera.lookAt(cx, 0, cz);
     } else {
-      this.camera.position.set(this.x / scale, EYE + this.ground, this.y / scale);
+      this.camera.position.set(this.x / scale, EYE + this.stride + this.ground, this.y / scale);
       this.camera.rotation.set(this.pitch, this.turn, 0, "YXZ");
     }
     this.camera.updateMatrixWorld();
@@ -493,6 +524,8 @@ export class SpaceStage {
     this.panorama?.update(this.camera.position,
       !!this.reconstruction?.active && this.panoramic && !this.above,
       0, 0);
+    this.photoFurniture?.update(this.camera,
+      defaultArrangement(this.space,this.items,this.doors) ? this.panorama?.current : undefined);
     this.renderer.render(this.scene, this.camera);
     this.events.onMove(this.x, this.y, this.turn, this.above);
     this.look();
@@ -546,6 +579,7 @@ export class SpaceStage {
           new THREE.MeshLambertMaterial({ color }));
         group.add(mesh);
       }
+      this.fabrics?.dress(group,item.kind);
       group.position.set(item.at[0] / scale, groundAt(this.space, ...item.at) + 0.004, item.at[1] / scale);
       group.rotation.y = -item.turn * Math.PI / 2;
       this.scene.add(group);
@@ -620,6 +654,7 @@ export class SpaceStage {
     this.setAbove(false);
   }
   setAbove(above: boolean) {
+    this.stopJourney();
     this.above = above;
     this.target = undefined;
     this.sight = "";
@@ -629,11 +664,22 @@ export class SpaceStage {
     this.draw();
   }
   setPanorama(on: boolean, index?: number) {
+    this.stopJourney();
     this.panoramic = on;
     const point = index === undefined ? undefined : panoramaPoints(this.space)[index];
     if (point) {
       const [x,,z,heading] = point.pose;
-      this.stand(x * this.space.scale, z * this.space.scale, -(point.heading ?? heading), point.pitch);
+      const scale=this.space.scale;
+      if (this.above) this.setAbove(false);
+      this.target=undefined;
+      this.keys.clear();
+      const start={x:this.x/scale,z:this.y/scale,height:EYE,yaw:-this.turn,pitch:this.pitch};
+      const end={x,z,height:EYE,yaw:point.heading ?? heading,pitch:point.pitch};
+      const path=!lessPanoramaMotion() && walkRoute(this.space,this.doors,this.items,start,end);
+      if (path) {
+        this.journey={track:walkTrack(path,start,end),elapsed:0};
+        this.wake();
+      } else this.stand(x*scale,z*scale,-end.yaw,point.pitch);
     }
     this.focus();
     this.draw();

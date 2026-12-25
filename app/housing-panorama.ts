@@ -9,6 +9,7 @@ type Panorama = {
   heading?: number;
   image: string;
   depth: string;
+  staged?: { focus?: string; image: string; depth: string };
   focus?: { heading?: number; pitch: number; image: string };
 };
 
@@ -21,6 +22,7 @@ export function panoramaPoints(space: RentalSpace): Panorama[] {
   if (!Array.isArray(list) || list.length > 16) return [];
   return list.filter(p => p && Array.isArray(p.pose) && p.pose.length === 4 && p.pose.every(Number.isFinite)
     && Number.isFinite(p.pitch) && (p.heading === undefined || Number.isFinite(p.heading)) && Array.isArray(p.label) && p.label.length === 2 && p.label.every(s => typeof s === "string")
+    && (!p.staged || ((p.staged.focus===undefined || webp(p.staged.focus)) && webp(p.staged.image) && typeof p.staged.depth==="string" && p.staged.depth.length<1500000 && p.staged.depth.startsWith("iVBORw0KGgo")))
     && webp(p.image) && (!p.focus || (Number.isFinite(p.focus.pitch)
       && (p.focus.heading === undefined || Number.isFinite(p.focus.heading)) && webp(p.focus.image)))
     && typeof p.depth === "string" && p.depth.length < 1500000 && p.depth.startsWith("iVBORw0KGgo"));
@@ -33,7 +35,7 @@ export function nearestPanoramas(points: Panorama[], camera: THREE.Vector3) {
   })).sort((a,b) => a.d2-b.d2);
   const edge = order[3]?.d2 ?? Infinity;
   return order.slice(0,3).map(({ index,d2 }, i) => ({
-    index, weight: ((.027 + order[0].d2) / (.027 + d2)) ** 5 * (i === 0 ? 1 : THREE.MathUtils.smoothstep(edge-d2, 0, .32)),
+    index, weight: ((.027 + order[0].d2) / (.027 + d2)) ** 3 * (i === 0 ? 1 : THREE.MathUtils.smoothstep(edge-d2, 0, .32)),
   }));
 }
 
