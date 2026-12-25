@@ -31,7 +31,11 @@
   border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface-raised-solid);
   box-shadow: 0 2px 5px color-mix(in srgb, var(--shade) 5%, transparent);
 }
+/* 屏幕外的卡片先不排版、不画，滚到附近再补。高度按常见的一张估，画过一次就记住实际高度。 */
+.rent-card { content-visibility: auto; contain-intrinsic-size: auto 580px; }
 .rent-card:hover { border-color: color-mix(in srgb, var(--green) 52%, var(--line-strong)); }
+/* 保存收藏或申请记录的一瞬间，只让这两处变淡并挡住再点。 */
+.rent-cards[aria-busy="true"] :is(.rent-application, .rent-card footer > button:first-child) { opacity: .56; pointer-events: none; }
 .rent-card[data-selected="true"] { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
 .rent-card p { margin: 0; }
 .rent-card button { padding: 0; }

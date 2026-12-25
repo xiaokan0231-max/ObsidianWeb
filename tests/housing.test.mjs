@@ -441,3 +441,18 @@ test("「进屋走走」的俯视小图只在本机提供，没拍过的是 404"
   assert.equal((await reply("http://localhost/api/housing/doll?rank=8")).status, 404);
   assert.equal((await reply("https://example.com/api/housing/doll?rank=7")).status, 404);
 });
+
+test("房源有增减时列表先不动，只出「有更新」按钮；卡片上的收藏状态照常跟着列表", async () => {
+  const catalog = readRentals(note([fixture, { ...fixture, name: "测试公寓 3", rank: 2, url: fixture.url + "/3" }]));
+  const { RentalBoard } = await loadAppModule("app/housing-view.tsx", {
+    globals: { window: { location: { search: "" } }, localStorage: { getItem: () => null } },
+    stubs: { "./use-housing-favorites": { useHousingFavorites: () => ({ urls: [fixture.url], applications: {} }) },
+      "./note-detail-resource": {}, "./read-model-resource": {}, "./housing-space": {} },
+  });
+  const quiet = renderToStaticMarkup(createElement(RentalBoard, { catalog }));
+  assert.doesNotMatch(quiet, /rent-fresh/);
+  assert.match(quiet, /aria-pressed="true" aria-label="收藏 测试公寓 2"/);
+  assert.match(quiet, /aria-pressed="false" aria-label="收藏 测试公寓 3"/);
+  assert.match(quiet, /class="rent-application"[^>]*aria-label="申请状态 · 测试公寓 3"/);
+  assert.match(renderToStaticMarkup(createElement(RentalBoard, { catalog, onFresh() {} })), /class="rent-primary rent-fresh"[^>]*>[^]*?有更新<\/button>/);
+});

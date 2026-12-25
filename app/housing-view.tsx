@@ -2,7 +2,7 @@
 
 import "./styles/housing.css";
 import "./styles/housing-card.css";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   HOUSING_PATH, readRentals, priceRental, filterRentals, compareRentals, recommendedOrder, guestOptions, defaultFilters, scoreLimits,
   type Rental, type RentalCatalog, type RentalDefaults, type RentalFilter, type RentalSort, type SortKey,
@@ -24,24 +24,67 @@ import { RouteLink, scoreGrade } from "./housing-score";
 // three 很大，点了「进屋走走」才下载。
 const HousingSpace = lazy(() => import("./housing-space"));
 
+type Reading = { catalog: RentalCatalog; content: string };
+// 房源增减后列表要重新搭，筛选和滚动位置都会回到开头。
+const boardKey = (catalog: RentalCatalog) => JSON.stringify([catalog.asOf, ...catalog.listings.map(row => row.url)]);
+
 export default function HousingView({ revision }: { revision: number }) {
   const ja = useUiLocale().locale === "ja";
   const [attempt, setAttempt] = useState(0);
   const [catalog, setCatalog] = useState<RentalCatalog>();
   const [failure, setFailure] = useState<"missing" | "bad" | "offline">();
+  // 后台发现房源有增减时先留着，等本人点了再换，正在看的列表不会突然跳回顶部。
+  const [waiting, setWaiting] = useState<Reading>();
+  const shown = useRef<Reading | undefined>(undefined);
+  const show = useCallback((next: Reading) => {
+    shown.current = next;
+    setCatalog(next.catalog);
+    setWaiting(undefined);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     readNoteDetail(HOUSING_PATH, undefined, controller.signal).then(({ note }) => {
       if (controller.signal.aborted) return;
       try {
-        setCatalog(readRentals(note.content, { includeArchive: true }));
+        // 重读到同样的内容就不换数据，否则每张卡片都要跟着重画。
+        if (note.content === shown.current?.content) setWaiting(undefined);
+        else show({ catalog: readRentals(note.content, { includeArchive: true }), content: note.content });
         setFailure(undefined);
       } catch { setFailure("bad"); }
     }, error => {
       if (!controller.signal.aborted) setFailure(error instanceof ReadModelFetchError && error.status === 404 ? "missing" : "offline");
     });
     return () => controller.abort();
-  }, [revision, attempt]);
+  }, [revision, attempt, show]);
+  // 调查、补图在别处写回笔记后，页面自己跟上，不用再按 R。切回窗口时看一次，开着时每半分钟看一次。
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const check = () => {
+      if (document.hidden) return;
+      controller?.abort();
+      const { signal } = controller = new AbortController();
+      readNoteDetail(HOUSING_PATH, undefined, signal).then(({ note }) => {
+        if (signal.aborted) return;
+        const current = shown.current;
+        if (note.content === current?.content) { setWaiting(undefined); setFailure(undefined); return; }
+        const next = { catalog: readRentals(note.content, { includeArchive: true }), content: note.content };
+        setFailure(undefined);
+        if (current && boardKey(next.catalog) !== boardKey(current.catalog)) setWaiting(old => old?.content === next.content ? old : next);
+        // 开着详情、相册或漫游时先不动，关掉后下一次核对再换。
+        else if (!current || !document.querySelector("dialog[open]")) show(next);
+      // 笔记正写到一半或暂时读不到都不打扰，留给下一次核对和手动重读。
+      }).catch(() => {});
+    };
+    const timer = window.setInterval(check, 30_000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [show]);
   return <>
     {failure && <div className="rent-status" role="alert">
       {failure === "missing" ? (ja ? "この環境には非公開の物件リストがありません。" : "当前环境没有私人找房笔记，请在本机工作室查看。")
@@ -50,7 +93,7 @@ export default function HousingView({ revision }: { revision: number }) {
       {catalog && (ja ? "前回の内容を表示中です。" : "正在显示上次读取的内容。")}
       <button onClick={() => setAttempt(n => n + 1)}>{ja ? "再読み込み" : "重新读取"}</button>
     </div>}
-    {catalog ? <RentalBoard key={JSON.stringify([catalog.asOf, ...catalog.listings.map(row => row.url)])} catalog={catalog} /> :
+    {catalog ? <RentalBoard key={boardKey(catalog)} catalog={catalog} onFresh={waiting && (() => show(waiting))} /> :
       !failure && <p className="rent-status" role="status">{ja ? "物件を読み込んでいます…" : "正在读取房源…"}</p>}
   </>;
 }
@@ -99,7 +142,20 @@ const compactWidths: Partial<Record<SortKey, number>> = {
   name: 215, score: 72, fixed: 94, monthly: 94, area: 81, office: 94, work: 91, friend: 94, priority: 96, merit: 140,
 };
 
-export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
+type CardActions = {
+  star: (url: string) => void; pick: (url: string) => void; detail: (url: string) => void; edit: (row: Rental) => void;
+  photo: (row: Rental, start: number) => void; walk: (row: Rental) => void;
+};
+type CardProps = Parameters<typeof RentalCard>[0];
+/** 八十多张卡片一起重画要卡一下。开关详情、打字搜索、换排序时，内容没变的卡片原样留着。 */
+const BoardCard = memo(function BoardCard({ row, locked, actions, ...card }: Pick<CardProps,
+  "row" | "catalog" | "budget" | "starred" | "checked" | "full" | "fresh" | "showUpdate"> & { locked: boolean; actions: CardActions }) {
+  return <RentalCard row={row} {...card} application={<ApplicationMark row={row} disabled={locked} onOpen={actions.edit} />}
+    onStar={locked ? undefined : () => actions.star(row.url)} onCheck={() => actions.pick(row.url)}
+    onDetail={() => actions.detail(row.url)} onPhoto={actions.photo} onWalk={actions.walk} />;
+});
+
+export function RentalBoard({ catalog, onFresh }: { catalog: RentalCatalog; onFresh?: () => void }) {
   const { locale } = useUiLocale();
   const ja = locale === "ja";
   const [prefs, setPrefs] = useState(() => preferences(catalog));
@@ -167,6 +223,20 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
   const walkRow = rows.find(row => row.space && row.url === walking && (!row.application.archived || filtered.includes(row)));
   const walk = (row: Rental) => setWalking(row.url);
   const openPhoto = (row: Rental, start: number) => setGallery({ row, start });
+  // 卡片拿到的是一组不换的函数，点下去时再取当时的收藏和勾选。
+  const doing: CardActions = { star: url => void toggleStar(url), pick: url => save({ selected: toggle(selected, url) }), detail: setDialog, edit: setEditing, photo: openPhoto, walk };
+  const latest = useRef(doing);
+  useEffect(() => { latest.current = doing; });
+  const actions = useMemo<CardActions>(() => ({
+    star: url => latest.current.star(url), pick: url => latest.current.pick(url), detail: url => latest.current.detail(url),
+    edit: row => latest.current.edit(row), photo: (row, start) => latest.current.photo(row, start), walk: row => latest.current.walk(row),
+  }), []);
+  // 保存的一瞬间只让收藏和申请按钮变淡，不为此把每张卡片重画一遍。
+  const cardLocked = !urls || readFailed;
+  // 清掉搜索词或放宽筛选时要一口气添回几十张卡片。数字先变，卡片随后跟上，打字不被卡住。
+  const cardOrder = useDeferredValue(filtered.map(row => row.url).join("\n"));
+  const rowAt = new Map(rows.map(row => [row.url, row]));
+  const cards = cardOrder ? cardOrder.split("\n").flatMap(url => rowAt.get(url) ?? []) : [];
   function label(key: SortKey) {
     if (key !== "office" && key !== "work" && key !== "friend") return fieldLabel(key, locale);
     return ja ? placeName(key, catalog, locale) + "まで" : "到" + placeName(key, catalog, locale);
@@ -245,6 +315,11 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
       </div>
       <ApplicationFilter selected={filters.application} onChange={application => apply({ application })} total={filtered.length}
         count={key => filterRentals(rows, { ...filters, application: [key] }, settings.budget, stars).length} />
+      {onFresh && <button className="rent-primary rent-fresh" onClick={onFresh}
+        title={ja ? "物件の追加・削除があります。押すと一覧を更新します" : "找房笔记里的房源有增减，点这里换成最新的列表"}>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M19 3.5v5h-5"/><path d="M17 12.5a7.5 7.5 0 1 1-1.8-7.8L19 8.5"/>
+        </svg>{ja ? "更新あり" : "有更新"}</button>}
       <label className="rent-search">
         <svg viewBox="0 0 20 20" aria-hidden="true" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.7">
           <circle cx="8" cy="8" r="5.6"/><path d="m12 12 5.5 5.5"/>
@@ -322,10 +397,9 @@ export function RentalBoard({ catalog }: { catalog: RentalCatalog }) {
     </div>
     <div ref={scroll} className="rent-list-scroll" data-layout={layout}>
       {filters.group === "favorite" && !urls ? <p role="status">{readFailed ? (ja ? "未同期" : "收藏暂不可用") : (ja ? "読み込み中…" : "正在读取收藏…")}</p>
-        : filtered.length ? layout === "cards" ? <div className="rent-cards">{filtered.map(row => <RentalCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
+        : filtered.length ? layout === "cards" ? <div className="rent-cards" aria-busy={saving}>{cards.map(row => <BoardCard key={row.url} row={row} catalog={catalog} budget={settings.budget}
         starred={stars.includes(row.url)} checked={selected.includes(row.url)} full={selected.length >= 6} fresh={days.length > 1 && row.found === days[0]} showUpdate={sort.key === "updated"}
-        application={mark(row)} onStar={starDisabled ? undefined : () => toggleStar(row.url)} onCheck={() => save({selected:toggle(selected, row.url)})}
-        onDetail={() => setDialog(row.url)} onPhoto={openPhoto} onWalk={walk} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
+        locked={cardLocked} actions={actions} />)}</div> : <table className="rent-table" data-view={view} aria-label={ja ? "物件一覧" : "房源对比表"}
         style={{ minWidth: 43 + width("rank") + width("name") + columns.reduce((n, key) => n + width(key), 0) }}>
         <colgroup>
           <col style={{width:43}}/><col style={{width:width("rank")}}/><col style={{width:width("name")}}/>

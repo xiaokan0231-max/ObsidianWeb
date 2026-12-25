@@ -20,9 +20,13 @@ async function requestMarks(change?: Change) {
   }
   return { stars: stars as string[], applications: applications as ApplicationLog };
 }
+type Marks = Awaited<ReturnType<typeof requestMarks>>;
+// 只点星标时申请记录没变，沿用原来那份，列表就不用把每套房源重算、重画一遍。
+const settle = (old: Marks | null, next: Marks): Marks =>
+  old && JSON.stringify(old.applications) === JSON.stringify(next.applications) ? { ...next, applications: old.applications } : next;
 
 export function useHousingFavorites() {
-  const [marks, setMarks] = useState<Awaited<ReturnType<typeof requestMarks>> | null>(null);
+  const [marks, setMarks] = useState<Marks | null>(null);
   const [readFailed, setReadFailed] = useState(false);
   const [writeFailed, setWriteFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -38,7 +42,7 @@ export function useHousingFavorites() {
       const next = await requestMarks();
       // 点击星标或记录申请前发出的查询可能比写入回执更晚到达。
       if (ticket !== version.current) return;
-      setMarks(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
+      setMarks(old => JSON.stringify(old) === JSON.stringify(next) ? old : settle(old, next));
       setReadFailed(false);
     } catch {
       if (ticket === version.current) setReadFailed(true);
@@ -75,7 +79,8 @@ export function useHousingFavorites() {
     setSaving(true);
     setWriteFailed(false);
     try {
-      setMarks(await requestMarks(change));
+      const next = await requestMarks(change);
+      setMarks(old => settle(old, next));
       return true;
     } catch {
       setWriteFailed(true);
