@@ -6,7 +6,8 @@ import { panoramaPoints, panoramaSteps, nearestPanoramas, makePanoramaLayer } fr
 
 import { passBy, walkRoute, walkTrack } from "../app/housing-panorama-motion.ts";
 import { positions, zBuffer } from "../app/housing-panorama-depth.ts";
-import { raster, wallProfile } from "../app/housing-panorama-raster.ts";
+import { alignment } from "../app/housing-panorama-match.ts";
+import { coverage, occupiedTiles, raster, wallProfile } from "../app/housing-panorama-raster.ts";
 import { canStand } from "../lib/housing-space.ts";
 import { defaultArrangement } from "../app/housing-furniture-finish.ts";
 
@@ -239,4 +240,47 @@ test("横跨球面接缝沿短边采样，高清覆盖和透明家具保持正�
   const focus=fill(image(4,4),[100,120,140,255]),layer=fill(image(4,4),[200,60,80,128]);
   raster(frame,50,lens,{...point,reverse:{heading:Math.PI,pitch:0}},{sphere,reverse:focus,layer});
   assert.deepEqual([...frame.data.slice(0,4)],[150,90,110,255]);
+});
+
+test("相邻机位平移和曝光分别校正，无特征墙面不产生虚假位移",()=>{
+  const w=96,h=72,left=new Uint8Array(w*h),right=new Uint8Array(w*h);
+  for (let y=2;y<h;y++) for (let x=0;x<w-3;x++) {
+    const value=30+(x*67+y*39+x*y)%160;
+    left[y*w+x]=value;
+    right[(y-2)*w+x+3]=value+9;
+  }
+  assert.deepEqual(alignment(left,right,w,h,64),{x:3/64,y:-2/64,light:9});
+  assert.deepEqual(alignment(left.fill(32),right.fill(164),w,h,64),{x:0,y:0,light:20});
+});
+
+test("跨透明图块边缘的细家具不能被跳过，缓存前后逐像素一致",()=>{
+  const image=(width,height)=>({width,height,data:new Uint8ClampedArray(4*width*height)});
+  const sphere=image(256,128),layer=image(256,128);
+  for (let y=0;y<128;y++) layer.data.set([201,140,70,255],4*(y*256+128));
+  const mask=occupiedTiles(layer);
+  assert.deepEqual([...mask],[0,1,1,0,0,1,1,0]);
+  const view={yaw:0,pitch:0,zoom:1},a=image(271,199),b=image(271,199);
+  raster(a,158,view,point,{sphere,layer});
+  coverage.set(layer,mask);
+  raster(b,158,view,point,{sphere,layer});
+  assert.equal(b.data[4*(99*271+135)],201);
+  assert.deepEqual(b.data,a.data);
+});
+
+test("走动校正只改变取景和曝光，高清图的逐像素纹理不会混入旧机位",()=>{
+  const width=303,height=202;
+  const image=()=>({width,height,data:new Uint8ClampedArray(4*width*height)});
+  const frame=image(),focus=image(),sphere=image();
+  frame.data.fill(125);
+  for (let y=0;y<height;y++) for(let x=0;x<width;x++)
+    focus.data.set([x%2 ? 210 : 30,y%2 ? 200 : 60,0,255],4*(y*width+x));
+  const lens=height/(2*.753554);
+  raster(frame,lens,{yaw:0,pitch:0,zoom:1},point,{sphere,focus},undefined,{x:-.5/lens,y:-.5/lens,light:4});
+  for(let y=60;y<140;y++) for(let x=60;x<240;x++) {
+    const i=4*(y*width+x);
+    assert.ok(Math.abs(frame.data[i]-focus.data[i]-4)<=1);
+    assert.ok(Math.abs(frame.data[i+1]-focus.data[i+1]-4)<=1);
+    assert.equal(frame.data[i+2],4);
+    assert.equal(frame.data[i+3],255);
+  }
 });

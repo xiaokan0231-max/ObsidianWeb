@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { prefersReducedMotion } from "../lib/motion";
 import { passBy, walkTrack, walkRoute, type WalkEye } from "./housing-panorama-motion";
+import { matchViews } from "./housing-panorama-match";
 import { positions } from "./housing-panorama-depth";
-import { raster, type Pictures } from "./housing-panorama-raster";
+import { coverage, raster, type Alignment, type Pictures } from "./housing-panorama-raster";
 import { RentalDialog } from "./housing-dialog";
 import { panoramaSteps, type panoramaPoints } from "./housing-panorama";
 import type { RentalSpace } from "../lib/housing-space";
@@ -14,9 +15,9 @@ import { homeLens, floorTargets, focalLength, roomPhotos, screenTargets, type Le
 
 type Points = ReturnType<typeof panoramaPoints>;
 
-async function pixels(encoded: string, format = "webp") {
+async function localPixels(url:string) {
   const image = new Image();
-  image.src = "data:image/"+format+";base64," + encoded;
+  image.src = url;
   await image.decode();
   const temp = document.createElement("canvas");
   temp.width = image.width;
@@ -28,6 +29,46 @@ async function pixels(encoded: string, format = "webp") {
   return data;
 }
 
+function imageDecoder() {
+  let worker:Worker | undefined, sequence=0, disabled=false;
+  const pending=new Map<number,(image?:ImageData|null)=>void>();
+  function close() {
+    worker?.terminate();
+    worker=undefined;
+    for (const resolve of pending.values()) resolve(disabled ? undefined : null);
+    pending.clear();
+  }
+  function disable() {
+    disabled=true;
+    close();
+  }
+  async function pixels(encoded:string,format="webp",layer=false) {
+    const url="data:image/"+format+";base64,"+encoded;
+    if (!disabled && typeof OffscreenCanvas!=="undefined" && typeof Worker!=="undefined") {
+      let image:ImageData|null|undefined;
+      try {
+        if (!worker) {
+          worker=new Worker(new URL("./housing-panorama-decode.worker.ts",import.meta.url),{type:"module"});
+          worker.onerror=worker.onmessageerror=disable;
+          worker.onmessage=({data:{id,image,mask}})=>{
+            if (mask) coverage.set(image,mask);
+            pending.get(id)?.(image);
+            pending.delete(id);
+          };
+        }
+        const id=++sequence;
+        const result=new Promise<ImageData|null|undefined>(resolve=>pending.set(id,resolve));
+        worker.postMessage({id,url,layer});
+        image=await result;
+      } catch { disable(); }
+      if (image===null) throw new DOMException("取消加载","AbortError");
+      if (image) return image;
+    }
+    return localPixels(url);
+  }
+  return {pixels,close};
+}
+
 function eyeAt(point: Points[number], view:Lens) {
   const [x,height,z]=point.pose;
   return {x,height,z,yaw:view.yaw,pitch:view.pitch};
@@ -35,7 +76,7 @@ function eyeAt(point: Points[number], view:Lens) {
 
 // 每条屏幕射线先与移动相机的深度面相交，再投回拍摄机位。视差超过可靠范围时平滑收敛。
 function paint(canvas: HTMLCanvasElement, view: Lens, point: Points[number], pic: Pictures, moving: boolean,
-  eye?: WalkEye, weight=1, transition?:ImageData, present=true) {
+  eye?: WalkEye, transition?:ImageData, offset?:Alignment) {
   if (!canvas.clientWidth || !canvas.clientHeight) return;
   const {focus,layer,dressed}=pic;
   const budget=moving ? 840000 : 1750000;
@@ -57,18 +98,18 @@ function paint(canvas: HTMLCanvasElement, view: Lens, point: Points[number], pic
     return;
   }
   const frame=transition?.width===w && transition.height===h ? transition : ctx.createImageData(w,h);
-  raster(frame,lens,view,point,pic,eye,weight);
-  if (present) ctx.putImageData(frame,0,0);
+  raster(frame,lens,view,point,pic,eye,offset);
+  ctx.putImageData(frame,0,0);
   return frame;
 }
 
-async function pictures(point: Points[number], furnished:boolean) {
+async function pictures(point: Points[number], furnished:boolean, pixels:ReturnType<typeof imageDecoder>["pixels"]) {
   const staged=furnished && point.staged;
   const dressed=staged && staged.focus;
   const [sphere,focus,depth,layer,reverse] = await Promise.all([
     pixels(point.image), dressed ? pixels(dressed).catch(()=>undefined) : point.focus ? pixels(point.focus.image).catch(() => undefined) : undefined,
     pixels(staged ? staged.depth : point.depth,"png").catch(() => undefined),
-    staged ? pixels(staged.image).catch(()=>undefined) : undefined,
+    staged ? pixels(staged.image,"webp",true).catch(()=>undefined) : undefined,
     point.reverse ? pixels(point.reverse.image).catch(()=>undefined) : undefined,
   ]);
   if (depth) positions(depth,point);
@@ -79,15 +120,17 @@ async function pictures(point: Points[number], furnished:boolean) {
 // 只解码真正经过的机位。复用回头路上刚用过的两张图，不预读菜单上不相邻的房间。
 function cachePictures(points: Points, furnished:boolean) {
   const cache = new Map<number, Promise<Pictures>>();
-  return (index: number) => {
+  const {pixels,close}=imageDecoder();
+  function get(index: number) {
     const cached=cache.get(index);
     if (cached) cache.delete(index);
-    const pending=cached ?? pictures(points[index],furnished);
+    const pending=cached ?? pictures(points[index],furnished,pixels);
     cache.set(index,pending);
     if (cache.size>3) cache.delete(cache.keys().next().value!);
     if (!cached) pending.catch(() => { if (cache.get(index) === pending) cache.delete(index); });
     return pending;
-  };
+  }
+  return {get,close(){ cache.clear(); close(); }};
 }
 
 function FloorPlan({space,points,index,ja,choose,arrow}: {
@@ -136,7 +179,8 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
   const photos = useMemo(() => roomPhotos(space,point), [space,point]);
   const [furnished,setFurnished] = useState(true);
   const anchors=useMemo(()=>points.concat(panoramaSteps(space)),[points,space]);
-  const get=useMemo(()=>cachePictures(anchors,furnished),[anchors,furnished]);
+  const {get,close}=useMemo(()=>cachePictures(anchors,furnished),[anchors,furnished]);
+  useEffect(()=>close,[close]);
   const held=useRef(0);
   const previous=useRef<{index:number;picture:Pictures;view:Lens;furnished:boolean}|null>(null);
   function choose(i: number) {
@@ -213,6 +257,8 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
       }
       prepare(1);
       let buffer:ImageData | undefined;
+      let match:Alignment | undefined;
+      let current={index:prev.index,pic:prev.picture};
       let last=0, elapsed=0;
       function step(now:number) {
         raf=0;
@@ -228,17 +274,29 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
         const lens={yaw:eye.yaw,pitch:eye.pitch,zoom:prev.view.zoom+(view.zoom-prev.view.zoom)*t};
         while (elapsed>=sequence[segment+1].time) {
           loaded.delete(sequence[segment++].index);
+          match=undefined;
           prepare(segment+1);
         }
         const a=sequence[segment], b=sequence[segment+1];
         if (loaded.has(b.index)) prepare(segment+2);
         const left=loaded.get(a.index), right=loaded.get(b.index);
-        // 补图未就绪时保留最近可用的机位，不让加载速度决定是否闪白或跳回起点。
-        const width=Math.min(.11,(b.time-a.time)*.3);
-        const fade=!right ? 0 : !left ? 1 : Math.min(1,Math.max(0,(elapsed-a.cross)/width+.5));
-        const blend=fade*fade*(3-2*fade);
-        if (fade<1 && left) buffer=paint(el,lens,anchors[a.index],left,true,eye,1,buffer,fade===0);
-        if (fade>0 && right) buffer=paint(el,lens,anchors[b.index],right,true,eye,blend,buffer);
+        // 只从一个机位采样纹理。用中点的构图和曝光偏差渐进对齐，避免混出两套家具。
+        const width=Math.min(.24,b.time-a.time,2*(a.cross-a.time),2*(b.time-a.cross));
+        const phase=width>0 ? (elapsed-a.cross)/width+.5 : Number(elapsed>=a.cross);
+        const incoming=right && (!left || elapsed>=a.cross);
+        if (incoming) current={index:b.index,pic:right};
+        else if (left) current={index:a.index,pic:left};
+        let offset:Alignment | undefined;
+        if (left && right && phase>0 && phase<1) {
+          if (!match) {
+            const mid=track.sample(a.cross);
+            match=matchViews({...mid,yaw:mid.yaw+view.yaw-to.yaw,pitch:mid.pitch+view.pitch-to.pitch},
+              anchors[a.index],left,anchors[b.index],right);
+          }
+          const weight=phase*phase*(3-2*phase)-(incoming ? 1 : 0);
+          offset={x:-weight*match.x,y:-weight*match.y,light:weight*match.light};
+        }
+        buffer=paint(el,lens,anchors[current.index],current.pic,true,eye,buffer,offset);
         arrow.current?.setAttribute("transform","translate("+((eye.x-to.x)*space.scale)+" "+((eye.z-to.z)*space.scale)+") rotate("+eye.yaw*180/Math.PI+")");
         raf=requestAnimationFrame(step);
       }

@@ -91,7 +91,9 @@ const fragment = `
       float v=ray.y*cos(tilt)-f*sin(tilt), w=f*cos(tilt)+ray.y*sin(tilt);
       vec2 q=vec2(dot(ray.xz,vec2(-front.y,front.x))/1.5,v)/(.753554*max(w,.001));
       float fade=(1.-smoothstep(.82,.995,max(abs(q.x),abs(q.y))))*step(.01,w);
-      photo=mix(photo,texture2D(detail,.5+.5*q).rgb,fade);
+      vec3 sharp=texture2D(detail,.5+.5*q).rgb;
+      float gapRGB=distance(photo,sharp);
+      photo=mix(photo,sharp,mix(fade,smoothstep(.38,.62,fade),smoothstep(.07,.34,gapRGB)));
     }
     float angle=dot(ray,normalize(panoWorld-cameraPosition));
     float confidence=visible*smoothstep(-.12,.48,angle);
@@ -99,12 +101,21 @@ const fragment = `
     float amount=weight*mix(confidence,1.,nearCamera);
     return vec4(photo*amount,amount);
   }
+  // 可见性最高的机位决定轮廓。只让颜色接近的邻居参与曝光过渡，保留遮挡检查的总覆盖率。
+  vec4 agree(vec4 sampleColor, vec3 reference) {
+    vec3 diff=sampleColor.rgb/max(.0001,sampleColor.a)-reference;
+    return sampleColor*(1.-smoothstep(.0064,.09,dot(diff,diff)));
+  }
   vec3 panoramaFinish(vec3 base){
     if(panoWeights.x<=0.) return base;
-    vec4 sum=projectPanorama(panoAt[0],panoWeights.x,panoColor[0],panoDepth[0],panoFocus[0],panoTilt.x,panoHeading.x)
-            +projectPanorama(panoAt[1],panoWeights.y,panoColor[1],panoDepth[1],panoFocus[1],panoTilt.y,panoHeading.y)
-            +projectPanorama(panoAt[2],panoWeights.z,panoColor[2],panoDepth[2],panoFocus[2],panoTilt.z,panoHeading.z);
-    float strength=smoothstep(.0002,.025,sum.a);
+    vec4 a=projectPanorama(panoAt[0],panoWeights.x,panoColor[0],panoDepth[0],panoFocus[0],panoTilt.x,panoHeading.x);
+    vec4 b=projectPanorama(panoAt[1],panoWeights.y,panoColor[1],panoDepth[1],panoFocus[1],panoTilt.y,panoHeading.y);
+    vec4 c=projectPanorama(panoAt[2],panoWeights.z,panoColor[2],panoDepth[2],panoFocus[2],panoTilt.z,panoHeading.z);
+    float strength=smoothstep(.0002,.025,a.a+b.a+c.a);
+    vec4 lead=a.a>=b.a ? a : b;
+    if(c.a>lead.a) lead=c;
+    vec3 reference=lead.rgb/max(.0001,lead.a);
+    vec4 sum=agree(a,reference)+agree(b,reference)+agree(c,reference);
     // 靠近细小构件时保留近景材质的高频细节。
     float nearDetail=(1.-smoothstep(.18,.86,length(panoWorld-cameraPosition)))
       *smoothstep(.04,.38,distance(cameraPosition.xz,panoAt[0].xz));
