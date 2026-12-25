@@ -66,7 +66,8 @@ function Rooms({ row, space, onClose, onPhoto }: Walk & { space: RentalSpace }) 
   const [doors, setDoors] = useState(() => space.openings.map(o => o.open));
   const [sight, setSight] = useState<Sight>();
   const [above, setAbove] = useState(false);
-  const [marks, setMarks] = useState(true);
+  const reconstructed = "reconstruction" in space && !!space.reconstruction;
+  const [marks, setMarks] = useState(!reconstructed);
   const [failed, setFailed] = useState(false);
   const label = ja ? "室内を歩く" : "进屋走走";
 
@@ -103,7 +104,8 @@ function Rooms({ row, space, onClose, onPhoto }: Walk & { space: RentalSpace }) 
           <p className="rent-space-keys">{above ? ja ? "ドラッグで回転、ホイールで拡大縮小。床を押すとそこに立つ" : "拖动旋转，滚轮缩放，点地板就站到那里"
             : ja ? "W A S D で移動、ドラッグで見回す、床を押すと歩く。扉は押すと開閉" : "W A S D 走动，拖动转头，点地板走过去，点门开关"}</p>
           {!above && sight && <p className="rent-space-sight" data-source={sight.source}>
-            {sight.source === "own" ? ja ? "正面：この部屋の写真" : "正前方：这间房的照片"
+            {sight.generated ? ja ? "AIで室内を再現 · 眺望はイメージ" : "AI 补全 · 窗景为示意"
+              : sight.source === "own" ? ja ? "正面：この部屋の写真" : "正前方：这间房的照片"
               : sight.source === "other" ? ja ? "正面：同じ建物の別の部屋の写真" : "正前方：借用同楼另一间的照片"
                 : ja ? "正面：写真なし、間取り図から作成" : "正前方：没有照片，按户型图补的"}
             {photo !== undefined && photo >= 0 && <button type="button" onClick={() => onPhoto(row, photo)}>{ja ? "元の写真" : "看原照片"}</button>}
@@ -132,7 +134,7 @@ function Rooms({ row, space, onClose, onPhoto }: Walk & { space: RentalSpace }) 
         <div className="rent-space-switches">
           <button type="button" aria-pressed={above} onClick={() => stage.current?.setAbove(!above)}>{ja ? "上から見る" : "俯视"}</button>
           <button type="button" aria-pressed={marks} title={ja ? "黄色は別の部屋の写真、斜線は写真なし" : "黄色是借用同楼另一间的照片，斜线是没有照片"}
-            onClick={() => { setMarks(!marks); stage.current?.setMarks(!marks); }}>{ja ? "写真の出所を表示" : "标出照片来源"}</button>
+            onClick={() => { setMarks(!marks); stage.current?.setMarks(!marks); }}>{reconstructed && marks ? ja ? "AI再現に戻る" : "恢复 AI 补全" : ja ? "写真の出所を表示" : "标出照片来源"}</button>
           <button type="button" onClick={() => stage.current?.setDoors(!passages.some(Boolean))}>{passages.some(Boolean) ? ja ? "扉を閉める" : "关上房门" : ja ? "扉を開ける" : "打开房门"}</button>
         </div>
         <section>
