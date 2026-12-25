@@ -1,5 +1,6 @@
 // 房间漫游的 three.js 部分。只允许被 housing-space.tsx 引用，它本身按需加载，three 才不会进首屏。
 import * as THREE from "three";
+import { makePanoramaLayer, panoramaPoints } from "./housing-panorama";
 import { hasReconstruction, makeReconstruction } from "./housing-reconstruction";
 import {
   beyond, boxPanels, canStand, conflicts, footprint, groundAt, groundLevels, OVERHEAD, project, roomAt, skipped, spacePanels, throughDoor,
@@ -8,7 +9,7 @@ import {
 
 const EYE = 1.55, WALK = 1.5, TURN = 1.9, DOWN = -0.2;
 const NEAR = 0.05, FAR = 20;
-export type Sight = { generated?: boolean; source: "own" | "other" | "none"; photo?: SpacePhoto };
+export type Sight = { generated?: boolean; panorama?: number; source: "own" | "other" | "none"; photo?: SpacePhoto };
 type Events = {
   /** 每一帧都可能来，页面直接改小地图上的箭头，不重新渲染。 */
   onMove(x: number, y: number, turn: number, above: boolean): void;
@@ -136,6 +137,8 @@ export class SpaceStage {
   private camera = new THREE.PerspectiveCamera(68, 1, NEAR, 60);
   private uMarks = { value: 1 };
   private reconstruction?: ReturnType<typeof makeReconstruction>;
+  private panorama?: ReturnType<typeof makePanoramaLayer>;
+  private panoramic = true;
   private leaves: { mesh: THREE.Mesh; opening: number; when: "open" | "closed" }[] = [];
   private solids: { mesh: THREE.Mesh; panels: Panel[] }[] = [];
   private overhead: THREE.Mesh[] = [];
@@ -191,6 +194,15 @@ export class SpaceStage {
     if (this.reconstruction) {
       this.uMarks.value = 0;
       this.trash.push(this.reconstruction);
+      const layer = this.panorama = makePanoramaLayer(space, () => this.draw());
+      if (layer) {
+        this.trash.push(layer);
+        for (const material of this.reconstruction.surfaces) layer.attach(material);
+        // 只给固定设备补图。试摆的家具和它们的投影随后才加入场景。
+        this.scene.traverse(node => {
+          if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) layer.attach(node.material);
+        });
+      }
     }
     this.showDoors();
     this.placeFurniture();
@@ -478,6 +490,9 @@ export class SpaceStage {
     }
     this.camera.updateMatrixWorld();
     this.reconstruction?.update(this.above, !!this.uMarks.value);
+    this.panorama?.update(this.camera.position,
+      !!this.reconstruction?.active && this.panoramic && !this.above,
+      0, 0);
     this.renderer.render(this.scene, this.camera);
     this.events.onMove(this.x, this.y, this.turn, this.above);
     this.look();
@@ -500,10 +515,11 @@ export class SpaceStage {
       }
     }
     const generated = this.reconstruction?.active;
-    const key = (generated ? "ai:" : "") + sight.source + (sight.photo?.file ?? "") + this.above;
+    const panorama = this.panorama?.current;
+    const key = (generated ? "ai:" + panorama : "") + sight.source + (sight.photo?.file ?? "") + this.above;
     if (key === this.sight) return;
     this.sight = key;
-    this.events.onSight(generated ? { ...sight, generated } : sight);
+    this.events.onSight(generated ? { ...sight, generated, panorama } : sight);
   }
   private shows(photo: SpacePhoto, point: THREE.Vector3, normal: THREE.Vector3): "clean" | "stamped" | undefined {
     const { scale } = this.space, [w, h] = photo.size;
@@ -609,6 +625,16 @@ export class SpaceStage {
     this.sight = "";
     for (const mesh of this.overhead) mesh.visible = !above;
     this.events.onAbove(above);
+    this.focus();
+    this.draw();
+  }
+  setPanorama(on: boolean, index?: number) {
+    this.panoramic = on;
+    const point = index === undefined ? undefined : panoramaPoints(this.space)[index];
+    if (point) {
+      const [x,,z,heading] = point.pose;
+      this.stand(x * this.space.scale, z * this.space.scale, -(point.heading ?? heading), point.pitch);
+    }
     this.focus();
     this.draw();
   }

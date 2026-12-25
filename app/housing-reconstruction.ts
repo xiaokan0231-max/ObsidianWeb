@@ -311,6 +311,7 @@ export function makeReconstruction(space: RentalSpace, scene: THREE.Scene, solid
     scene.add(root);
     return {
       dispose,
+      surfaces: materials.values(),
       get active() { return active; },
       update(above: boolean, marks: boolean) {
         const enabled = loaded === images.length && !marks;

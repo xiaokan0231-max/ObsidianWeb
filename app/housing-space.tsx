@@ -1,6 +1,9 @@
 "use client";
 
 import "./styles/housing-space.css";
+import { PanoramaView } from "./housing-panorama-view";
+import { panoramaPoints } from "./housing-panorama";
+import "./styles/housing-panorama.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUiLocale } from "./ui-locale";
 import { RentalDialog } from "./housing-dialog";
@@ -66,6 +69,8 @@ function Rooms({ row, space, onClose, onPhoto }: Walk & { space: RentalSpace }) 
   const [doors, setDoors] = useState(() => space.openings.map(o => o.open));
   const [sight, setSight] = useState<Sight>();
   const [above, setAbove] = useState(false);
+  const panoramas = useMemo(() => panoramaPoints(space), [space]);
+  const [panoramic, setPanoramic] = useState(true);
   const reconstructed = "reconstruction" in space && !!space.reconstruction;
   const [marks, setMarks] = useState(!reconstructed);
   const [failed, setFailed] = useState(false);
@@ -93,6 +98,11 @@ function Rooms({ row, space, onClose, onPhoto }: Walk & { space: RentalSpace }) 
   const clashes = items.map((_, i) => conflicts(live, items, i));
   const item = selected === null ? undefined : items[selected];
   const passages = space.openings.flatMap((o, i) => o.open ? [doors[i]] : []);
+  if (failed && panoramas.length) return <PanoramaView points={panoramas} space={space} title={row.name}
+    ja={ja} onClose={onClose} onPhoto={file => {
+      const i = row.photos?.findIndex(p => p.file === file);
+      if (i !== undefined && i >= 0) onPhoto(row,i);
+    }} />;
   const photo = sight?.photo && row.photos?.findIndex(p => p.file === sight.photo!.file);
   const plan = row.photos!.find(p => p.file === space.plan)!;
   const [planWidth, planHeight] = space.planSize;
@@ -104,7 +114,21 @@ function Rooms({ row, space, onClose, onPhoto }: Walk & { space: RentalSpace }) 
           <p className="rent-space-keys">{above ? ja ? "ドラッグで回転、ホイールで拡大縮小。床を押すとそこに立つ" : "拖动旋转，滚轮缩放，点地板就站到那里"
             : ja ? "W A S D で移動、ドラッグで見回す、床を押すと歩く。扉は押すと開閉" : "W A S D 走动，拖动转头，点地板走过去，点门开关"}</p>
           {!above && sight && <p className="rent-space-sight" data-source={sight.source}>
-            {sight.generated ? ja ? "AIで室内を再現 · 眺望はイメージ" : "AI 补全 · 窗景为示意"
+            {panoramas.length > 0 && sight.generated ? <>
+              <select className="panorama-picker" aria-label={ja ? "360°の視点へ移動" : "切换全景机位"}
+                value="" onChange={e => {
+                  const index = Number(e.currentTarget.value);
+                  setPanoramic(true);
+                  stage.current?.setPanorama(true, index);
+                }}>
+                <option value="" disabled>{sight.panorama === undefined ? ja ? "AI 補完" : "AI 补全" : "AI 360° · " + panoramas[sight.panorama].label[ja ? 1 : 0]}</option>
+                {panoramas.map((point,i) => <option key={i} value={i}>{point.label[ja ? 1 : 0]}</option>)}
+              </select>
+              <button type="button" onClick={() => {
+                setPanoramic(!panoramic);
+                stage.current?.setPanorama(!panoramic);
+              }}>{panoramic ? ja ? "3D に戻る" : "看模型" : ja ? "360° 表示" : "看全景"}</button>
+            </> : sight.generated ? ja ? "AIで室内を再現 · 眺望はイメージ" : "AI 补全 · 窗景为示意"
               : sight.source === "own" ? ja ? "正面：この部屋の写真" : "正前方：这间房的照片"
               : sight.source === "other" ? ja ? "正面：同じ建物の別の部屋の写真" : "正前方：借用同楼另一间的照片"
                 : ja ? "正面：写真なし、間取り図から作成" : "正前方：没有照片，按户型图补的"}

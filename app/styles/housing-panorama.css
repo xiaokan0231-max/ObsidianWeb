@@ -1,0 +1,22 @@
+.rent-space-sight:has(.panorama-picker)::before { background: #e2b365; box-shadow: none; }
+.rent-space-sight .panorama-picker {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  padding: 2px 0;
+  background-color: transparent;
+  color-scheme: dark;
+}
+.rent-space-sight .panorama-picker option { background: #21332f; color: white; }
+.rent-space-sight .panorama-picker:focus-visible { outline: 2px solid currentColor; }
+.rent-dialog .rent-space.pano-only { display: block; background: #292e2c; }
+.pano-only .rent-space-view { height: 100%; }
+.pano-label { color: var(--green); font-size: 13px; white-space: nowrap; }
+.pano-location { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: inherit; background: var(--surface-sunken); }
+.pano-nav, .pano-tip { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: white; background: #12241fde; border-radius: 14px; box-shadow: 0 2px 12px #0002; }
+.pano-nav { bottom: 54px; display: flex; gap: 12px; align-items: center; padding: 5px; font-size: 14px; }
+.pano-nav button { color: white; background: #ffffff12; border-radius: 10px; padding: 5px 14px; font-size: 20px; }
+.pano-nav button:hover { background: #ffffff35; }
+.pano-tip { bottom: 14px; padding: 6px 12px; font-size: 12px; pointer-events: none; }
