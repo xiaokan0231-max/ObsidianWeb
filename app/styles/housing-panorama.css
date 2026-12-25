@@ -20,3 +20,38 @@
 .pano-nav button { color: white; background: #ffffff12; border-radius: 10px; padding: 5px 14px; font-size: 20px; }
 .pano-nav button:hover { background: #ffffff35; }
 .pano-tip { bottom: 14px; padding: 6px 12px; font-size: 12px; pointer-events: none; }
+.rent-dialog:has(.pano-only) header button[aria-pressed="true"] { color: white; background: #206550; }
+.rent-dialog:has(.pano-only) header button:disabled { opacity: .6; }
+.pano-map, .pano-compare {
+  position: absolute;
+  top: 80px;
+  z-index: 2;
+  color: #f8faf9;
+  border: 1px solid #ffffff35;
+  border-radius: 14px;
+  background: #12251fed;
+  box-shadow: 0 5px 22px #111b1830;
+}
+.pano-map { right: 16px; width: min(42%, 380px); }
+.pano-map svg { display: block; width: 100%; height: 100%; }
+.pano-map button { position: absolute; width: 13px; height: 13px; padding: 0; background: #33564e; border: 2px solid white; border-radius: 50%; transform: translate(-50%,-50%); box-shadow: 0 1px 3px #0005; }
+.pano-map button[aria-pressed="true"] { background: #00a071; outline: 2px solid #139c7960; }
+.pano-map button:hover, .pano-map button:focus-visible { background: #c76c13; z-index: 1; }
+.pano-compare { left: 16px; width: min(24%, 205px, 17vh); display: grid; gap: 5px; padding: 7px; }
+.pano-compare > div { display: flex; align-items: center; justify-content: space-between; padding-left: 3px; font-size: 12px; }
+.pano-compare > div button { color: white; font-size: 17px; padding: 0 6px; }
+.pano-compare > button { padding: 0; cursor: zoom-in; }
+.pano-compare img { display: block; width: 100%; max-height: calc(50dvh - 125px); object-fit: contain; border-radius: 8px; }
+.pano-spots button {
+  position: absolute; left: 0; top: 0; padding: 0; width: 52px; height: 38px; border: 0; background: transparent;
+}
+.pano-spots button::before {
+  content: ""; position: absolute; inset: 9px 4px; border: 2px solid #fff; border-radius: 50%;
+  background: #ffffff45; box-shadow: 0 2px 6px #30231a50, inset 0 1px 3px #30231a50;
+}
+.pano-spots button:is(:hover,:focus-visible)::before { background: #12604caa; }
+.pano-spots span {
+  display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); border-radius: 8px;
+  white-space: nowrap; color: white; background: #12251fe8; padding: 6px 10px; font-size: 13px;
+}
+.pano-spots button:is(:hover,:focus-visible) span { display: block; }

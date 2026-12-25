@@ -9,7 +9,7 @@ type Panorama = {
   heading?: number;
   image: string;
   depth: string;
-  focus?: { pitch: number; image: string };
+  focus?: { heading?: number; pitch: number; image: string };
 };
 
 function webp(data: unknown) {
@@ -21,7 +21,8 @@ export function panoramaPoints(space: RentalSpace): Panorama[] {
   if (!Array.isArray(list) || list.length > 16) return [];
   return list.filter(p => p && Array.isArray(p.pose) && p.pose.length === 4 && p.pose.every(Number.isFinite)
     && Number.isFinite(p.pitch) && (p.heading === undefined || Number.isFinite(p.heading)) && Array.isArray(p.label) && p.label.length === 2 && p.label.every(s => typeof s === "string")
-    && webp(p.image) && (!p.focus || (Number.isFinite(p.focus.pitch) && webp(p.focus.image)))
+    && webp(p.image) && (!p.focus || (Number.isFinite(p.focus.pitch)
+      && (p.focus.heading === undefined || Number.isFinite(p.focus.heading)) && webp(p.focus.image)))
     && typeof p.depth === "string" && p.depth.length < 1500000 && p.depth.startsWith("iVBORw0KGgo"));
 }
 
@@ -39,11 +40,11 @@ export function nearestPanoramas(points: Panorama[], camera: THREE.Vector3) {
 const fragment = `
   varying vec3 panoWorld;
   uniform vec4 panoAt[3];
-  uniform vec3 panoWeights, panoLight, panoTilt;
+  uniform vec3 panoWeights, panoLight, panoTilt, panoHeading;
   uniform sampler2D panoColor[3], panoDepth[3], panoFocus[3];
 
   // 对同一个世界坐标逐机位检查可见性。被门套、柱子或柜体挡住时，沿用真实几何的材质。
-  vec4 projectPanorama(vec4 at, float weight, sampler2D picture, sampler2D ranges, sampler2D detail, float tilt) {
+  vec4 projectPanorama(vec4 at, float weight, sampler2D picture, sampler2D ranges, sampler2D detail, float tilt, float heading) {
     if(weight<.0001) return vec4(0.);
     vec3 delta=panoWorld-at.xyz;
     // 正好站到机位时，抵消拍摄高度与默认眼高之间的小偏差，防止窗框被切成两段。
@@ -69,7 +70,7 @@ const fragment = `
     }
     // 同机位向前拍摄的 3:2 高清视角，垂直视场 74 度。视野边缘过渡到球面。
     if(abs(tilt)<1.58) {
-      vec2 front=vec2(sin(at.w),-cos(at.w));
+      vec2 front=vec2(sin(heading),-cos(heading));
       float f=dot(ray.xz,front);
       float v=ray.y*cos(tilt)-f*sin(tilt), w=f*cos(tilt)+ray.y*sin(tilt);
       vec2 q=vec2(dot(ray.xz,vec2(-front.y,front.x))/1.5,v)/(.753554*max(w,.001));
@@ -84,9 +85,9 @@ const fragment = `
   }
   vec3 panoramaFinish(vec3 base){
     if(panoWeights.x<=0.) return base;
-    vec4 sum=projectPanorama(panoAt[0],panoWeights.x,panoColor[0],panoDepth[0],panoFocus[0],panoTilt.x)
-            +projectPanorama(panoAt[1],panoWeights.y,panoColor[1],panoDepth[1],panoFocus[1],panoTilt.y)
-            +projectPanorama(panoAt[2],panoWeights.z,panoColor[2],panoDepth[2],panoFocus[2],panoTilt.z);
+    vec4 sum=projectPanorama(panoAt[0],panoWeights.x,panoColor[0],panoDepth[0],panoFocus[0],panoTilt.x,panoHeading.x)
+            +projectPanorama(panoAt[1],panoWeights.y,panoColor[1],panoDepth[1],panoFocus[1],panoTilt.y,panoHeading.y)
+            +projectPanorama(panoAt[2],panoWeights.z,panoColor[2],panoDepth[2],panoFocus[2],panoTilt.z,panoHeading.z);
     float strength=smoothstep(.0002,.025,sum.a);
     // 靠近细小构件时保留近景材质的高频细节。
     float nearDetail=(1.-smoothstep(.18,.86,length(panoWorld-cameraPosition)))
@@ -102,10 +103,13 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
   const loader = new THREE.TextureLoader();
   const pending = points.map(() => 2);
   let disposed = false, current: number | undefined;
+  const visible = new Set<number>();
+  // 同时只有三个机位可能上屏。其余大图等到靠近时加载，回头还能复用上一个机位。
+  const details = new Map<number, THREE.Texture>();
   function load(encoded: string, depth: boolean, index: number) {
     const texture = loader.load("data:image/" + (depth ? "png" : "webp") + ";base64," + encoded, () => {
       if (disposed) return;
-      if (--pending[index] === 0) draw();
+      if (--pending[index] === 0 && visible.has(index)) draw();
     });
     texture.wrapS = THREE.RepeatWrapping;
     if (depth) {
@@ -114,24 +118,28 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
     } else texture.anisotropy = 4;
     return texture;
   }
-  const maps = points.map(({image,depth,focus},i) => {
-    const picture = load(image,false,i), ranges = load(depth,true,i);
-    // 高清补片解码失败时，基础全景仍可使用。
-    const map = { picture, ranges, detail: undefined as THREE.Texture | undefined, ready: false };
-    if (focus) {
-      map.detail = loader.load("data:image/webp;base64," + focus.image, () => {
-        if (disposed) return;
-        map.ready = true;
-        if (!pending[i]) draw();
-      });
-      map.detail.anisotropy = 4;
-    }
-    return map;
-  });
+  const maps = points.map(({image,depth},i) => ({
+    picture: load(image,false,i), ranges: load(depth,true,i), ready: false,
+  }));
+  function detailAt(index: number) {
+    const focus = points[index].focus;
+    if (!focus) return;
+    const cached = details.get(index);
+    if (cached) return cached;
+    const texture = loader.load("data:image/webp;base64," + focus.image, t => {
+      if (disposed || details.get(index) !== t) return;
+      maps[index].ready = true;
+      if (!pending[index] && visible.has(index)) draw();
+    });
+    texture.anisotropy = 4;
+    details.set(index,texture);
+    return texture;
+  }
   const uniforms = {
     panoAt: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
     panoWeights: { value: new THREE.Vector3() },
     panoLight: { value: new THREE.Vector3(1,1,1) },
+    panoHeading: { value: new THREE.Vector3() },
     panoTilt: { value: new THREE.Vector3(5,5,5) },
     panoFocus: { value: Array<THREE.Texture>(3).fill(maps[0].picture) },
     panoColor: { value: Array<THREE.Texture>(3).fill(maps[0].picture) },
@@ -165,8 +173,20 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
       const weights = uniforms.panoWeights.value;
       weights.set(0,0,0);
       current = undefined;
+      visible.clear();
       if (!enabled) return;
       const nearest = nearestPanoramas(points,camera);
+      for (const { index } of nearest) {
+        visible.add(index);
+        detailAt(index);
+      }
+      for (const [index, texture] of details) {
+        if (details.size <= 4) break;
+        if (visible.has(index)) continue;
+        texture.dispose();
+        maps[index].ready = false;
+        details.delete(index);
+      }
       if (pending[nearest[0].index]) return;
       current = nearest[0].index;
       const tint = uniforms.panoLight.value;
@@ -179,8 +199,9 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
         uniforms.panoAt.value[i].set(...points[index].pose);
         uniforms.panoColor.value[i] = maps[index].picture;
         uniforms.panoDepth.value[i] = maps[index].ranges;
-        const { ready, detail } = maps[index];
+        const { ready } = maps[index], detail = details.get(index);
         uniforms.panoFocus.value[i] = ready && detail ? detail : maps[index].picture;
+        uniforms.panoHeading.value.setComponent(i, points[index].focus?.heading ?? points[index].pose[3]);
         uniforms.panoTilt.value.setComponent(i, ready ? points[index].focus!.pitch : 5);
         weights.setComponent(i,weight);
       });
@@ -188,7 +209,9 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
     dispose() {
       disposed = true;
       restore.forEach(reset => reset());
-      maps.forEach(({ picture,ranges,detail }) => { picture.dispose(); ranges.dispose(); detail?.dispose(); });
+      maps.forEach(({ picture,ranges }) => { picture.dispose(); ranges.dispose(); });
+      details.forEach(t => t.dispose());
+      details.clear();
     },
   };
 }

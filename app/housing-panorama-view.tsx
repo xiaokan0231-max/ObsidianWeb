@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RentalDialog } from "./housing-dialog";
 import type { panoramaPoints } from "./housing-panorama";
 import type { RentalSpace } from "../lib/housing-space";
 
-type Points = ReturnType<typeof panoramaPoints>;
-type View = { yaw: number; pitch: number; zoom: number };
+import { photoUrl } from "./housing-fields";
+import { homeLens, floorTargets, focalLength, roomPhotos, screenTargets, type Lens } from "./housing-panorama-navigation";
 
-async function pixels(encoded: string) {
+type Points = ReturnType<typeof panoramaPoints>;
+
+async function pixels(encoded: string, format = "webp") {
   const image = new Image();
-  image.src = "data:image/webp;base64," + encoded;
+  image.src = "data:image/"+format+";base64," + encoded;
   await image.decode();
   const temp = document.createElement("canvas");
   temp.width = image.width;
@@ -21,26 +23,48 @@ async function pixels(encoded: string) {
 }
 
 // 无 WebGL 时直接把屏幕射线投到球面。拖动时降低采样密度，停下来再画清晰的一帧。
-function paint(canvas: HTMLCanvasElement, view: View, sphere: ImageData, focus: ImageData | undefined, tilt: number, moving: boolean) {
+// 默认构图完全落在高清图内时，可用浏览器直接缩放，避免逐像素重投影。
+function paint(canvas: HTMLCanvasElement, view: Lens, point: Points[number], {sphere,focus}: Pictures, moving: boolean) {
   if (!canvas.clientWidth || !canvas.clientHeight) return;
-  const ratio = Math.min(devicePixelRatio, Math.sqrt((moving ? 175000 : 1750000)/(canvas.clientWidth*canvas.clientHeight)));
-  const w = Math.round(canvas.clientWidth*ratio), h = Math.round(canvas.clientHeight*ratio);
+  const ratio = Math.min(devicePixelRatio, Math.sqrt((moving ? 325000 : 1750000)/(canvas.clientWidth*canvas.clientHeight)));
+  const w = Math.max(1,Math.round(canvas.clientWidth*ratio)), h = Math.max(1,Math.round(canvas.clientHeight*ratio));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  const ctx = canvas.getContext("2d")!, frame = ctx.createImageData(w,h);
-  const { yaw,pitch,zoom } = view;
+  const ctx = canvas.getContext("2d")!;
+  const { pitch,zoom } = view, yaw = view.yaw-point.pose[3];
+  const tilt = point.focus?.pitch ?? 0, hdYaw = view.yaw-(point.focus?.heading ?? point.pose[3]);
+  const hc = Math.cos(hdYaw), hs = Math.sin(hdYaw);
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const ct = Math.cos(tilt), st = Math.sin(tilt);
-  const lens = Math.max(h/.71,w/1.1)*.5*zoom;
+  const lens = focalLength(w,h,zoom);
+  if (focus && hdYaw===0 && pitch===tilt && Math.max(w/1.5,h)<=lens*1.421) {
+    const temp = document.createElement("canvas");
+    temp.width = focus.width;
+    temp.height = focus.height;
+    temp.getContext("2d")!.putImageData(focus,0,0);
+    const height = lens*1.507108, width = height*1.5;
+    ctx.drawImage(temp,(w-width)/2,(h-height)/2,width,height);
+    return;
+  }
+  const frame = ctx.createImageData(w,h);
   for (let j=0, i=0;j<h;j++) {
     const up = (h*.5-j-.5)/lens, y = sp+up*cp, front = cp-up*sp;
     for (let k=0;k<w;k++,i+=4) {
       const right = (k+.5-w*.5)/lens;
-      const x = right*cy+front*sy, z = front*cy-right*sy;
+      const fx = right*hc+front*hs, z = front*hc-right*hs;
       const f = z*ct+y*st;
-      const u = x/(1.5*.753554*f), v = (y*ct-z*st)/(.753554*f);
+      const u = fx/(1.5*.753554*f), v = (y*ct-z*st)/(.753554*f);
       const a = focus && f>0 ? Math.min(1,Math.max(0,(.995-Math.max(Math.abs(u),Math.abs(v)))/.175)) : 0;
+      if (moving) {
+        const hd = focus && a>.5;
+        const src = hd ? focus : sphere;
+        const col = hd ? (.5+.5*u) : .5+Math.atan2(right*cy+front*sy,front*cy-right*sy)/(2*Math.PI);
+        const row = hd ? (.5-.5*v) : .5-Math.atan2(y,Math.sqrt(right*right+front*front))/Math.PI;
+        const offset = (Math.min(src.height-1,Math.floor(row*src.height))*src.width+Math.floor(col*src.width)%src.width)*4;
+        frame.data[i]=src.data[offset]; frame.data[i+1]=src.data[offset+1]; frame.data[i+2]=src.data[offset+2]; frame.data[i+3]=255;
+        continue;
+      }
       if (a<1) {
-        const lon = Math.atan2(x,z), lat = Math.atan2(y,Math.sqrt(x*x+z*z));
+        const lon = Math.atan2(right*cy+front*sy,front*cy-right*sy), lat = Math.atan2(y,Math.sqrt(right*right+front*front));
         sample(sphere,.5+lon/(2*Math.PI),.5-lat/Math.PI,frame.data,i,1);
       }
       if (a && focus) sample(focus,.5+.5*u,.5-.5*v,frame.data,i,a*a*(3-2*a));
@@ -61,41 +85,117 @@ function sample({width,height,data}: ImageData, u: number, v: number, out: Uint8
   }
 }
 
+async function pictures(point: Points[number]) {
+  const [sphere,focus,depth] = await Promise.all([
+    pixels(point.image), point.focus ? pixels(point.focus.image).catch(() => undefined) : undefined,
+    pixels(point.depth,"png").catch(() => undefined),
+  ]);
+  return { sphere,focus,depth };
+}
+type Pictures = Awaited<ReturnType<typeof pictures>>;
+
+// 解码后的整组图片远大于下载体积。只缓存当前与前后两站，并复用正在解码的任务。
+function cachePictures(points: Points) {
+  const cache = new Map<number, Promise<Pictures>>();
+  return (index: number) => {
+    const keys = new Set([index,(index+1)%points.length,(index+points.length-1)%points.length]);
+    for (const key of cache.keys()) if (!keys.has(key)) cache.delete(key);
+    for (const key of keys) {
+      if (cache.has(key)) continue;
+      const pending = pictures(points[key]);
+      cache.set(key,pending);
+      pending.catch(() => { if (cache.get(key) === pending) cache.delete(key); });
+    }
+    return cache.get(index)!;
+  };
+}
+
+function FloorPlan({space,points,index,ja,choose,arrow}: {
+  space: RentalSpace; points: Points; index: number; ja: boolean; choose: (i: number) => void;
+  arrow: React.RefObject<SVGGElement | null>;
+}) {
+  const corners = space.rooms.flatMap(r => r.outline);
+  const xs = corners.map(p => p[0]), zs = corners.map(p => p[1]);
+  const left = Math.min(...xs)-18, top = Math.min(...zs)-18;
+  const width = Math.max(...xs)-left+18, height = Math.max(...zs)-top+18;
+  const [x,,z] = points[index].pose;
+  const scale = space.scale;
+  // 视锥留在实际相机位置，只把贴得太近的按钮沿上下方向错开。
+  const dots = points.map(({pose:[px,,pz]}) => ({u:(px*scale-left)/width, v:(pz*scale-top)/height}));
+  const dy = dots.map(({u,v},i) => {
+    const neighbor = dots.find((p,j) => j!==i && Math.hypot((p.u-u)*width,(p.v-v)*height)<30);
+    return !neighbor ? 0 : v>neighbor.v || (v===neighbor.v && u>neighbor.u) ? 8 : -8;
+  });
+  return <div className="pano-map" style={{aspectRatio: width+"/"+height}}>
+    <svg aria-hidden="true" viewBox={[left,top,width,height].join(" ")}>
+      {space.rooms.map(r=><polygon key={r.id} points={r.outline.join(" ")} fill="#ecebe0" stroke="#6f8279" strokeWidth="3" />)}
+      {space.openings.map(({rect:[a,b,c,d],open},i)=>open && <rect key={i} x={a-2} y={b-2} width={c-a+4} height={d-b+4} fill="#ecebe0" />)}
+      <g transform={"translate("+x*scale+" "+z*scale+")"}>
+        <g ref={arrow}><path d="M0 0 L-51 -53 Q0 -92 51 -53 Z" fill="#139c7960"/><path d="M0 -30 L-11 -14 L11 -14 Z" fill="#0b6553"/></g>
+      </g>
+    </svg>
+    {points.map(({label},i)=><button key={i} type="button" title={label[ja?1:0]}
+      aria-label={(ja?"移動 ":"前往 ")+label[ja?1:0]} aria-pressed={i===index} onClick={()=>choose(i)}
+      style={{left:dots[i].u*100+"%",top:"calc("+dots[i].v*100+"% + "+dy[i]+"px)"}} />)}
+  </div>;
+}
+
 export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
   points: Points; space: RentalSpace; title: string; ja: boolean;
   onClose: () => void; onPhoto: (file: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const arrow = useRef<SVGGElement>(null);
+  const markers = useRef<HTMLDivElement>(null);
   const [index,setIndex] = useState(0);
-  const [problem,setProblem] = useState(false);
+  const [failed,setFailed] = useState<number>();
+  const [plan,setPlan] = useState(false);
+  const [compare,setCompare] = useState(false);
+  const [reset,setReset] = useState(0);
   const point = points[index], count = points.length;
-  const [x,,z,heading] = point.pose;
-  const dist = ({ camera: { at } }: RentalSpace["photos"][number]) => Math.hypot(at[0]/space.scale-x,at[1]/space.scale-z);
-  const source = space.photos.filter(p => !p.other).sort((a,b) => dist(a)-dist(b))[0];
-  const go = (offset: number) => setIndex(i => (i+offset+count)%count);
+  const photos = useMemo(() => roomPhotos(space,point), [space,point]);
+  const get = useMemo(() => cachePictures(points), [points]);
+  function choose(i: number) {
+    if (i===index) setReset(r=>r+1);
+    else setIndex(i);
+  }
+  const go = (offset: number) => choose((index+offset+count)%count);
   useEffect(() => {
     const el = canvas.current!;
     let stopped = false, raf = 0, timer = 0;
-    const view = { yaw: (point.heading ?? heading)-heading, pitch: point.pitch, zoom: 1 };
-    let picture: ImageData | undefined, detail: ImageData | undefined;
+    const pins = markers.current!.children;
+    const view = homeLens(point);
+    let picture: Pictures | undefined;
+    let targets: ReturnType<typeof floorTargets> = [];
     function render(moving = false) {
-      if (picture) paint(el,view,picture,detail,point.focus?.pitch ?? 0,moving);
+      if (!picture) return;
+      paint(el,view,point,picture,moving);
+      arrow.current?.setAttribute("transform","rotate("+view.yaw*180/Math.PI+")");
+
+      const visible = screenTargets(targets,point.pose[1],view,el.clientWidth,el.clientHeight);
+      for (let i=0;i<pins.length;i++) {
+        const button = pins[i] as HTMLButtonElement, p = visible.find(t=>t.index===i);
+        button.hidden = !p;
+        if (p) button.style.transform = "translate("+p.left+"px,"+p.top+"px) translate(-50%,-50%)";
+      }
     }
     function refresh() {
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(true); });
       clearTimeout(timer);
-      timer = window.setTimeout(() => render(),130);
+      timer = window.setTimeout(() => render(),110);
     }
-    const ready = point.focus ? pixels(point.focus.image).catch(() => undefined) : undefined;
-    Promise.all([pixels(point.image),ready]).then(([image,hd]) => {
-      if (stopped) return;
-      picture = image;
-      detail = hd;
-      render();
-      setProblem(false);
-    }).catch(() => { if (!stopped) setProblem(true); });
-    const resize = new ResizeObserver(refresh);
+    const resize = new ResizeObserver(() => { if (picture) refresh(); });
     resize.observe(el);
+    get(index).then(next => {
+      if (stopped) return;
+      picture = next;
+      clearTimeout(timer);
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (next.depth) targets = floorTargets(space,points,point,next.depth);
+      render();
+      setFailed(undefined);
+    }).catch(() => { if (!stopped) setFailed(index); });
     let lastX = 0, lastY = 0;
     function down(e: PointerEvent) {
       el.setPointerCapture(e.pointerId);
@@ -104,7 +204,7 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
     }
     function move(e: PointerEvent) {
       if (!el.hasPointerCapture(e.pointerId)) return;
-      const speed = 1.55/(el.clientHeight*view.zoom);
+      const speed = 1/focalLength(el.clientWidth,el.clientHeight,view.zoom);
       view.yaw -= (e.clientX-lastX)*speed;
       view.pitch = Math.min(1.57,Math.max(-1.57,view.pitch+(e.clientY-lastY)*speed));
       lastX=e.clientX; lastY=e.clientY;
@@ -116,14 +216,17 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
       refresh();
     }
     function key(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLSelectElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLSelectElement || !el.closest("dialog")?.contains(e.target as Node)) return;
       const k = e.key.toLowerCase();
       if (k==="w" || k==="arrowup" || k==="s" || k==="arrowdown") {
         if (!e.repeat) setIndex(i => (i+(k==="w" || k==="arrowup" ? 1 : -1)+count)%count);
       } else if (["a","d","arrowleft","arrowright"].includes(k)) {
         view.yaw += k==="a" || k==="arrowleft" ? -.15 : .15;
         refresh();
-      } else return;
+      } else if (k==="r") setReset(n=>n+1);
+      else if (k==="m" && !e.repeat) setPlan(on=>!on);
+      else if (k==="v" && !e.repeat && photos.length) setCompare(on=>!on);
+      else return;
       e.preventDefault();
     }
     el.focus({ preventScroll: true });
@@ -141,25 +244,41 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
       el.removeEventListener("wheel",wheel);
       window.removeEventListener("keydown",key);
     };
-  },[point,heading,count]);
+  },[point,points,index,get,photos,count,reset,space]);
 
   return <RentalDialog title={title} onClose={onClose} tools={<>
     <strong className="pano-label">AI 360°</strong>
-    <select className="pano-location" aria-label={ja ? "視点" : "切换全景机位"} value={index} onChange={e=>setIndex(Number(e.target.value))}>
+    <select className="pano-location" aria-label={ja ? "視点" : "切换全景机位"} value={index} onChange={e=>choose(Number(e.target.value))}>
       {points.map((p,i)=><option key={i} value={i}>{p.label[ja ? 1 : 0]}</option>)}
     </select>
-    {source && <button type="button" onClick={()=>onPhoto(source.file)}>{ja ? "元の写真" : "看原照片"}</button>}
+    <button type="button" aria-pressed={plan} title="M" onClick={()=>setPlan(!plan)}>{ja ? "間取り" : "户型图"}</button>
+    <button type="button" aria-pressed={compare && !!photos.length} disabled={!photos.length} title="V" onClick={()=>setCompare(!compare)}>
+      {!photos.length ? ja ? "写真なし" : "暂无原片" : ja ? "写真比較" : "原片对照"}
+    </button>
   </>}>
     <div className="rent-space pano-only">
       <div className="rent-space-view">
-        <canvas ref={canvas} tabIndex={0} aria-label={point.label[ja ? 1 : 0]+" 360°"} />
-        {problem && <p role="alert">{ja ? "画像を読み込めません" : "全景加载失败"}</p>}
+        <canvas ref={canvas} tabIndex={0} aria-label={point.label[ja ? 1 : 0]+" 360°"} onDoubleClick={()=>choose(index)} />
+        {failed===index && <p role="alert">{ja ? "画像を読み込めません" : "全景加载失败"}<button onClick={()=>choose(index)}>{ja?"再試行":"重试"}</button></p>}
+        <div className="pano-spots" ref={markers} key={index}>
+          {points.map(({label},i)=><button key={i} hidden type="button" onClick={()=>choose(i)}
+            aria-label={(ja?"床から移動 ":"从地面前往 ")+label[ja?1:0]}><span>{label[ja?1:0]}</span></button>)}
+        </div>
+        <div hidden={!plan}><FloorPlan {...{space,points,index,ja,choose,arrow}} /></div>
+        {compare && photos.length>0 && <div className="pano-compare">
+          <div>{ja?"室内写真":"房源原片"}<button type="button" aria-label={ja?"比較を閉じる":"收起对照"} onClick={()=>setCompare(false)}>×</button></div>
+          {photos.map(p=><button type="button" key={p.file} onClick={()=>onPhoto(p.file)}>
+            {/* 需要与原始文件逐像素对照，直接读取房源私有照片。 */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photoUrl(p)} alt={ja?"室内写真を拡大":"放大房源原片"} /></button>)}
+        </div>}
         <div className="pano-nav">
           <button type="button" onClick={()=>go(-1)} aria-label={ja ? "前の視点" : "上一机位"}>←</button>
           <span aria-live="polite">{point.label[ja ? 1 : 0]}　{index+1} / {count}</span>
           <button type="button" onClick={()=>go(1)} aria-label={ja ? "次の視点" : "下一机位"}>→</button>
+          <button type="button" aria-label={ja?"視点を戻す":"回正视角"} title={ja?"正面に戻る (R)":"回正视角 (R)"} onClick={()=>choose(index)}>⟲</button>
         </div>
-        <div className="pano-tip">{ja ? "ドラッグで見回す · W / S で移動 · 3D には WebGL が必要です" : "拖动环视 · 滚轮缩放 · W / S 换机位 · 启用 WebGL 可自由走动"}</div>
+        <div className="pano-tip">{ja ? "ドラッグで見回す · W / S で移動 · 3D には WebGL が必要です" : "拖动环视 · 滚轮缩放 · W / S 换机位 · 自由走动需 WebGL"}</div>
       </div>
     </div>
   </RentalDialog>;

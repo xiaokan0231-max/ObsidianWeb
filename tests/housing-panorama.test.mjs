@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { homeLens, roomPhotos, floorTargets, screenTargets } from "../app/housing-panorama-navigation.ts";
 import { panoramaPoints, nearestPanoramas, makePanoramaLayer } from "../app/housing-panorama.ts";
 
 const point = {
@@ -40,7 +41,7 @@ test("球面和深度就绪后再投影，高清图可稍后加入，还原模�
     pending.push(() => loaded(texture));
     return texture;
   });
-  const layer = makePanoramaLayer({ panoramas: [{...point,focus:{pitch:-.25,image:point.image}},point] }, () => draws++);
+  const layer = makePanoramaLayer({ panoramas: [{...point,focus:{heading:1.1,pitch:-.25,image:point.image}},point] }, () => draws++);
   const material = new THREE.MeshStandardMaterial(), compile = material.onBeforeCompile;
   const shader = { vertexShader: "void main() {}", fragmentShader: "void main() {}", uniforms: {} };
   layer.attach(material);
@@ -57,17 +58,68 @@ test("球面和深度就绪后再投影，高清图可稍后加入，还原模�
   assert.equal(u.panoWeights.value.x,1);
   assert.equal(u.panoDepth.value[0].minFilter,THREE.NearestFilter);
   assert.equal(u.panoFocus.value[0],u.panoColor.value[0]);
-  pending[2]();
+  pending[4]();
   update();
   assert.equal(u.panoTilt.value.x,-.25);
+  assert.equal(u.panoHeading.value.x,1.1);
   assert.notEqual(u.panoFocus.value[0],u.panoColor.value[0]);
   update(false);
   assert.equal(layer.current,undefined);
   assert.equal(u.panoWeights.value.length(),0);
   layer.dispose();
+  pending[2]();
   pending[3]();
-  pending[4]();
   assert.equal(disposed,5);
   assert.equal(draws,2);
   assert.equal(material.onBeforeCompile,compile);
+});
+
+test("相邻房间的照片不能充当本站实拍，同一原片的多个投影只出现一次", () => {
+  const photo = { file:"inside.jpg", room:"a", camera:{ at:[50,50,1.5], turn:[0,0,0] } };
+  const space = {
+    scale: 100, rooms: [{id:"a",outline:[[0,0],[100,0],[100,100],[0,100]]},{id:"b",outline:[[110,0],[210,0],[210,100],[110,100]]}],
+    photos:[photo,photo,{...photo,room:"b"},{...photo,file:"other.jpg",other:true}],
+  };
+  assert.deepEqual(roomPhotos(space,{...point,pose:[.5,1.5,.5,0]}),[photo]);
+  assert.deepEqual(roomPhotos(space,{...point,pose:[1.4,1.5,.5,0]}),[]);
+});
+
+test("落点与镜头方向一致，深度遮挡和无法穿过的透明隔墙都能挡住落点", () => {
+  const from = {...point,pose:[1,1.5,3,0]}, to = {...point,pose:[1,1.5,1,0]};
+  const space = {scale:100, rooms:[{id:"a",outline:[[0,0],[200,0],[200,400],[0,400]]}], boxes:[], openings:[]};
+  const depth = {width:1,height:1,data:[255,255,255,255]};
+  const find = () => floorTargets(space,[from,to],from,depth);
+  const lens = {...homeLens(from),pitch:-Math.atan2(1.5,2)};
+  const [pin] = screenTargets(find(),1.5,lens,800,600);
+  assert.equal(pin.index,1);
+  assert.equal(pin.left,400);
+  assert.ok(Math.abs(pin.top-300)<.001);
+  assert.deepEqual(screenTargets(find(),1.5,{...lens,yaw:Math.PI},800,600),[]);
+  depth.data[0]=40;
+  assert.deepEqual(find(),[]);
+  depth.data[0]=255;
+  space.boxes.push({rect:[0,197,200,203],from:.2,to:1.9});
+  assert.deepEqual(find(),[]);
+});
+
+test("只解码相邻机位的高清图，移出缓存后迟到的回调不能触发重绘", t => {
+  const jobs = [];
+  let draws = 0;
+  t.mock.method(THREE.TextureLoader.prototype,"load",(_,loaded) => {
+    const texture = new THREE.Texture();
+    jobs.push(()=>loaded(texture));
+    return texture;
+  });
+  const points = Array.from({length:8},(_,i)=>({...point,pose:[i,1.5,0,0],focus:{pitch:0,image:point.image}}));
+  const layer = makePanoramaLayer({panoramas:points},()=>draws++);
+  assert.equal(jobs.length,16);
+  jobs.slice().forEach(fn=>fn());
+  layer.update(new THREE.Vector3(0,1.5,0),true,0,0);
+  assert.equal(jobs.length,19);
+  layer.update(new THREE.Vector3(7,1.5,0),true,0,0);
+  jobs[16]();
+  assert.equal(draws,0);
+  jobs[19]();
+  assert.equal(draws,1);
+  layer.dispose();
 });
