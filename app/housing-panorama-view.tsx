@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { prefersReducedMotion } from "../lib/motion";
 import { passBy, walkTrack, walkRoute, type WalkEye } from "./housing-panorama-motion";
-import { positions, zBuffer } from "./housing-panorama-depth";
+import { positions } from "./housing-panorama-depth";
+import { raster, type Pictures } from "./housing-panorama-raster";
 import { RentalDialog } from "./housing-dialog";
-import type { panoramaPoints } from "./housing-panorama";
+import { panoramaSteps, type panoramaPoints } from "./housing-panorama";
 import type { RentalSpace } from "../lib/housing-space";
 
 import { photoUrl } from "./housing-fields";
@@ -20,9 +21,11 @@ async function pixels(encoded: string, format = "webp") {
   const temp = document.createElement("canvas");
   temp.width = image.width;
   temp.height = image.height;
-  const ctx = temp.getContext("2d")!;
+  const ctx = temp.getContext("2d",{willReadFrequently:true})!;
   ctx.drawImage(image,0,0);
-  return ctx.getImageData(0,0,image.width,image.height);
+  const data=ctx.getImageData(0,0,image.width,image.height);
+  temp.width=0;
+  return data;
 }
 
 function eyeAt(point: Points[number], view:Lens) {
@@ -32,20 +35,17 @@ function eyeAt(point: Points[number], view:Lens) {
 
 // 每条屏幕射线先与移动相机的深度面相交，再投回拍摄机位。视差超过可靠范围时平滑收敛。
 function paint(canvas: HTMLCanvasElement, view: Lens, point: Points[number], pic: Pictures, moving: boolean,
-  eye?: WalkEye, weight=1, transition?:ImageData) {
+  eye?: WalkEye, weight=1, transition?:ImageData, present=true) {
   if (!canvas.clientWidth || !canvas.clientHeight) return;
-  const {sphere,focus,layer,depth,dressed}=pic;
-  const budget=eye ? 164000 : moving ? 285000 : 1750000;
+  const {focus,layer,dressed}=pic;
+  const budget=moving ? 840000 : 1750000;
   const ratio=Math.min(devicePixelRatio, Math.sqrt(budget/(canvas.clientWidth*canvas.clientHeight)));
   const w=Math.max(1,Math.round(canvas.clientWidth*ratio)), h=Math.max(1,Math.round(canvas.clientHeight*ratio));
   if (canvas.width!==w || canvas.height!==h) { canvas.width=w; canvas.height=h; }
   const ctx=canvas.getContext("2d")!;
-  const { pitch,zoom }=view, yaw=view.yaw-point.pose[3];
+  const { pitch,zoom }=view;
   const tilt=dressed ? point.pitch : point.focus?.pitch ?? 0;
   const hdYaw=view.yaw-(point.focus?.heading ?? point.pose[3]);
-  const hc=Math.cos(hdYaw), hs=Math.sin(hdYaw);
-  const cy=Math.cos(yaw), sy=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
-  const ct=Math.cos(tilt), st=Math.sin(tilt);
   const lens=focalLength(w,h,zoom);
   if (!eye && (!layer || dressed) && focus && hdYaw===0 && pitch===tilt && Math.max(w/1.5,h)<=lens*1.421) {
     const temp=document.createElement("canvas");
@@ -56,98 +56,37 @@ function paint(canvas: HTMLCanvasElement, view: Lens, point: Points[number], pic
     ctx.drawImage(temp,(w-width)/2,(h-height)/2,width,height);
     return;
   }
-  const frame=weight<1 && transition?.width===w && transition.height===h ? transition : ctx.createImageData(w,h);
-
-  const buf=frame.data;
-  const dx=eye ? eye.x-point.pose[0] : 0, dz=eye ? eye.z-point.pose[2] : 0;
-  const shift=Math.min(1,.58/Math.max(.001,Math.hypot(dx,dz)));
-  const rx=(dx*Math.cos(view.yaw)+dz*Math.sin(view.yaw))*shift;
-  const rz=(dx*Math.sin(view.yaw)-dz*Math.cos(view.yaw))*shift;
-  const ry=eye ? eye.height-point.pose[1] : 0;
-  const grid=eye && depth && zBuffer(positions(depth,point),{...eye,x:point.pose[0]+dx*shift,z:point.pose[2]+dz*shift},w,h,lens);
-  for (let j=0,i=0;j<h;j++) {
-    const up=(h*.5-j-.5)/lens, y0=sp+up*cp, front0=cp-up*sp;
-    const line=grid ? Math.floor(j/5)*grid.width : 0;
-    const ty=j%5/5;
-    for (let k=0;k<w;k++,i+=4) {
-      let inv=0;
-      if (grid) {
-        const o=line+Math.floor(k/5), z=grid.z, s=grid.width, tx=k%5/5;
-        inv=(1-ty)*((1-tx)*z[o]+tx*z[o+1])+ty*((1-tx)*z[o+s]+tx*z[o+s+1]);
-        inv=inv*.68+.32/2.75;
-      }
-      const right=(k+.5-w*.5)/lens+rx*inv, front=front0+rz*inv, y=y0+ry*inv;
-      const fx=right*hc+front*hs, z=front*hc-right*hs;
-      const f=z*ct+y*st;
-      const u=fx/(1.5*.753554*f), v=(y*ct-z*st)/(.753554*f);
-      const a=focus && f>0 ? Math.min(1,Math.max(0,(.995-Math.max(Math.abs(u),Math.abs(v)))/.13)) : 0;
-      const red=buf[i], green=buf[i+1], blue=buf[i+2];
-      const hd=a*a*(3-2*a);
-      if (hd<1 || (layer && !dressed)) {
-        const col=.5+Math.atan2(right*cy+front*sy,front*cy-right*sy)/(2*Math.PI);
-        const row=.5-Math.atan2(y,Math.sqrt(right*right+front*front))/Math.PI;
-        if (hd<1) sample(sphere,col,row,buf,i,1);
-        if (layer && dressed) furniture(layer,col,row,buf,i);
-        if (hd && focus) sample(focus,.5+.5*u,.5-.5*v,buf,i,hd);
-        if (layer && !dressed) furniture(layer,col,row,buf,i);
-      } else if (focus) sample(focus,.5+.5*u,.5-.5*v,buf,i,1);
-      if (weight<1) {
-        buf[i]=red+(buf[i]-red)*weight;
-        buf[i+1]=green+(buf[i+1]-green)*weight;
-        buf[i+2]=blue+(buf[i+2]-blue)*weight;
-      }
-      buf[i+3]=255;
-    }
-  }
-  if (weight>0) ctx.putImageData(frame,0,0);
+  const frame=transition?.width===w && transition.height===h ? transition : ctx.createImageData(w,h);
+  raster(frame,lens,view,point,pic,eye,weight);
+  if (present) ctx.putImageData(frame,0,0);
   return frame;
-}
-
-function sample({width,height,data}: ImageData, u: number, v: number, out: Uint8ClampedArray, dest: number, weight: number) {
-  const x = u*width, y = Math.min(height-1,v*height);
-  const col = Math.floor(x)%width, row = Math.floor(y), dx = x-Math.floor(x), dy = y-row;
-  const l = (row*width+col)*4, r = l+(col+1===width ? 1-width : 1)*4, below = row+1<height ? width*4 : 0;
-  for (let c=0;c<3;c++) {
-    const top = data[l+c]*(1-dx)+data[r+c]*dx;
-    const bottom = data[l+below+c]*(1-dx)+data[r+below+c]*dx;
-    out[dest+c] = out[dest+c]*(1-weight)+(top*(1-dy)+bottom*dy)*weight;
-  }
-}
-
-// 透明家具层和距离图从同一版三维场景同步导出，球面、高清视图共用一套遮挡。
-function furniture(layer:ImageData, u:number, v:number, out:Uint8ClampedArray, i:number) {
-  const ix=(Math.min(layer.height-1,Math.floor(v*layer.height))*layer.width+Math.floor(u*layer.width)%layer.width)*4;
-  const a=layer.data[ix+3]/255;
-  if (a===0) return;
-  for (let c=0;c<3;c++) out[i+c]=out[i+c]*(1-a)+layer.data[ix+c]*a;
 }
 
 async function pictures(point: Points[number], furnished:boolean) {
   const staged=furnished && point.staged;
   const dressed=staged && staged.focus;
-  const [sphere,focus,depth,layer] = await Promise.all([
+  const [sphere,focus,depth,layer,reverse] = await Promise.all([
     pixels(point.image), dressed ? pixels(dressed).catch(()=>undefined) : point.focus ? pixels(point.focus.image).catch(() => undefined) : undefined,
     pixels(staged ? staged.depth : point.depth,"png").catch(() => undefined),
     staged ? pixels(staged.image).catch(()=>undefined) : undefined,
+    point.reverse ? pixels(point.reverse.image).catch(()=>undefined) : undefined,
   ]);
   if (depth) positions(depth,point);
-  return { sphere,focus,depth,layer,dressed:!!dressed && !!focus };
+  return { sphere,focus,depth,layer,reverse,dressed:!!dressed && !!focus };
 }
-type Pictures = Awaited<ReturnType<typeof pictures>>;
 
-// 解码后的整组图片远大于下载体积。只缓存当前与前后两站，并复用正在解码的任务。
+
+// 只解码真正经过的机位。复用回头路上刚用过的两张图，不预读菜单上不相邻的房间。
 function cachePictures(points: Points, furnished:boolean) {
   const cache = new Map<number, Promise<Pictures>>();
   return (index: number) => {
-    const keys = new Set([index,(index+1)%points.length,(index+points.length-1)%points.length]);
-    for (const key of cache.keys()) if (!keys.has(key)) cache.delete(key);
-    for (const key of keys) {
-      if (cache.has(key)) continue;
-      const pending = pictures(points[key],furnished);
-      cache.set(key,pending);
-      pending.catch(() => { if (cache.get(key) === pending) cache.delete(key); });
-    }
-    return cache.get(index)!;
+    const cached=cache.get(index);
+    if (cached) cache.delete(index);
+    const pending=cached ?? pictures(points[index],furnished);
+    cache.set(index,pending);
+    if (cache.size>3) cache.delete(cache.keys().next().value!);
+    if (!cached) pending.catch(() => { if (cache.get(index) === pending) cache.delete(index); });
+    return pending;
   };
 }
 
@@ -196,7 +135,8 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
   const point = points[index], count = points.length;
   const photos = useMemo(() => roomPhotos(space,point), [space,point]);
   const [furnished,setFurnished] = useState(true);
-  const get = useMemo(() => cachePictures(points,furnished), [points,furnished]);
+  const anchors=useMemo(()=>points.concat(panoramaSteps(space)),[points,space]);
+  const get=useMemo(()=>cachePictures(anchors,furnished),[anchors,furnished]);
   const held=useRef(0);
   const previous=useRef<{index:number;picture:Pictures;view:Lens;furnished:boolean}|null>(null);
   function choose(i: number) {
@@ -236,7 +176,6 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
       if (!picture || stopped) return;
       const again=traveling && held.current!==0 && !prefersReducedMotion() && index+held.current>=0 && index+held.current<count;
       traveling=false;
-      el.style.filter="";
       previous.current={index,picture,view,furnished};
       markers.current!.hidden=false;
       if (again) setIndex(index+held.current);
@@ -259,18 +198,21 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
       const track=walkTrack(path,from,to);
       traveling=true;
       markers.current!.hidden=true;
-      const sequence=passBy(track,points.map(p=>({x:p.pose[0],z:p.pose[2]})),prev.index,index);
+      const sequence=passBy(track,anchors.map(p=>({x:p.pose[0],z:p.pose[2]})),prev.index,index);
       // 只保留过渡两侧的临时机位，长路径也不一次性解码所有全景。
       const loaded=new Map<number,Pictures>([[prev.index,prev.picture],[index,next]]);
+      const started=new Set<number>();
       let segment=0;
       function prepare(k:number) {
         const mid=sequence[k]?.index;
-        if (mid===undefined || loaded.has(mid)) return;
-        pictures(points[mid],furnished).then(pic=>{
+        if (mid===undefined || loaded.has(mid) || started.has(mid)) return;
+        started.add(mid);
+        get(mid).then(pic=>{
           if (!stopped && segment<=k) loaded.set(mid,pic);
         }).catch(()=>{ /* 单张损坏时保留原机位直到下一站。 */ });
       }
       prepare(1);
+      let buffer:ImageData | undefined;
       let last=0, elapsed=0;
       function step(now:number) {
         raf=0;
@@ -284,18 +226,19 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
         eye.yaw+=view.yaw-to.yaw;
         eye.pitch=Math.min(1.57,Math.max(-1.57,eye.pitch+view.pitch-to.pitch));
         const lens={yaw:eye.yaw,pitch:eye.pitch,zoom:prev.view.zoom+(view.zoom-prev.view.zoom)*t};
-        if (elapsed>=sequence[segment+1].time) {
+        while (elapsed>=sequence[segment+1].time) {
           loaded.delete(sequence[segment++].index);
           prepare(segment+1);
         }
         const a=sequence[segment], b=sequence[segment+1];
+        if (loaded.has(b.index)) prepare(segment+2);
         const left=loaded.get(a.index), right=loaded.get(b.index);
-        const fade=!right ? 0 : !left ? 1 : Math.min(1,Math.max(0,(elapsed-(a.time+b.time)/2)/.155+.5));
-        // 两个生成视角的细节未必逐像素一致，只在两张图交替的一瞬模拟快门模糊。
-        const blur=4*fade*(1-fade);
-        el.style.filter=blur>.02 ? "blur("+(blur*2.4)+"px)" : "";
-        const frame=fade<1 && left ? paint(el,lens,points[a.index],left,true,eye) : undefined;
-        if (fade>0 && right) paint(el,lens,points[b.index],right,true,eye,fade*fade*(3-2*fade),frame);
+        // 补图未就绪时保留最近可用的机位，不让加载速度决定是否闪白或跳回起点。
+        const width=Math.min(.11,(b.time-a.time)*.3);
+        const fade=!right ? 0 : !left ? 1 : Math.min(1,Math.max(0,(elapsed-a.cross)/width+.5));
+        const blend=fade*fade*(3-2*fade);
+        if (fade<1 && left) buffer=paint(el,lens,anchors[a.index],left,true,eye,1,buffer,fade===0);
+        if (fade>0 && right) buffer=paint(el,lens,anchors[b.index],right,true,eye,blend,buffer);
         arrow.current?.setAttribute("transform","translate("+((eye.x-to.x)*space.scale)+" "+((eye.z-to.z)*space.scale)+") rotate("+eye.yaw*180/Math.PI+")");
         raf=requestAnimationFrame(step);
       }
@@ -349,7 +292,6 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
     window.addEventListener("keydown",key);
     return () => {
       stopped=true;
-      el.style.filter="";
       resize.disconnect();
       cancelAnimationFrame(raf);
       clearTimeout(timer);
@@ -360,7 +302,7 @@ export function PanoramaView({ points, space, title, ja, onClose, onPhoto }: {
       window.removeEventListener("keyup",release);
       window.removeEventListener("blur",stopHolding);
     };
-  },[point,points,index,get,photos,count,reset,space,furnished]);
+  },[anchors,point,points,index,get,photos,count,reset,space,furnished]);
 
   return <RentalDialog title={title} onClose={onClose} tools={<>
     <strong className="pano-label">AI 360°</strong>

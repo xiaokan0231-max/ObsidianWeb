@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { homeLens, roomPhotos, floorTargets, screenTargets } from "../app/housing-panorama-navigation.ts";
-import { panoramaPoints, nearestPanoramas, makePanoramaLayer } from "../app/housing-panorama.ts";
+import { panoramaPoints, panoramaSteps, nearestPanoramas, makePanoramaLayer } from "../app/housing-panorama.ts";
 
 import { passBy, walkRoute, walkTrack } from "../app/housing-panorama-motion.ts";
 import { positions, zBuffer } from "../app/housing-panorama-depth.ts";
+import { raster, wallProfile } from "../app/housing-panorama-raster.ts";
 import { canStand } from "../lib/housing-space.ts";
 import { defaultArrangement } from "../app/housing-furniture-finish.ts";
 
@@ -181,4 +182,61 @@ test("摆放、款式或门扇发生变化时，停用默认家具细节", () =>
   assert.ok(!defaultArrangement(space,[],[true]));
   assert.ok(!defaultArrangement(space,[{...chair,at:[25,40]}],[true]));
   assert.ok(!defaultArrangement(space,[{...chair,look:"wood"}],[true]));
+});
+
+test("过渡图不占菜单机位，禁止外部贴图，靠近时才加载且不冒充菜单选项", t=>{
+  const jobs=[];
+  t.mock.method(THREE.TextureLoader.prototype,"load",(_,loaded)=>{
+    const map=new THREE.Texture();
+    jobs.push(()=>loaded(map));
+    return map;
+  });
+  const mid={...point,pose:[1,1.5,0,0]};
+  const space={panoramas:[point],panoramaSteps:[mid,{...mid,reverse:{pitch:0,image:"bad"}}]};
+  assert.deepEqual(panoramaPoints(space),[point]);
+  assert.deepEqual(panoramaSteps(space),[mid]);
+  const layer=makePanoramaLayer(space,()=>{});
+  assert.equal(jobs.length,2);
+  jobs.slice().forEach(run=>run());
+  const update=()=>layer.update(new THREE.Vector3(1,1.5,0),true,0,0);
+  update();
+  assert.equal(jobs.length,4);
+  assert.equal(layer.current,0);
+  jobs.slice(2).forEach(run=>run());
+  update();
+  assert.equal(layer.current,undefined);
+  layer.dispose();
+});
+
+test("窄通道内转身不换图，两道门之间保留相距不足一秒的连续机位",()=>{
+  const a={x:0,z:0,height:1.46,yaw:-Math.PI/2,pitch:0},b={...a,x:1.8,yaw:Math.PI/2};
+  const track=walkTrack([a,b],a,b);
+  const stops=passBy(track,[a,b,{x:.6,z:0},{x:1.2,z:0}],0,1);
+  assert.deepEqual(stops.map(p=>p.index),[0,2,3,1]);
+  for(const [i,p] of stops.slice(0,-1).entries()) {
+    const at=track.sample(p.cross);
+    assert.ok(Math.abs(at.x-(.3+.6*i))<.005);
+    assert.ok(Math.sin(at.yaw)>.97);
+  }
+});
+
+test("门框轮廓的横向斜率受限，单列异常测距不会拖弯墙面",()=>{
+  const z=new Float32Array(22*22).fill(.3);
+  for (let j=0;j<22;j++) z[j*22+10]=1;
+  const profile=wallProfile({width:22,z},100,50,100);
+  assert.ok(profile[10]>.3 && profile[10]<.341);
+});
+
+test("横跨球面接缝沿短边采样，高清覆盖和透明家具保持正确顺序",()=>{
+  const image=(w,h)=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)});
+  const frame=image(31,9),sphere=image(120,60);
+  const fill=(im,c)=>{for(let i=0;i<im.data.length;i+=4)im.data.set(c,i);return im;};
+  const lens={yaw:Math.PI,pitch:0,zoom:1};
+  fill(sphere,[20,44,70,255]);
+  for(let y=0;y<60;y++) for(let x=45;x<75;x++) sphere.data[4*(120*y+x)]=240;
+  raster(frame,50,lens,point,{sphere});
+  assert.ok(frame.data.every((v,i)=>i%4!==0 || v===20));
+  const focus=fill(image(4,4),[100,120,140,255]),layer=fill(image(4,4),[200,60,80,128]);
+  raster(frame,50,lens,{...point,reverse:{heading:Math.PI,pitch:0}},{sphere,reverse:focus,layer});
+  assert.deepEqual([...frame.data.slice(0,4)],[150,90,110,255]);
 });

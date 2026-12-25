@@ -2,6 +2,8 @@
 import * as THREE from "three";
 import type { RentalSpace } from "../lib/housing-space";
 
+type Detail = { heading?: number; pitch: number; image: string };
+
 type Panorama = {
   label: [string, string];
   pose: [x: number, height: number, z: number, heading: number];
@@ -10,7 +12,8 @@ type Panorama = {
   image: string;
   depth: string;
   staged?: { focus?: string; image: string; depth: string };
-  focus?: { heading?: number; pitch: number; image: string };
+  focus?: Detail;
+  reverse?: Detail;
 };
 
 function webp(data: unknown) {
@@ -18,13 +21,24 @@ function webp(data: unknown) {
 }
 
 export function panoramaPoints(space: RentalSpace): Panorama[] {
-  const list = (space as RentalSpace & { panoramas?: Panorama[] }).panoramas;
+  return validPoints((space as RentalSpace & { panoramas?: Panorama[] }).panoramas);
+}
+
+// 过渡机位独立存放，只参与沿途投影，不改变可选地点、地图编号和键盘顺序。
+export function panoramaSteps(space: RentalSpace): Panorama[] {
+  return validPoints((space as RentalSpace & { panoramaSteps?: Panorama[] }).panoramaSteps);
+}
+
+function validDetail(d?: Detail) {
+  return !d || (Number.isFinite(d.pitch) && (d.heading === undefined || Number.isFinite(d.heading)) && webp(d.image));
+}
+
+function validPoints(list?: Panorama[]): Panorama[] {
   if (!Array.isArray(list) || list.length > 16) return [];
   return list.filter(p => p && Array.isArray(p.pose) && p.pose.length === 4 && p.pose.every(Number.isFinite)
     && Number.isFinite(p.pitch) && (p.heading === undefined || Number.isFinite(p.heading)) && Array.isArray(p.label) && p.label.length === 2 && p.label.every(s => typeof s === "string")
     && (!p.staged || ((p.staged.focus===undefined || webp(p.staged.focus)) && webp(p.staged.image) && typeof p.staged.depth==="string" && p.staged.depth.length<1500000 && p.staged.depth.startsWith("iVBORw0KGgo")))
-    && webp(p.image) && (!p.focus || (Number.isFinite(p.focus.pitch)
-      && (p.focus.heading === undefined || Number.isFinite(p.focus.heading)) && webp(p.focus.image)))
+    && webp(p.image) && validDetail(p.focus) && validDetail(p.reverse)
     && typeof p.depth === "string" && p.depth.length < 1500000 && p.depth.startsWith("iVBORw0KGgo"));
 }
 
@@ -100,8 +114,9 @@ const fragment = `
 `;
 
 export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
-  const points = panoramaPoints(space);
-  if (!points.length) return;
+  const stops = panoramaPoints(space);
+  if (!stops.length) return;
+  const points = stops.concat(panoramaSteps(space));
   const loader = new THREE.TextureLoader();
   const pending = points.map(() => 2);
   let disposed = false, current: number | undefined;
@@ -111,7 +126,8 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
   function load(encoded: string, depth: boolean, index: number) {
     const texture = loader.load("data:image/" + (depth ? "png" : "webp") + ";base64," + encoded, () => {
       if (disposed) return;
-      if (--pending[index] === 0 && visible.has(index)) draw();
+      const map=maps.get(index);
+      if (map && (depth ? map.ranges : map.picture)===texture && --pending[index]===0 && visible.has(index)) draw();
     });
     texture.wrapS = THREE.RepeatWrapping;
     if (depth) {
@@ -120,9 +136,16 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
     } else texture.anisotropy = 4;
     return texture;
   }
-  const maps = points.map(({image,depth},i) => ({
-    picture: load(image,false,i), ranges: load(depth,true,i), ready: false,
-  }));
+  // 中间图按行进方向提前一站解码，远离后释放，避免在显存里常驻整套漫游。
+  const maps = new Map<number,{picture: THREE.Texture; ranges: THREE.Texture}>();
+  function ensure(i:number) {
+    if (maps.has(i)) return;
+    const { image,depth }=points[i];
+    maps.set(i,{picture: load(image,false,i), ranges: load(depth,true,i)});
+  }
+  stops.forEach((_,i)=>ensure(i));
+  const fallback=maps.get(0)!;
+  const ready = new Set<number>();
   function detailAt(index: number) {
     const focus = points[index].focus;
     if (!focus) return;
@@ -130,7 +153,7 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
     if (cached) return cached;
     const texture = loader.load("data:image/webp;base64," + focus.image, t => {
       if (disposed || details.get(index) !== t) return;
-      maps[index].ready = true;
+      ready.add(index);
       if (!pending[index] && visible.has(index)) draw();
     });
     texture.anisotropy = 4;
@@ -143,9 +166,9 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
     panoLight: { value: new THREE.Vector3(1,1,1) },
     panoHeading: { value: new THREE.Vector3() },
     panoTilt: { value: new THREE.Vector3(5,5,5) },
-    panoFocus: { value: Array<THREE.Texture>(3).fill(maps[0].picture) },
-    panoColor: { value: Array<THREE.Texture>(3).fill(maps[0].picture) },
-    panoDepth: { value: Array<THREE.Texture>(3).fill(maps[0].ranges) },
+    panoFocus: { value: Array<THREE.Texture>(3).fill(fallback.picture) },
+    panoColor: { value: Array<THREE.Texture>(3).fill(fallback.picture) },
+    panoDepth: { value: Array<THREE.Texture>(3).fill(fallback.ranges) },
   };
   const restore = new Map<THREE.Material, () => void>();
 
@@ -177,7 +200,20 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
       current = undefined;
       visible.clear();
       if (!enabled) return;
-      const nearest = nearestPanoramas(points,camera);
+      const nearby=nearestPanoramas(points,camera);
+      for (const {index} of nearby) ensure(index);
+      // 未就绪时沿用已解码的投影，不能在门口突然露出底模。
+      const nearest=nearby.filter(p=>!pending[p.index] && p.weight>0);
+      if (!nearest.length) nearest.push(...nearestPanoramas(stops,camera));
+      for (const [i,map] of maps) {
+        if (maps.size<=stops.length+5) break;
+        if (i<stops.length || nearby.some(p=>p.index===i)) continue;
+        maps.delete(i);
+        pending[i]=2;
+        map.picture.dispose();
+        map.ranges.dispose();
+      }
+      for (const {index} of nearby) visible.add(index);
       for (const { index } of nearest) {
         visible.add(index);
         detailAt(index);
@@ -186,11 +222,16 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
         if (details.size <= 4) break;
         if (visible.has(index)) continue;
         texture.dispose();
-        maps[index].ready = false;
+        ready.delete(index);
         details.delete(index);
       }
+      // WebGL 也会绑定零权重的纹理槽，不可在槽里保留已释放的旧图。
+      for (let i=nearest.length;i<3;i++) {
+        uniforms.panoColor.value[i]=uniforms.panoFocus.value[i]=fallback.picture;
+        uniforms.panoDepth.value[i]=fallback.ranges;
+      }
       if (pending[nearest[0].index]) return;
-      current = nearest[0].index;
+      current = nearest[0].index<stops.length ? nearest[0].index : undefined;
       const tint = uniforms.panoLight.value;
       if (sky === 2) tint.set(.17,.23,.36);
       else if (sky === 1) tint.set(1,.77,.58);
@@ -199,13 +240,14 @@ export function makePanoramaLayer(space: RentalSpace, draw: () => void) {
       nearest.forEach(({index,weight},i) => {
         if (pending[index]) return;
         uniforms.panoAt.value[i].set(...points[index].pose);
-        uniforms.panoColor.value[i] = maps[index].picture;
-        uniforms.panoDepth.value[i] = maps[index].ranges;
-        const { ready } = maps[index], detail = details.get(index);
-        uniforms.panoFocus.value[i] = ready && detail ? detail : maps[index].picture;
+        const map=maps.get(index)!;
+        uniforms.panoColor.value[i] = map.picture;
+        uniforms.panoDepth.value[i] = map.ranges;
+        const detail=ready.has(index) && details.get(index);
+        uniforms.panoFocus.value[i] = detail || map.picture;
         uniforms.panoHeading.value.setComponent(i, points[index].focus?.heading ?? points[index].pose[3]);
-        uniforms.panoTilt.value.setComponent(i, ready ? points[index].focus!.pitch : 5);
-        weights.setComponent(i,weight);
+        uniforms.panoTilt.value.setComponent(i, detail ? points[index].focus!.pitch : 5);
+        weights.setComponent(i,weight / nearest[0].weight);
       });
     },
     dispose() {
